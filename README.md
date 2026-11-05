@@ -4,7 +4,9 @@ A Python research dashboard for understanding how allocation affects portfolio r
 
 ## Run locally
 
-Requires Python 3.11 or newer.
+Use Python 3.11 or 3.12. The public deployment uses Python 3.12 and a pinned Streamlit release.
+
+Public app: https://viraj-quant-lab.streamlit.app/
 
 ```bash
 git clone https://github.com/virajpandey015/portfolio-risk-analyzer.git

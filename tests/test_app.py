@@ -11,9 +11,9 @@ def test_demo_dashboard_renders_and_controls_work():
     assert "Synthetic" in " ".join(c.value for c in app.caption)
     app.selectbox[0].select("Buy and hold").run()
     assert not app.exception
-    app.select_slider[0].set_value(.99).run()
+    next(s for s in app.select_slider if s.label == "Loss confidence").set_value(.99).run()
     assert not app.exception
-    app.select_slider[1].set_value(21).run()
+    next(s for s in app.select_slider if s.label == "Trading days ahead").set_value(21).run()
     assert not app.exception
 
 
