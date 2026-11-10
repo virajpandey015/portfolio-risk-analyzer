@@ -21,12 +21,15 @@ Open the local address printed by Streamlit. Demo data requires no network after
 
 ## What it does
 
-- Editable long-only allocations, with daily rebalancing or buy and hold.
+- Guided example allocations, editable long-only weights, and optional proportional scaling to 100%.
+- Plain-English summaries of capital growth, risk concentration, and comparison with equal weighting.
+- Daily rebalancing or buy and hold.
 - Growth of capital compared with equal weighting of the same assets.
 - Annualized return and volatility, Sharpe ratio, drawdowns, daily historical VaR and expected shortfall.
 - Correlation heatmap and Euler contributions to portfolio volatility.
-- Editable asset stress shocks and reproducible bootstrap percentile bands.
-- CSV price upload, optional adjusted market closes, JSON report, and CSV exports.
+- Rolling volatility, standalone asset comparisons, and starting-versus-ending allocation charts.
+- Editable asset stress shocks and reproducible joint-asset block-bootstrap simulations, including simulated loss frequency.
+- CSV price upload, optional adjusted market closes, JSON report, and exports for daily results, prices, asset statistics, and simulation bands.
 - Input validation, sample-data warnings, methodology notes, and automated checks.
 
 ## CSV format
@@ -51,11 +54,15 @@ Drawdown measures decline from the running peak, including initial capital. Hist
 
 With annualized sample covariance `C`, portfolio volatility is `sqrt(w.T @ C @ w)`. Asset volatility contribution is `w_i * (C @ w)_i / volatility`; contributions sum to portfolio volatility. These are target-weight contributions, including under buy and hold, not attribution of the drifting realized path. Correlation and risk share are undefined for constant-price assets or zero portfolio volatility, respectively.
 
-Bootstrap simulations independently resample observed portfolio days (1,000 paths, fixed seed 42). The plotted 5th/50th/95th percentiles are pointwise bands, not pathwise confidence bounds. Resampling ignores serial dependence, volatility clustering, future regimes, and estimation uncertainty. Under buy and hold it also does not simulate further asset-weight drift. Stress scenarios are user assumptions, not historical event reconstructions.
+The dashboard simulates 1,000 paths with fixed seed 42 using a circular block bootstrap of joint daily asset returns. Blocks have 1, 5 (default), or 21 trading days and may wrap from the end of history to the start. All assets share the same sampled indices, retaining observed cross-asset moves. Adjacent observations remain together within each block; long-range dependence and new regimes are not preserved. Daily rebalancing compounds target-weight daily returns, while buy and hold compounds separate asset holdings and allows weights to drift along each simulated path. Simulations start from the chosen allocation, not from the drifted endpoint of the historical portfolio.
+
+The plotted 5th/50th/95th percentiles are pointwise bands, not pathwise confidence bounds. The displayed chance of a loss is the fraction of simulated paths ending below initial capital; it is not an estimated certainty about real future performance. All paths condition on the observed sample and ignore future regime changes, estimation uncertainty, trading costs, taxes, and currency effects. Stress scenarios are user assumptions, not historical event reconstructions.
+
+Rolling volatility uses a trailing 21-, 63-, or 126-day sample standard deviation times `sqrt(252)`, with no look-ahead. The initial incomplete windows are omitted. Asset comparisons use exactly the same aligned observations as the portfolio. Allocation presets are illustrative mixes of invented demo assets, not investment recommendations. The optional scaling control divides entered weights by their sum; zero, negative, and nonfinite allocations are still rejected.
 
 Data caveats: the synthetic fixture contains invented business-day observations, including dates that may be exchange holidays; it is never actual asset performance. Market mode requests `auto_adjust=True` via yfinance. Provider corrections, licensing restrictions, survivor bias, and unequal histories can affect research. No market benchmark, optimization, or predictive strategy is implied by the equal-weight comparison.
 
-References: [NumPy quantile methods](https://numpy.org/doc/stable/reference/generated/numpy.quantile.html), [GARP worked risk measurement examples](https://www.garp.org/hubfs/Whitepapers/a1Z1W0000054xEpUAI.pdf), [Streamlit app testing](https://docs.streamlit.io/develop/api-reference/app-testing/st.testing.v1.apptest).
+References: [NumPy quantile methods](https://numpy.org/doc/stable/reference/generated/numpy.quantile.html), [GARP worked risk measurement examples](https://www.garp.org/hubfs/Whitepapers/a1Z1W0000054xEpUAI.pdf), [Streamlit app testing](https://docs.streamlit.io/develop/api-reference/app-testing/st.testing.v1.apptest), [circular block bootstrap reference](https://arch.readthedocs.io/en/latest/bootstrap/generated/arch.bootstrap.CircularBlockBootstrap.html).
 
 ## Verify
 
@@ -64,7 +71,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Tests cover hand-calculated return paths and tail losses, first-day drawdowns, covariance decomposition, bad inputs, CSV round trips, deterministic bootstrap bands, mocked market downloads, and Streamlit rendering and controls. GitHub Actions runs the suite on Python 3.11 and 3.12. Live market provider availability is not asserted in offline tests.
+Tests cover hand-calculated return paths and tail losses, first-day drawdowns, covariance decomposition, bad inputs, CSV round trips, deterministic bootstrap bands, joint-asset sampling, simulated buy-and-hold weight drift, rolling windows without look-ahead, mocked market downloads, allocation scaling, and Streamlit rendering and controls. GitHub Actions runs the suite on Python 3.11 and 3.12. Live market provider availability is not asserted in offline tests.
 
 ## Project map
 
