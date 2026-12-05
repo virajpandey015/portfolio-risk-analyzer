@@ -21,6 +21,8 @@ The default example contains **invented assets and synthetic prices**, not actua
 
 ## Workflow
 
+Open your notebook from the full-screen window homepage. The sidebar’s **Window view** button returns to the scenery while retaining your current working session. Pause the scene from the homepage if preferred.
+
 1. **Choose data.** Demo, market history, or a CSV. Choose a 252-observation weekday calendar or a 365-observation every-day calendar.
 2. **Enter holdings.** Percentages or position values. Entries are explicitly scaled proportionally to a fully invested, long-only allocation. Position values determine starting capital. Currency is a display label; no FX conversion occurs.
 3. **Set assumptions.** Buy and hold, calendar-month rebalancing, or daily rebalancing; optional costs per dollar traded; risk-free rate; historical loss confidence. Select an analysis date range and compare with an equal-weight portfolio or one of the assets.

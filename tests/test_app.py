@@ -10,7 +10,9 @@ APP = Path(__file__).resolve().parents[1] / "main.py"
 
 
 def app():
-    return AppTest.from_file(APP, default_timeout=60).run()
+    a = AppTest.from_file(APP, default_timeout=60).run()
+    a.button(key="open_notebook").click().run()
+    return a
 
 
 def control(items, label):
@@ -171,3 +173,21 @@ def test_constant_asset_dataset_does_not_break_risk_view_or_exports(monkeypatch)
     assert any("Correlation is undefined" in x.value for x in a.info)
     a.radio(key="view").set_value("Data & report").run()
     assert_clean(a)
+
+
+def test_homepage_entry_and_return_preserve_the_working_notebook():
+    a = AppTest.from_file(APP, default_timeout=60).run()
+    assert_clean(a)
+    assert not a.session_state.filtered_state.get("notebook_open", False)
+    a.button(key="open_notebook").click().run()
+    control(a.number_input, "Starting portfolio value").set_value(23000).run()
+    a.radio(key="view").set_value("Stress lab").run()
+    a.button(key="back_home").click().run()
+    assert_clean(a)
+    assert not a.session_state["notebook_open"]
+    a.button(key="landing_pause").click().run()
+    assert a.session_state["landing_paused"] is True
+    a.button(key="open_notebook").click().run()
+    assert_clean(a)
+    assert a.radio(key="view").value == "Stress lab"
+    assert control(a.number_input, "Starting portfolio value").value == 23000
