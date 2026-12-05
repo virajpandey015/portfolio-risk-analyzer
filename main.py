@@ -10,8 +10,9 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import COLORS, theme, homepage, desk_header, guide_note, folio, plot, note, growth_chart, pct, ratio
+from presentation import COLORS, theme, desk_header, guide_note, folio, plot, note, growth_chart, pct, ratio
 from reporting import native, report_bundle, safe_csv
+from landing import homepage
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
                    initial_sidebar_state="expanded")
