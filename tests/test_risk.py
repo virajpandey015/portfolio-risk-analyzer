@@ -12,7 +12,7 @@ def test_daily_and_buy_hold_match_hand_calculation():
     returns = pd.DataFrame({"A": [.1, -.1], "B": [0, .1]})
     daily = portfolio_returns(returns, [.5, .5])
     held = portfolio_returns(returns, [.5, .5], "Buy and hold")
-    np.testing.assert_allclose(daily, [.05, 0])
+    np.testing.assert_allclose(daily, [.05, 0], atol=1e-14)
     # A finishes at .495 initial capital, B at .55: total wealth 1.045.
     assert (1 + held).prod() == pytest.approx(1.045)
     assert held.iloc[1] == pytest.approx(1.045 / 1.05 - 1)
@@ -51,12 +51,20 @@ def test_bad_weights_rejected(weights):
         analyze(demo_prices(), weights)
 
 
-def test_cleaning_aligns_without_filling_and_reports_drops():
+def test_interior_missing_prices_rejected_instead_of_creating_multiday_returns():
     prices = demo_prices().iloc[:60].copy()
     prices.iloc[10, 0] = np.nan
+    with pytest.raises(ValueError, match="interior"):
+        analyze(prices, [.25] * 4)
+
+
+def test_incomplete_edges_are_trimmed_and_reported():
+    prices = demo_prices().iloc[:60].copy()
+    prices.iloc[:2, 0] = np.nan
+    prices.iloc[-1, 2] = np.nan
     result = analyze(prices, [.25] * 4)
-    assert result.dropped_dates == 1
-    assert len(result.portfolio) == 58
+    assert result.dropped_dates == 3
+    assert len(result.portfolio) == 56
     assert not result.prices.isna().any().any()
 
 

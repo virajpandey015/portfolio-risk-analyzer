@@ -1,58 +1,156 @@
-from streamlit.testing.v1 import AppTest
 from pathlib import Path
+import numpy as np
+import pandas as pd
+import pytest
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+from data import demo_prices
 
 APP = Path(__file__).resolve().parents[1] / "main.py"
 
 
-def test_demo_dashboard_renders_and_controls_work():
-    app = AppTest.from_file(APP, default_timeout=30).run()
-    assert not app.exception
-    assert len(app.metric) >= 9
-    assert "Synthetic" in " ".join(c.value for c in app.caption)
-    next(s for s in app.selectbox if s.label == "Rebalancing").select("Buy and hold").run()
-    assert not app.exception
-    next(s for s in app.select_slider if s.label == "Loss confidence").set_value(.99).run()
-    assert not app.exception
-    next(s for s in app.select_slider if s.label == "Trading days ahead").set_value(21).run()
-    assert not app.exception
+def app():
+    return AppTest.from_file(APP, default_timeout=60).run()
 
 
-def test_csv_and_market_modes_show_empty_state_without_crashing():
-    app = AppTest.from_file(APP, default_timeout=30).run()
-    app.radio[0].set_value("Upload CSV").run()
-    assert not app.exception
-    assert len(app.info) == 1
-    app.radio[0].set_value("Market data").run()
-    assert not app.exception
-    assert len(app.info) == 1
+def control(items, label):
+    return next(item for item in items if item.label == label)
 
 
-def test_presets_change_results_and_return_to_previous_mix():
-    app = AppTest.from_file(APP, default_timeout=30).run()
-    original = app.metric[0].value
-    next(s for s in app.selectbox if s.label == "Allocation preset").select("Growth example").run()
-    assert not app.exception
-    assert app.metric[0].value != original
-    next(s for s in app.selectbox if s.label == "Allocation preset").select("Balanced example").run()
-    assert app.metric[0].value == original
+def assert_clean(a):
+    assert not a.exception, [e.message for e in a.exception]
+    assert not a.error, [e.value for e in a.error]
 
 
-def test_rolling_window_and_block_controls_recompute_without_errors():
-    app = AppTest.from_file(APP, default_timeout=30).run()
-    next(s for s in app.selectbox if s.label == "Rolling window (trading days)").select(126).run()
-    next(s for s in app.selectbox if s.label == "Resampling block (trading days)").select(21).run()
-    assert not app.exception
-    metric = next(m for m in app.metric if m.label == "Simulated chance of finishing below start")
-    assert metric.value.endswith("%")
+def test_overview_renders_and_simulation_does_not_run_implicitly():
+    a = app()
+    assert_clean(a)
+    assert len(a.metric) == 4
+    assert any("invented assets" in c.value for c in a.caption)
+    assert not any(k.startswith("simulation_") for k in a.session_state.filtered_state)
 
 
-def test_invalid_allocation_can_be_rescaled_without_losing_edits():
-    app = AppTest.from_file(APP, default_timeout=30).run()
-    editor_key = "weights_Demo data_('Equity', 'Growth', 'Bonds', 'Gold')_Balanced example"
-    app.session_state[editor_key] = {"edited_rows": {0: {"Weight (%)": 20.}},
-                                     "added_rows": [], "deleted_rows": []}
-    app.run()
-    assert any("sum to 100%" in e.value for e in app.error)
-    app.checkbox[0].check().run()
-    assert not app.exception
-    assert not app.error
+@pytest.mark.parametrize("view", ["Risk & allocation", "Stress lab", "Data & report"])
+def test_all_workspace_views_render(view):
+    a = app()
+    a.radio(key="view").set_value(view).run()
+    assert_clean(a)
+    if view == "Stress lab":
+        assert any("runs only when requested" in x.value for x in a.info)
+
+
+@pytest.mark.parametrize("source", ["Upload CSV", "Market data"])
+def test_sources_without_data_show_actionable_empty_states(source):
+    a = app()
+    a.selectbox(key="source").select(source).run()
+    assert not a.exception
+    assert any("Load historical prices" in x.value for x in a.info)
+
+
+def test_presets_change_metrics_and_effective_holdings():
+    a = app()
+    original = a.metric[0].value
+    control(a.selectbox, "Starting mix").select("Growth example").run()
+    assert_clean(a)
+    assert a.metric[0].value != original
+    control(a.selectbox, "Starting mix").select("Balanced example").run()
+    assert a.metric[0].value == original
+
+
+def test_zero_allocation_recovers_when_weight_is_added():
+    a = app()
+    for label in ["Equity", "Growth", "Bonds", "Gold"]:
+        control(a.number_input, label).set_value(0)
+    a.run()
+    assert not a.exception
+    assert any("positive total" in e.value for e in a.error)
+    control(a.number_input, "Equity").set_value(10).run()
+    assert_clean(a)
+    assert any("scaled proportionally" in x.value for x in a.info)
+
+
+def test_position_values_determine_starting_capital_and_currency_is_label_only():
+    a = app()
+    control(a.radio, "Enter allocation as").set_value("Position values").run()
+    control(a.number_input, "Equity").set_value(5000).run()
+    dollar = a.metric[0].value
+    control(a.selectbox, "Display currency").select("EUR").run()
+    assert_clean(a)
+    assert a.metric[0].value.replace("€", "$") == dollar
+
+
+def test_monthly_policy_costs_and_single_asset_comparison_work():
+    a = app()
+    a.selectbox(key="rebalance").select("Monthly").run()
+    control(a.number_input, "Cost per dollar traded (basis points)").set_value(10).run()
+    control(a.selectbox, "Compare against").select("Gold").run()
+    a.radio(key="view").set_value("Risk & allocation").run()
+    assert_clean(a)
+    control(a.selectbox, "Rolling window (observations)").select(126).run()
+    assert_clean(a)
+
+
+def test_simulation_explicit_run_and_stale_result_hidden_after_holdings_change():
+    a = app()
+    a.radio(key="view").set_value("Stress lab").run()
+    control(a.button, "Run simulation").click().run()
+    assert_clean(a)
+    assert any(m.label == "Paths ending below their start" for m in a.metric)
+    control(a.number_input, "Equity").set_value(60).run()
+    assert_clean(a)
+    assert any("Settings changed" in x.value for x in a.info)
+    assert not any(m.label == "Paths ending below their start" for m in a.metric)
+
+
+def test_saved_comparison_survives_holdings_edit():
+    a = app()
+    control(a.button, "Pin this allocation for comparison").click().run()
+    control(a.number_input, "Equity").set_value(60).run()
+    assert_clean(a)
+    assert any("Pinned mix" in x.value for x in a.caption)
+    assert len(a.dataframe) >= 1
+
+
+def test_365_calendar_rejects_weekday_demo_with_clear_message():
+    a = app()
+    a.selectbox(key="calendar").select("Every-day markets · 365").run()
+    assert not a.exception
+    assert any("365-day calendar" in x.value for x in a.error)
+
+
+def test_failed_market_refresh_preserves_and_labels_last_successful_dataset(monkeypatch):
+    import data
+    st.cache_data.clear()
+    calls = []
+    def fake_fetch(*args):
+        calls.append(args)
+        if len(calls) > 1:
+            raise ValueError("Provider unavailable for test")
+        return demo_prices().rename(columns={"Equity":"SPY", "Growth":"QQQ", "Bonds":"IEF", "Gold":"GLD"})
+    monkeypatch.setattr(data, "fetch_prices", fake_fetch)
+    a = app()
+    a.selectbox(key="source").select("Market data").run()
+    control(a.button, "Load historical prices").click().run()
+    assert_clean(a)
+    first_value = a.metric[0].value
+    control(a.text_input, "Ticker symbols").set_value("SPY, QQQ, IEF").run()
+    control(a.button, "Load historical prices").click().run()
+    assert not a.exception
+    assert any("Provider unavailable" in x.value for x in a.error)
+    assert a.metric[0].value == first_value
+    assert any("last successful" in c.value for c in a.caption)
+
+
+def test_constant_asset_dataset_does_not_break_risk_view_or_exports(monkeypatch):
+    import data
+    st.cache_data.clear()
+    flat = pd.DataFrame({"Flat": [100.] * 70}, index=pd.bdate_range("2024-01-01", periods=70)).rename_axis("Date")
+    monkeypatch.setattr(data, "fetch_prices", lambda *args: flat)
+    a = app()
+    a.selectbox(key="source").select("Market data").run()
+    control(a.button, "Load historical prices").click().run()
+    a.radio(key="view").set_value("Risk & allocation").run()
+    assert_clean(a)
+    assert any("Correlation is undefined" in x.value for x in a.info)
+    a.radio(key="view").set_value("Data & report").run()
+    assert_clean(a)
