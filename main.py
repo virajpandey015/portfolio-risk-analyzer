@@ -10,12 +10,12 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import COLORS, theme, plot, note, growth_chart, pct, ratio
+from presentation import COLORS, theme, desk_header, guide_note, folio, plot, note, growth_chart, pct, ratio
 from reporting import native, report_bundle, safe_csv
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
                    initial_sidebar_state="expanded")
-theme()
+theme(motion=st.session_state.get("scene_motion", True) and not st.session_state.get("focus_mode", False))
 
 
 @st.cache_data(ttl=1800, max_entries=12, show_spinner=False)
@@ -39,10 +39,12 @@ def date_label(value):
 
 
 with st.sidebar:
-    st.markdown('<div class="brand"><span class="brand-mark">◈</span> Portfolio Lab</div>', unsafe_allow_html=True)
-    st.caption("RISK RESEARCH WORKSPACE")
+    st.markdown('<div class="brand"><span class="brand-mark">⌁</span> Portfolio Lab</div>', unsafe_allow_html=True)
+    st.markdown('<div class="brand-small">THE AFTER-HOURS NOTEBOOK</div>', unsafe_allow_html=True)
+    st.toggle("Scene motion", value=True, key="scene_motion", help="Pause the illustrated scene and interface transitions. Your system’s reduced-motion setting is also respected.")
+    st.toggle("Focus mode", value=False, key="focus_mode", help="Put away the artwork and guide notes. Keep all calculations and controls.")
     st.divider()
-    st.subheader("01  ·  Choose your data")
+    st.subheader("01  ·  Start with prices")
     mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV"], key="source")
     calendar = st.selectbox("Market calendar", ["Weekday markets · 252", "Every-day markets · 365"], key="calendar",
                             help="Use 252 for daily weekday securities. Use 365 for every-day markets. A label does not convert or fill prices.")
@@ -88,9 +90,7 @@ with st.sidebar:
         elif loaded:
             st.info("Reload prices for the selected market calendar.")
 
-st.markdown('<div class="eyebrow">PORTFOLIO LAB / RESEARCH EDITION 3.0</div>', unsafe_allow_html=True)
-st.title("A clearer picture of your portfolio.")
-st.markdown('<div class="subtle">Understand what drove returns, where risk sits, and how your allocation behaves under pressure.</div>', unsafe_allow_html=True)
+desk_header(st.session_state.get("view", "Overview"), focus=st.session_state.get("focus_mode", False))
 
 if prices is None:
     st.info("Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
@@ -108,7 +108,7 @@ except ValueError as exc:
 identity = dataset_id(prices)
 with st.sidebar:
     st.divider()
-    st.subheader("02  ·  Set your holdings")
+    st.subheader("02  ·  Your mix")
     mixes = {"Balanced example": [.4, .2, .3, .1], "Growth example": [.4, .4, .1, .1],
              "Defensive example": [.2, .1, .5, .2]} if mode == "Demo data" else {}
     preset = st.selectbox("Starting mix", list(mixes) + ["Equal weight"], key=f"preset_{identity}")
@@ -140,7 +140,7 @@ with st.sidebar:
         value = float(sum(entries))
         st.caption(f"Starting portfolio value: {symbol}{value:,.2f}")
     st.divider()
-    st.subheader("03  ·  Research settings")
+    st.subheader("03  ·  The small print")
     rebalance = st.selectbox("Rebalancing", ["Buy and hold", "Monthly", "Daily"], key="rebalance")
     fee_bps = st.number_input("Cost per dollar traded (basis points)", min_value=0., max_value=100., value=0., step=1.,
                               help="10 bps = 0.10% on each dollar bought or sold at rebalancing. Initial purchases are excluded.")
@@ -148,7 +148,7 @@ with st.sidebar:
         risk_free = st.number_input("Annual risk-free rate (%)", min_value=-5., max_value=30., value=4., step=.25) / 100
         confidence = st.select_slider("Historical loss confidence", options=[.90, .95, .99], value=.95,
                                        format_func=lambda x: f"{x:.0%}")
-    st.caption("Illustrative research, with no trades or investment recommendations.")
+    st.caption("No trades here. Just a place to check your thinking.")
 
 if weights_error:
     st.error(weights_error)
@@ -207,7 +207,12 @@ for message in notices:
 
 page = st.radio("Workspace view", ["Overview", "Risk & allocation", "Stress lab", "Data & report"],
                 horizontal=True, label_visibility="collapsed", key="view")
-st.divider()
+visited = set(st.session_state.get("notebook_pages", []))
+visited.add(page)
+st.session_state["notebook_pages"] = sorted(visited)
+folio(page, visited)
+if not st.session_state.get("focus_mode", False):
+    guide_note(page, m, compare_label, result.current_contributions["Risk share"])
 
 if page == "Overview":
     cols = st.columns(4)
@@ -217,7 +222,7 @@ if page == "Overview":
     cols[2].metric("Annualized volatility", pct(m["annualized_volatility"]), help="Sample daily standard deviation scaled by the square root of observations per year.")
     cols[3].metric("Deepest drawdown", pct(m["max_drawdown"]), help="Largest decline from a previous peak, including initial capital.")
     with st.container(border=True):
-        section("Growth of your starting capital", f"{currency} · {rebalance.lower()} · {fee_bps:g} bps per dollar traded")
+        section("What happened to your starting pot?", f"{currency} · {rebalance.lower()} · {fee_bps:g} bps per dollar traded")
         fig, wealth = growth_chart(result, comparison, value, compare_label)
         plot(fig, height=370)
     left, middle, right = st.columns(3)
@@ -260,16 +265,16 @@ if page == "Overview":
 elif page == "Risk & allocation":
     left, right = st.columns([1, 1.25])
     with left, st.container(border=True):
-        section("Capital is not the same as risk", "Latest weights estimated at the end of your historical sample.")
+        section("Your money and your risk", "Latest weights estimated at the end of your historical sample.")
         table = result.current_contributions.copy()
         compare_weights = table[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
         plot(px.bar(compare_weights, barmode="group", labels={"value": "Share", "index": "Asset", "variable": ""}), percent=True, height=330)
         st.caption("Risk shares use the sample covariance at latest weights. A hedge can contribute negative risk; zero-volatility risk shares are undefined.")
     with right, st.container(border=True):
-        section("What moves together?", "Correlation of aligned daily asset returns. Undefined cells are blank.")
+        section("Who moves together?", "Correlation of aligned daily asset returns. Undefined cells are blank.")
         correlation = result.asset_returns.corr()
         if correlation.notna().any().any():
-            fig = px.imshow(correlation, zmin=-1, zmax=1, color_continuous_scale=["#45D6B0", "#242B40", "#B498FF"], text_auto=".2f", aspect="auto")
+            fig = px.imshow(correlation, zmin=-1, zmax=1, color_continuous_scale=["#B76E50", "#F7F0DF", "#3E7057"], text_auto=".2f", aspect="auto")
             fig.update_layout(hovermode="closest")
             plot(fig, height=330)
         else:
@@ -303,7 +308,7 @@ elif page == "Risk & allocation":
         plot(scatter, percent=True)
 
 elif page == "Stress lab":
-    section("How much could this allocation lose?", "Keep observed historical losses separate from hypothetical stress scenarios.")
+    section("First, the days that actually happened.", "These loss estimates come from the selected history. The what-ifs come next.")
     cols = st.columns(3)
     cols[0].metric(f"Historical 1-day VaR · {confidence:.0%}", f"{symbol}{value * m['daily_var']:,.0f}")
     cols[1].metric("Historical expected shortfall", f"{symbol}{value * m['daily_expected_shortfall']:,.0f}")
@@ -315,7 +320,7 @@ elif page == "Stress lab":
         fig.update_xaxes(tickformat=".0%")
         plot(fig, height=280)
     st.divider()
-    section("Build a one-day shock", "No event labels are invented: choose explicit hypothetical percentage moves.")
+    section("Now, make up a bad day.", "Pick a shock below, then change the individual moves if you want.")
     basis = st.radio("Scenario allocation", ["Latest holdings", "Starting mix"], horizontal=True, key="stress_basis")
     sw = current_weights if basis == "Latest holdings" else weights
     base_value = value * (1 + m["total_return"]) if basis == "Latest holdings" else value
@@ -342,7 +347,7 @@ elif page == "Stress lab":
         st.session_state.pop(f"stress_{context_id}", None)
     st.caption(f"Stress basis: {basis.lower()} · {symbol}{base_value:,.0f}. No rebalancing or trading fees are applied during the one-day shock.")
     st.divider()
-    section("Resample history into possible paths", "A sensitivity experiment, not a forecast or a promise about future losses.")
+    section("Shuffle the past. See what changes.", "A resampling experiment—not a forecast. Keep the assumptions in view.")
     with st.form("simulation_form"):
         a, b, c = st.columns(3)
         with a:
@@ -378,7 +383,7 @@ elif page == "Stress lab":
         bands = sim.bands * sim_value
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=bands.index, y=bands["95th percentile"], line=dict(width=0), name="95th percentile"))
-        fig.add_trace(go.Scatter(x=bands.index, y=bands["5th percentile"], line=dict(width=0), fill="tonexty", fillcolor="rgba(124,108,242,.18)", name="5th percentile"))
+        fig.add_trace(go.Scatter(x=bands.index, y=bands["5th percentile"], line=dict(width=0), fill="tonexty", fillcolor="rgba(61,105,79,.16)", name="5th percentile"))
         fig.add_trace(go.Scatter(x=bands.index, y=bands["Median"], line=dict(color=COLORS[0], width=2.5), name="Median"))
         fig.update_layout(xaxis_title="Observations ahead", yaxis_title=f"Portfolio value ({currency})")
         plot(fig, height=380)
@@ -391,10 +396,10 @@ elif page == "Stress lab":
     elif saved:
         st.info("Settings changed. Run the simulation again to see matching results; the older run is hidden.")
     else:
-        st.info("Choose assumptions, then Run simulation. It runs only when requested.")
+        st.info("Set the assumptions, then press Run simulation. It runs only when requested.")
 
 else:
-    section("Trust the inputs. Keep the evidence.", "Your report includes the settings and observations needed to reproduce this analysis.")
+    section("The workings belong with the result.", "Download the prices, settings, and outputs together. Come back to them later.")
     a, b, c = st.columns(3)
     a.metric("Aligned price rows", f"{len(result.prices):,}")
     b.metric("Assets", str(result.prices.shape[1]))
@@ -452,4 +457,4 @@ else:
         """)
         st.markdown("References: [pandas return calculation](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pct_change.html) · [circular block bootstrap](https://arch.readthedocs.io/en/latest/bootstrap/generated/arch.bootstrap.CircularBlockBootstrap.html) · [GARP risk examples](https://www.garp.org/hubfs/Whitepapers/a1Z1W0000054xEpUAI.pdf)")
 
-st.markdown('<div class="footer-note">Portfolio Lab · Educational research. Historical outcomes and simulated paths are not predictions or investment recommendations. Session-only settings and comparisons clear when you refresh.</div>', unsafe_allow_html=True)
+st.markdown('<div class="footer-note">Portfolio Lab · A notebook for checking a portfolio, not a crystal ball. Historical results and simulated paths are not investment recommendations. Page marks and comparisons last for this browser session.</div>', unsafe_allow_html=True)

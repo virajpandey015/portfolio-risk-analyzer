@@ -28,6 +28,8 @@ The default example contains **invented assets and synthetic prices**, not actua
 
 ### Features
 
+- An original illustrated evening desk, warm paper-and-ink charts, gentle scene animation, and a notebook guide whose notes reflect the displayed analysis.
+- Scene motion can be paused; system reduced-motion preferences are respected. Focus mode hides the artwork and guide. Page marks record only the views opened in this session.
 - Compounded portfolio history, annualized geometric growth and volatility, drawdowns, Sharpe and Sortino ratios.
 - Latest-weight volatility contributions, correlation, capital-versus-risk concentration, rolling risk, and standalone asset statistics.
 - A pinned session-only baseline for comparing another allocation on the same dataset and selected dates.
@@ -81,6 +83,8 @@ python -m pip check
 The regression suite covers independent hand calculations, rebalancing/fee timing, calendar validation, missing data, tail losses, drawdown recovery, joint simulations and drifting holdings, source identity, provider failures, all workspace views, invalid-input recovery, stale results, report integrity, and export escaping. GitHub Actions runs Python 3.11 and 3.12. Live provider availability is checked separately from offline tests.
 
 See [AUDIT.md](AUDIT.md) for the audit findings, verification record, and remaining limits.
+
+See [DESIGN.md](DESIGN.md) for visual direction, artwork provenance, and accessibility choices. The illustrated guide uses fixed, analysis-based notes; it is not an AI chat service.
 
 ## Structure
 

@@ -30,6 +30,23 @@ def test_overview_renders_and_simulation_does_not_run_implicitly():
     assert not any(k.startswith("simulation_") for k in a.session_state.filtered_state)
 
 
+def test_quiet_controls_preserve_analysis_and_session_navigation():
+    a = app()
+    original = [metric.value for metric in a.metric]
+    a.toggle(key="scene_motion").set_value(False).run()
+    a.toggle(key="focus_mode").set_value(True).run()
+    assert_clean(a)
+    assert [metric.value for metric in a.metric] == original
+    assert not any('class="desk-scene"' in item.value or 'class="guide-note"' in item.value for item in a.markdown)
+    a.radio(key="view").set_value("Risk & allocation").run()
+    a.radio(key="view").set_value("Overview").run()
+    assert_clean(a)
+    assert [metric.value for metric in a.metric] == original
+    assert a.session_state["notebook_pages"] == ["Overview", "Risk & allocation"]
+    assert a.toggle(key="scene_motion").value is False
+    assert a.toggle(key="focus_mode").value is True
+
+
 @pytest.mark.parametrize("view", ["Risk & allocation", "Stress lab", "Data & report"])
 def test_all_workspace_views_render(view):
     a = app()
