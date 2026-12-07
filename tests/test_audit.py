@@ -146,9 +146,10 @@ def test_provider_failure_has_friendly_message(monkeypatch):
 def test_report_pack_is_complete_strict_json_and_escaped_html():
     p=demo_prices().rename(columns={"Equity":"<script>alert(1)</script>"})
     a=analyze(p,[.4,.2,.3,.1])
-    payload,raw,html=report_bundle(a,{"source":"<img src=x onerror=alert(1)>","currency":"USD"},[.4,.2,.3,.1],a.equal_weight,"Equal weight")
+    payload,raw,html=report_bundle(a,{"source":"<img src=x onerror=alert(1)>","currency":"USD","research_notes":"My question: <script>notes</script>"},[.4,.2,.3,.1],a.equal_weight,"Equal weight")
     parsed=json.loads(raw,parse_constant=lambda x:pytest.fail("nonfinite JSON"))
     assert parsed["version"]=="3.0"
+    assert parsed["settings"]["research_notes"] == "My question: <script>notes</script>"
     assert "<script>" not in html and "<img src=x" not in html
     assert "&lt;script&gt;" in html
     with ZipFile(BytesIO(payload)) as z:

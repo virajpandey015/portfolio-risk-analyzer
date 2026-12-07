@@ -28,6 +28,15 @@ Open your notebook from the full-screen window homepage. The sidebar’s **Windo
 3. **Set assumptions.** Buy and hold, calendar-month rebalancing, or daily rebalancing; optional costs per dollar traded; risk-free rate; historical loss confidence. Select an analysis date range and compare with an equal-weight portfolio or one of the assets.
 4. **Inspect evidence.** Overview, Risk & allocation, Stress lab, and Data & report render only their own views. Simulations run only after pressing Run.
 
+### Everyday conveniences
+
+- Direct portfolio import from the homepage; data-source shortcuts and a searchable glossary inside the notebook.
+- Paste CSV text or upload a file, with a suggested header row that remains editable.
+- One-click last-year, three-year, and all-history date ranges.
+- Clear a pinned comparison without refreshing the session.
+- Inspect the five roughest and strongest days with consistent starting-value dollar equivalents.
+- Keep research notes across view changes and include them in the offline HTML/JSON research pack. Download before refreshing; notes are session-only.
+
 ### Features
 
 - An original illustrated evening desk, warm paper-and-ink charts, gentle scene animation, and a notebook guide whose notes reflect the displayed analysis.

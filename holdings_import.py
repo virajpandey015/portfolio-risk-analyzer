@@ -39,6 +39,19 @@ def read_holdings(raw, header_row=1):
     return pd.DataFrame(body, columns=headers)
 
 
+
+def detect_header(raw):
+    """Suggest a header only; the user can override it."""
+    try:
+        text = raw.decode('utf-16' if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig')
+    except UnicodeError:
+        return 1
+    for number, line in enumerate(text.splitlines()[:50], 1):
+        names = {re.sub(r'[^a-z]', '', field.casefold()) for field in re.split('[,;\t]', line)}
+        if names & {'symbol', 'ticker', 'tickersymbol', 'securitysymbol'} and len(names) > 1:
+            return number
+    return 1
+
 def holdings_table(frame, symbol_column, amount_column, selected, decimal_comma=False):
     if symbol_column == amount_column:
         raise ValueError('Choose different columns for symbols and amounts.')
@@ -72,12 +85,14 @@ def render_import(fetch, ppy):
         st.write('Export your holdings as CSV from your broker, tracker, or spreadsheet. Match the columns below; no account connection is needed.')
         st.caption('Holdings imports are separate from daily-price CSVs. CSV only for now; PDFs, screenshots, options, shorts, and transaction histories are not supported. Remove account numbers and personal details before uploading.')
         st.download_button('Download holdings template', 'Symbol,Market Value\nSPY,6000\nIEF,3000\nGLD,1000\n', 'holdings_template.csv', 'text/csv', on_click='ignore')
-        upload = st.file_uploader('Holdings export CSV', type=['csv'], key='holdings_upload')
-        if upload:
+        entry = st.radio('Bring holdings by', ['Upload a file', 'Paste CSV text'], horizontal=True, key='import_entry')
+        upload = st.file_uploader('Holdings export CSV', type=['csv'], key='holdings_upload') if entry == 'Upload a file' else None
+        pasted = st.text_area('Paste your holdings CSV', placeholder='Symbol,Market Value\nSPY,6000\nIEF,4000', max_chars=200000, key='holdings_paste') if entry == 'Paste CSV text' else ''
+        if upload or pasted.strip():
             try:
-                raw = upload.getvalue()
+                raw = upload.getvalue() if upload else pasted.encode('utf-8')
                 fingerprint = sha256(raw).hexdigest()[:16]
-                header = st.number_input('Column names are on row', 1, 50, 1, key='holdings_header')
+                header = st.number_input('Column names are on row', 1, 50, detect_header(raw), key=f'holdings_header_{fingerprint}')
                 frame = read_holdings(raw, header)
                 st.caption('Preview of the first 20 rows. Only mapped columns and selected rows are used.')
                 st.dataframe(frame.head(20), hide_index=True)

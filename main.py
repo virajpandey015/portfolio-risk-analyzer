@@ -14,6 +14,7 @@ from presentation import COLORS, theme, desk_header, guide_note, folio, plot, no
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
+from notebook_tools import source_shortcuts, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
                    initial_sidebar_state="expanded")
@@ -101,6 +102,7 @@ with st.container(key="workspace"):
                 st.info("Reload prices for the selected market calendar.")
 
     desk_header(st.session_state.get("view", "Overview"), focus=st.session_state.get("focus_mode", False))
+    source_shortcuts()
 
     imported = render_import(market_data, ppy) if mode == "Import portfolio" else None
     if imported:
@@ -175,6 +177,7 @@ with st.container(key="workspace"):
     with st.expander("Analysis period & comparison", expanded=False):
         left, right = st.columns([2, 1])
         with left:
+            date_shortcuts(clean.index, f"range_{identity}")
             chosen = st.date_input("Analysis date range", value=(clean.index[0].date(), clean.index[-1].date()),
                                    min_value=clean.index[0].date(), max_value=clean.index[-1].date(), key=f"range_{identity}")
         with right:
@@ -203,9 +206,10 @@ with st.container(key="workspace"):
                 "currency": currency, "initial_value": value, "rebalance": rebalance,
                 "cost_bps_per_dollar_traded": fee_bps, "annual_risk_free": risk_free,
                 "loss_confidence": confidence, "periods_per_year": ppy,
-                "analysis_start": str(chosen[0]), "analysis_end": str(chosen[1])}
+                "analysis_start": str(chosen[0]), "analysis_end": str(chosen[1]),
+                "research_notes": st.session_state.get("_research_notes", "")}
 
-    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "MARKET HISTORY")}</span>'
+    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "MARKET HISTORY")}</span>'
                 f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span></div>', unsafe_allow_html=True)
     notices = []
     if mode == "Demo data":
@@ -278,8 +282,18 @@ with st.container(key="workspace"):
                                   "Pinned": [baseline_m["total_return"], baseline_m["annualized_volatility"], baseline_m["max_drawdown"]]},
                                  index=["Total return", "Annualized volatility", "Maximum drawdown"])
             st.dataframe(frame.style.format("{:.1%}"), width="stretch")
+            st.button("Clear pinned comparison", key="clear_pin", on_click=lambda: st.session_state.pop(pin_id, None))
         else:
             st.caption("Pin a baseline, adjust holdings, and compare the effects without losing the original mix. Refreshing the page clears the pin.")
+
+        with st.expander("The five roughest and strongest days"):
+            st.caption("Daily moves of the reconstructed mix. Dollar changes use the starting value for a consistent comparison, not actual day-by-day account balances.")
+            worst, best = day_extremes(result.portfolio, value)
+            a, b = st.columns(2)
+            a.markdown("**Roughest days**")
+            a.dataframe(worst.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
+            b.markdown("**Strongest days**")
+            b.dataframe(best.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
 
     elif page == "Risk & allocation":
         left, right = st.columns([1, 1.25])
@@ -428,6 +442,7 @@ with st.container(key="workspace"):
                                     index=["Source", "Fetched at (UTC)", "Currency label", "Rebalancing", "Rebalancing costs", "Annual risk-free rate", "Historical confidence", "Incomplete edge rows trimmed"])
         st.dataframe(source_table, width="stretch")
         st.caption("Daily frequency checks are a guard against obvious weekly/monthly data, not a certified exchange calendar. Missing dates that are absent entirely from a CSV cannot always be distinguished from market holidays. You are responsible for adjustments and common-currency input prices.")
+        research_notes()
         section("Download your research pack")
         extra, sim_metadata = {}, None
         saved = st.session_state.get(f"simulation_{context_id}")
