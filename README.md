@@ -39,6 +39,14 @@ Open your notebook from the full-screen window homepage. The sidebar’s **Windo
 - An offline research ZIP with escaped HTML, strict JSON settings, spreadsheet-safe CSVs, and matching saved scenario results.
 - Clear provider failures: a failed refresh retains the last successful download with its correct source label, rather than replacing it with fake data.
 
+## Import holdings from another site
+
+Choose **Import portfolio** under Price source, then upload a holdings CSV exported by your broker, tracker, or spreadsheet. Select the header row, match ticker and amount columns, choose position values, shares/units, or allocation weights, and explicitly exclude cash/totals/unsupported rows. Review the preview and confirm a common currency before applying. Comma, semicolon, and tab delimiters and two common numeric conventions are supported. Duplicate tickers are combined. A downloadable template is included.
+
+The import fetches adjusted price history for 1–12 symbols and blocks unavailable symbols rather than dropping them. Share quantities are valued at the latest common close in the selected period. Imported holdings describe a hypothetical starting allocation, **not actual account performance**. The existing starting-value and currency controls remain editable; no FX conversion occurs.
+
+CSV holdings only: PDF statements, screenshots, transaction ledgers, shorts, options, and automatic broker login are not supported. Some exports need cleanup or provider-specific ticker changes. Remove personal/account details before uploading. Uploaded files remain in the session; only the selected tickers go to the price provider.
+
 ## CSV contract
 
 First column: `Date` in `YYYY-MM-DD` format. Then 1–12 uniquely named assets. Values must be positive, finite **adjusted closing prices already in a common currency**, not returns. Supply at least 31 complete price dates and at most 20,000 rows / 5 MB.

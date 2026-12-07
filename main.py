@@ -13,6 +13,7 @@ from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normali
 from presentation import COLORS, theme, desk_header, guide_note, folio, plot, note, growth_chart, pct, ratio
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
+from holdings_import import render_import
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
                    initial_sidebar_state="expanded")
@@ -54,7 +55,7 @@ with st.container(key="workspace"):
         st.toggle("Focus mode", value=False, key="focus_mode", help="Put away the artwork and guide notes. Keep all calculations and controls.")
         st.divider()
         st.subheader("01  ·  Start with prices")
-        mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV"], key="source")
+        mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio"], key="source")
         calendar = st.selectbox("Market calendar", ["Weekday markets · 252", "Every-day markets · 365"], key="calendar",
                                 help="Use 252 for daily weekday securities. Use 365 for every-day markets. A label does not convert or fill prices.")
         ppy = 252 if calendar.endswith("252") else 365
@@ -72,7 +73,7 @@ with st.container(key="workspace"):
                     source = "Uploaded CSV · " + upload.name
                 except ValueError as exc:
                     st.error(str(exc))
-        else:
+        elif mode == "Market data":
             with st.form("market_request"):
                 tickers_text = st.text_input("Ticker symbols", "SPY, QQQ, IEF, GLD")
                 start = st.date_input("History starts", date.today() - timedelta(days=365 * 3))
@@ -101,8 +102,12 @@ with st.container(key="workspace"):
 
     desk_header(st.session_state.get("view", "Overview"), focus=st.session_state.get("focus_mode", False))
 
+    imported = render_import(market_data, ppy) if mode == "Import portfolio" else None
+    if imported:
+        prices, source, fetched_at = imported["prices"], imported["source"], imported["fetched"]
+
     if prices is None:
-        st.info("Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
+        st.info("Upload a holdings CSV above, review its mapping, and apply it to begin." if mode == "Import portfolio" else "Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
         with st.container(border=True):
             section("Start with a question", "A research workflow, from data to evidence.")
             st.write("1. Load adjusted prices and enter your allocation.\n2. Compare performance, drawdowns, and risk concentration.\n3. Stress the latest holdings and download the observations behind the results.")
@@ -120,8 +125,11 @@ with st.container(key="workspace"):
         st.subheader("02  ·  Your mix")
         mixes = {"Balanced example": [.4, .2, .3, .1], "Growth example": [.4, .4, .1, .1],
                  "Defensive example": [.2, .1, .5, .2]} if mode == "Demo data" else {}
-        preset = st.selectbox("Starting mix", list(mixes) + ["Equal weight"], key=f"preset_{identity}")
+        preset = st.selectbox("Starting mix", (["Imported mix"] if imported else list(mixes)) + ["Equal weight"], key=f"preset_{identity}")
         initial = np.asarray(mixes.get(preset, np.repeat(1 / prices.shape[1], prices.shape[1])))
+        if imported and preset == "Imported mix":
+            initial = (imported["values"] / imported["values"].sum()).to_numpy()
+            st.caption("Starting mix comes from your last applied import. You can adjust it below.")
         units = st.radio("Enter allocation as", ["Percentages", "Position values"], horizontal=True)
         currency = st.selectbox("Display currency", ["USD", "EUR", "GBP", "INR", "Units"])
         symbol = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹", "Units": ""}[currency]
@@ -130,11 +138,12 @@ with st.container(key="workspace"):
         with st.expander("Edit asset allocations", expanded=True):
             cols = st.columns(2)
             for i, asset in enumerate(prices.columns):
-                scale = 100 if units == "Percentages" else 10000
+                imported_value = float(imported["values"].sum()) if imported and imported["basis"] != "Allocation weight" else 10000.
+                scale = 100 if units == "Percentages" else imported_value
                 with cols[i % 2]:
                     entries.append(st.number_input(str(asset), min_value=0., max_value=1e12,
                                                     value=float(initial[i] * scale), step=1. if scale == 100 else 100.,
-                                                    key=f"holding_{identity}_{preset}_{units}_{i}", format="%.2f"))
+                                                    key=f"holding_{identity}_{preset}_{units}_{i}_{imported['token'] if imported else 'manual'}", format="%.2f"))
         try:
             weights = normalize_weights(entries)
             st.caption(f"Entered total: {sum(entries):,.2f}{'%' if units == 'Percentages' else ' ' + currency}")
@@ -144,7 +153,7 @@ with st.container(key="workspace"):
         except ValueError as exc:
             weights_error = str(exc)
         if units == "Percentages":
-            value = st.number_input("Starting portfolio value", min_value=1., max_value=1e12, value=10000., step=100.)
+            value = st.number_input("Starting portfolio value", min_value=1., max_value=1e12, value=float(imported["values"].sum()) if imported and imported["basis"] != "Allocation weight" else 10000., step=100., key=f"capital_{imported['token']}" if imported else "starting_capital")
         else:
             value = float(sum(entries))
             st.caption(f"Starting portfolio value: {symbol}{value:,.2f}")
