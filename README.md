@@ -147,3 +147,9 @@ In **Data & report**, name the study and download **Save research workspace** to
 Open the JSON through **Save & resume research**, using upload or paste. Restore validates the entire input before changing the session, then recalculates results without a provider request. It rejects malformed files, duplicate JSON keys, unsupported versions, nonfinite/negative prices, invalid allocations, and unusable date ranges. Maximum file size is 5 MB; at most 20,000 dates and 12 assets are accepted.
 
 Workspaces contain portfolio and price data; share deliberately. Source labels in a file do not certify authenticity. Results embedded in arbitrary input files are not used. Cases, trial results, replay bookmarks, and simulations remain separate evidence downloads and are not imported as trusted results. A workspace preserves research inputs and notes, not accounts, credentials, broker access, or unsaved runtime state.
+
+## Review and correct a holdings import
+
+After mapping a CSV, choose **Edit symbols and amounts before applying** to correct positions inside the app. The editable table includes original holding-row numbers and an explicit Include checkbox. Cash, totals, zero positions, and unsupported rows must be excluded deliberately; invalid included rows block application and are reported together.
+
+The Ready to apply preview shows the validated normalized allocation where amounts represent values or weights. Shares remain unweighted until common-date prices are fetched. It reports excluded rows and combined duplicates, and provides a cleaned CSV containing only validated symbols and amounts. Original exports are never modified. Reset table edits discards draft corrections; only **Load prices and apply portfolio** replaces the active import after price and amount checks pass.
