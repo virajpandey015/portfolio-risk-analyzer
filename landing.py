@@ -15,8 +15,15 @@ def homepage():
     .window-veil {position:absolute;inset:0;background:linear-gradient(90deg,#0A1B2EB0,transparent 80%),linear-gradient(0deg,#0A192BE8,transparent 85%);}
     .window-glow {position:absolute;right:18%;bottom:8%;width:30%;height:60%;background:radial-gradient(ellipse,#E9B36230,transparent 66%);animation:lamp-glow 7s ease-in-out infinite;}
     .window-cloud {position:absolute;left:38%;top:18%;width:32%;height:15%;background:radial-gradient(ellipse,#CFDAE510,transparent 70%);filter:blur(15px);animation:cloud-pass 60s ease-in-out infinite alternate;}
-    .window-scene .steam {right:14%;bottom:9%;height:65px;}
-    .window-scene .steam.second {right:15%;}
+    /* Keep effects in the artwork's own coordinate space as cover crops or pans. */
+    .smoke-map {position:absolute;width:max(100%,184.8svh);aspect-ratio:1672/941;left:65%;top:50%;transform:translate(-65%,-50%);pointer-events:none;}
+    .train-smoke {position:absolute;left:64%;top:36%;width:1.8%;height:3.2%;border-radius:50%;background:radial-gradient(ellipse,rgba(220,230,235,.65),rgba(191,207,218,.22) 48%,transparent 74%);filter:blur(2px);opacity:0;transform-origin:center bottom;animation:train-smoke-rise 8s linear infinite;}
+    .train-smoke:nth-child(2){animation-delay:-1.6s}.train-smoke:nth-child(3){animation-delay:-3.2s}.train-smoke:nth-child(4){animation-delay:-4.8s}.train-smoke:nth-child(5){animation-delay:-6.4s}
+    .cup-steam {position:absolute;left:85%;top:72%;width:1.1%;height:9%;border-left:1px solid rgba(244,237,211,.45);border-radius:55% 25% 50% 35%;filter:blur(.8px);opacity:0;animation:cup-steam-rise 6s ease-out infinite;}
+    .cup-steam.two {left:85.7%;animation-delay:-2s}.cup-steam.three {left:84.5%;animation-delay:-4s}
+    @keyframes train-smoke-rise {0%{opacity:0;transform:translate(0,0) scale(.35)}15%{opacity:.5}55%{opacity:.32;transform:translate(75%,-100%) scale(1.35)}100%{opacity:0;transform:translate(190%,-250%) scale(2.3)}}
+    @keyframes cup-steam-rise {0%{opacity:0;transform:translate(0,12%) scaleY(.65)}20%{opacity:.6}55%{opacity:.3;transform:translate(-30%,-35%) scaleY(1)}100%{opacity:0;transform:translate(40%,-100%) scaleY(1.2)}}
+    @media(max-width:700px){.smoke-map{left:64%;top:45%;transform:translate(-64%,-45%);}}
     .landing-copy {position:relative;max-width:520px;color:#FAF0DB;padding-top:18svh;}
     .landing-overline {font:11px ui-monospace,monospace;letter-spacing:3px;color:#DEC99C;margin-bottom:20px;}
     .landing-copy h1 {font:clamp(3rem,7vw,6rem)/1.02 Georgia,serif!important;color:#FFF3DB!important;letter-spacing:-2px;margin:0 0 18px!important;}
@@ -37,7 +44,7 @@ def homepage():
     if paused:
         st.markdown('<style>.window-scene *{animation:none!important;}</style>', unsafe_allow_html=True)
     with st.container(key="homepage"):
-        st.markdown('''<div class="window-scene" aria-hidden="true"><div class="window-art"></div><div class="window-veil"></div><div class="window-cloud"></div><div class="window-glow"></div><span class="firefly one"></span><span class="firefly two"></span><span class="steam"></span><span class="steam second"></span></div><div class="landing-copy"><div class="landing-overline">A LITTLE ROOM TO THINK</div><h1>Portfolio Lab.</h1><p>Your portfolio, a notebook, and a view.<br>Take a closer look at the numbers.</p></div>''', unsafe_allow_html=True)
+        st.markdown('''<div class="window-scene" aria-hidden="true"><div class="window-art"><div class="smoke-map"><span class="train-smoke"></span><span class="train-smoke"></span><span class="train-smoke"></span><span class="train-smoke"></span><span class="train-smoke"></span><span class="cup-steam"></span><span class="cup-steam two"></span><span class="cup-steam three"></span></div></div><div class="window-veil"></div><div class="window-cloud"></div><div class="window-glow"></div><span class="firefly one"></span><span class="firefly two"></span></div><div class="landing-copy"><div class="landing-overline">A LITTLE ROOM TO THINK</div><h1>Portfolio Lab.</h1><p>Your portfolio, a notebook, and a view.<br>Take a closer look at the numbers.</p></div>''', unsafe_allow_html=True)
         st.button("Open your notebook →", key="open_notebook", on_click=lambda: st.session_state.update(notebook_open=True))
         st.button("Bring your portfolio", key="landing_import", on_click=lambda: st.session_state.update(notebook_open=True, source="Import portfolio"))
         st.button("Resume scene motion" if paused else "Pause scene motion", key="landing_pause", on_click=lambda: st.session_state.update(landing_paused=not paused))
