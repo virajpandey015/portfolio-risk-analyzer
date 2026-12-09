@@ -123,3 +123,9 @@ Method references: [pandas fractional returns](https://pandas.pydata.org/docs/re
 This is educational research software, not a trading system or investment recommendation. Neither tests nor historical data guarantee correctness in every possible case, future market outcomes, or continuous hosting/provider availability. No accounts or durable storage are provided: refresh clears settings and comparisons. Uploaded data stays in the running session; downloaded archives contain those data and should be shared deliberately.
 
 Developed with AI assistance. When presenting the project, describe your own work accurately and understand the assumptions and calculations. A useful extension is an original written experiment comparing allocations and explaining the results.
+
+## Portfolio Time Machine
+
+Open **Time Machine** to replay two reconstructed allocations on identical dates and costs. Playback is opt-in, with pause, restart, observation scrubbing, and retrospective landmarks. The illustrated windows reflect drawdown at the selected observation; their tint is not a forecast or safety rating. Daily dollar impacts reconcile to each portfolio's change, including trading costs.
+
+Build a normalized alternative allocation, inspect where histories diverged, annotate a selected date, and save up to 12 discoveries in the session notebook. Download one discovery, the complete notebook, or both timelines. Discoveries for the active dataset are included in the research report settings. Refresh clears the session. Imported holdings and synthetic demos retain their existing limitations; replay is not actual account performance.

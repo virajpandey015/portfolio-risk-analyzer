@@ -7,7 +7,7 @@ import streamlit as st
 COLORS = ["#32685B", "#B56748", "#B49351", "#537C94", "#8E6A87", "#768157"]
 SCENE_URL = "app/static/art/after-hours-study.png"
 GUIDE_URL = "app/static/art/desk-guide.png"
-PAGES = ("Overview", "Risk & allocation", "Stress lab", "Data & report")
+PAGES = ("Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report")
 
 
 def theme(motion=True):
@@ -102,7 +102,7 @@ def theme(motion=True):
 
 
 def desk_header(page="Overview", focus=False):
-    titles = {"Overview": ("Your portfolio.<br>Let's take a look.", "Settle in. Change the mix, follow the history, and keep the bits that surprise you.", "01 / THE DESK"),
+    titles = {"Time Machine": ("Two timelines.<br>One market history.", "Replay your mix. Fork the story. Keep what you discover.", "02 / TIME MACHINE"), "Overview": ("Your portfolio.<br>Let's take a look.", "Settle in. Change the mix, follow the history, and keep the bits that surprise you.", "01 / THE DESK"),
               "Risk & allocation": ("Where the<br>weight really sits.", "A big holding isn't always your biggest risk. Let's separate the two.", "02 / UNDER THE LAMP"),
               "Stress lab": ("A rough day.<br>On paper, first.", "Turn the dials. Try a bad day here before drawing conclusions about the next one.", "03 / THE WEATHER ROOM"),
               "Data & report": ("Keep your<br>workings.", "Prices, assumptions, and results. Everything you need to pick this up again.", "04 / FIELD NOTES")}
@@ -115,7 +115,7 @@ def desk_header(page="Overview", focus=False):
 
 def folio(page, visited):
     stamps = ''.join(f'<span class="folio-stamp {"current" if p == page else "opened" if p in visited else ""}" aria-label="Page {i}, {"opened" if p in visited else "not opened"}">{i:02d}</span>' for i, p in enumerate(PAGES, 1))
-    st.markdown(f'<div class="folio"><span>FIELD NOTEBOOK &nbsp; / &nbsp; {len(visited)} OF 4 PAGES OPENED</span><div class="folio-pages" aria-label="Pages opened in this browser session">{stamps}</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="folio"><span>FIELD NOTEBOOK &nbsp; / &nbsp; {len(visited)} OF {len(PAGES)} PAGES OPENED</span><div class="folio-pages" aria-label="Pages opened in this browser session">{stamps}</div></div>', unsafe_allow_html=True)
 
 
 def guide_note(page, metrics, comparison_label, risk_shares):
