@@ -15,6 +15,7 @@ from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
 from time_machine import render_time_machine
+from risk_detective import render_detective
 from notebook_tools import source_shortcuts, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
@@ -228,7 +229,7 @@ with st.container(key="workspace"):
     for message in notices:
         st.caption("ⓘ " + message)
 
-    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report"],
+    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk Detective", "Risk & allocation", "Stress lab", "Data & report"],
                     horizontal=True, label_visibility="collapsed", key="view")
     if (page != "Time Machine" or not notebook_open) and st.session_state.get("_active_replay"):
         st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
@@ -237,10 +238,11 @@ with st.container(key="workspace"):
         visited.add(page)
     st.session_state["notebook_pages"] = sorted(visited)
     folio(page, visited)
-    if page != "Time Machine" and not st.session_state.get("focus_mode", False):
+    if page not in ("Time Machine", "Risk Detective") and not st.session_state.get("focus_mode", False):
         guide_note(page, m, compare_label, result.current_contributions["Risk share"])
 
     if page == "Overview":
+        st.button("Open a Risk Detective case →", key="open_detective", on_click=lambda: st.session_state.update(view="Risk Detective"), help="Investigate drawdowns and test an allocation hypothesis on a later time period.")
         cols = st.columns(4)
         cols[0].metric("Ending value", f"{symbol}{value * (1 + m['total_return']):,.0f}",
                        f"{m['total_return']:+.1%} over sample", help="Starting value compounded through the selected daily portfolio returns, after selected rebalancing costs.")
@@ -300,6 +302,9 @@ with st.container(key="workspace"):
 
     elif page == "Time Machine":
         render_time_machine(result, weights, value, settings, context_id)
+
+    elif page == "Risk Detective":
+        render_detective(result, weights, value, settings, context_id)
 
     elif page == "Risk & allocation":
         left, right = st.columns([1, 1.25])
@@ -467,6 +472,8 @@ with st.container(key="workspace"):
                 extra["stress_scenario.csv"] = saved_stress["table"]
         settings["replay_discoveries"] = [item for item in st.session_state.get("_replay_discoveries", [])
                                             if item["settings"]["dataset_id"] == identity]
+        settings["detective_cases"] = [item for item in st.session_state.get("_detective_cases", [])
+                                      if item["settings"]["dataset_id"] == identity]
         archive, report_json, report_html = report_bundle(result, settings, weights, comparison, compare_label, extra, sim_metadata)
         download("Download complete research pack (.zip)", archive, "portfolio_research.zip", "application/zip")
         st.caption("Includes an offline HTML report, strict JSON settings, aligned prices, daily results, allocations, asset statistics, and valid saved scenario outputs. Uploaded price data is included: review before sharing.")

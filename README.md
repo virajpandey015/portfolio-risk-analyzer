@@ -129,3 +129,13 @@ Developed with AI assistance. When presenting the project, describe your own wor
 Open **Time Machine** to replay two reconstructed allocations on identical dates and costs. Playback is opt-in, with pause, restart, observation scrubbing, and retrospective landmarks. The illustrated windows reflect drawdown at the selected observation; their tint is not a forecast or safety rating. Daily dollar impacts reconcile to each portfolio's change, including trading costs.
 
 Build a normalized alternative allocation, inspect where histories diverged, annotate a selected date, and save up to 12 discoveries in the session notebook. Download one discovery, the complete notebook, or both timelines. Discoveries for the active dataset are included in the research report settings. Refresh clears the session. Imported holdings and synthetic demos retain their existing limitations; replay is not actual account performance.
+
+## Risk Detective
+
+Open **Risk Detective** or use its Overview shortcut. Case files rank disjoint drawdown episodes retrospectively, including unrecovered dips. The waterfall and downloadable evidence reconcile asset and trading-cost contributions from peak to trough. These describe arithmetic contributions, not market news or economic causes. Equal-weight comparison is explicitly rebased at the case peak.
+
+The chronological challenge shows earlier-period asset statistics, locks a normalized user allocation, drawdown budget, and hypothesis, then reveals a later-period comparison. Both later portfolios start fresh at the split with equal capital and their locked target weights. Initial construction is excluded; subsequent rebalancing costs apply. At least 10 observations are required in each period.
+
+This is exploratory, not an independently unseen or certified out-of-sample test: users may already have seen later dates elsewhere and can repeat trials. Historical budget compliance is not a safety rating or future risk limit. There is no optimization or recommended allocation.
+
+Save up to 12 cases/trials in the session evidence notebook. Records retain their own dataset and assumptions, can be downloaded as JSON, and matching-dataset records appear in report settings. Cases and trials can open their comparison in Time Machine. Time Machine starts at the original history date, so its path differs from a fresh-start later-period trial.
