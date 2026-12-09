@@ -28,7 +28,7 @@ def _text(value, name, maximum):
         value.encode("utf-8")
     except UnicodeError as exc:
         raise ValueError(f"{name} contains invalid Unicode text.") from exc
-    if "\\x00" in value:
+    if chr(0) in value:
         raise ValueError(f"{name} contains a null character.")
     return value
 

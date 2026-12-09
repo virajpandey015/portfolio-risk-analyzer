@@ -140,3 +140,12 @@ def test_invalid_unicode_and_overflowing_json_numbers_are_rejected():
         load_workspace(json.dumps(obj).encode())
     with pytest.raises(ValueError):
         load_workspace(b'{"unused":1e999}')
+
+def test_null_text_is_rejected_but_a_literal_escape_in_notes_is_allowed():
+    _,_,_,raw = sample()
+    obj = json.loads(raw)
+    obj["notes"] = "bad"+chr(0)+"text"
+    with pytest.raises(ValueError):
+        load_workspace(json.dumps(obj).encode())
+    obj["notes"] = "literal "+chr(92)+"x00 notation"
+    assert load_workspace(json.dumps(obj).encode())["notes"] == obj["notes"]
