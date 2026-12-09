@@ -45,7 +45,7 @@ def episode_impacts(frame, impacts, episode):
     return result
 
 
-def chronological_trial(returns, weights_a, weights_b, cut, value, policy, fee, ppy, dates):
+def chronological_trial(returns, weights_a, weights_b, cut, value, policy, fee, ppy, dates, risk_free=.04, confidence=.95):
     if not isinstance(cut, int) or not 10 <= cut <= len(returns)-10:
         raise ValueError("Keep at least 10 observations in both parts.")
     train, holdout = returns.iloc[:cut], returns.iloc[cut:]
@@ -56,8 +56,8 @@ def chronological_trial(returns, weights_a, weights_b, cut, value, policy, fee, 
     # Both holdout paths are new hypothetical investments at the split date.
     # No wealth, drift, or fitted parameter from the training path is carried forward.
     return {"train_a": train_a, "train_b": train_b, "test_a": test_a, "test_b": test_b,
-            "metrics_a": summary(test_a["Daily return"].iloc[1:], periods_per_year=ppy),
-            "metrics_b": summary(test_b["Daily return"].iloc[1:], periods_per_year=ppy)}
+            "metrics_a": summary(test_a["Daily return"].iloc[1:], risk_free=risk_free, confidence=confidence, periods_per_year=ppy),
+            "metrics_b": summary(test_b["Daily return"].iloc[1:], risk_free=risk_free, confidence=confidence, periods_per_year=ppy)}
 
 
 def _save(record):
@@ -172,7 +172,7 @@ def render_detective(result, weights, value, settings, context_id):
             if lock:
                 try:
                     proposed = normalize_weights(proposed)
-                    locked = native({"settings":settings, "cut":cut, "weights_a":list(weights), "weights_b":proposed.tolist(),
+                    locked = native({"settings":settings, "cut":cut, "weights_a":list(weights), "weights_b":proposed.tolist(), "assets":list(result.prices.columns),
                                      "budget_percent":budget, "hypothesis":hypothesis, "revealed":False})
                     st.session_state["locked_"+trial_key] = locked
                 except ValueError as exc:
@@ -188,7 +188,7 @@ def render_detective(result, weights, value, settings, context_id):
                 if locked["revealed"]:
                     trial = chronological_trial(result.asset_returns, locked["weights_a"], locked["weights_b"], cut,
                                                 value, settings["rebalance"], settings["cost_bps_per_dollar_traded"],
-                                                result.periods_per_year, result.prices.index)
+                                                result.periods_per_year, result.prices.index, settings["annual_risk_free"], settings["loss_confidence"])
                     _line_chart(trial["test_a"], trial["test_b"], "Later-period value · "+settings["currency"])
                     st.caption("Both later-period portfolios start fresh with the same capital and their locked target weights at the split date. Training wealth and drifting weights are not carried over. Initial purchases are excluded; subsequent rebalance fees apply.")
                     table = {}

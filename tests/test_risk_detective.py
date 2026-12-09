@@ -75,3 +75,12 @@ def test_case_trial_notebook_and_time_machine_link():
     assert next(x for x in a.slider if x.label == "Replay date").value > 0
     a.radio(key="view").set_value("Data & report").run()
     assert not a.exception
+
+def test_trial_metrics_respect_configured_risk_assumptions():
+    dates = pd.date_range("2024-01-01", periods=31)
+    r = pd.DataFrame({"A":np.tile([.01,-.02,.03],10)}, index=dates[1:])
+    trial = chronological_trial(r,[1.],[1.],20,1000,"Daily",0,252,dates,risk_free=.1,confidence=.9)
+    from risk import summary
+    expected = summary(r.iloc[20:,0], risk_free=.1, confidence=.9, periods_per_year=252)
+    assert trial["metrics_a"]["sharpe_ratio"] == pytest.approx(expected["sharpe_ratio"])
+    assert trial["metrics_a"]["daily_var"] == pytest.approx(expected["daily_var"])
