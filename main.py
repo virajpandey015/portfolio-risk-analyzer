@@ -14,6 +14,7 @@ from presentation import COLORS, theme, desk_header, guide_note, folio, plot, no
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
+from time_machine import render_time_machine
 from notebook_tools import source_shortcuts, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
@@ -227,14 +228,14 @@ with st.container(key="workspace"):
     for message in notices:
         st.caption("ⓘ " + message)
 
-    page = st.radio("Workspace view", ["Overview", "Risk & allocation", "Stress lab", "Data & report"],
+    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report"],
                     horizontal=True, label_visibility="collapsed", key="view")
     visited = set(st.session_state.get("notebook_pages", []))
     if st.session_state.get("notebook_open", False):
         visited.add(page)
     st.session_state["notebook_pages"] = sorted(visited)
     folio(page, visited)
-    if not st.session_state.get("focus_mode", False):
+    if page != "Time Machine" and not st.session_state.get("focus_mode", False):
         guide_note(page, m, compare_label, result.current_contributions["Risk share"])
 
     if page == "Overview":
@@ -294,6 +295,9 @@ with st.container(key="workspace"):
             a.dataframe(worst.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
             b.markdown("**Strongest days**")
             b.dataframe(best.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
+
+    elif page == "Time Machine":
+        render_time_machine(result, weights, value, settings, context_id)
 
     elif page == "Risk & allocation":
         left, right = st.columns([1, 1.25])
@@ -459,6 +463,8 @@ with st.container(key="workspace"):
             expected_value = value * (1 + m["total_return"]) if saved_stress["basis"] == "Latest holdings" else value
             if np.array_equal(saved_stress["table"]["Weight"].to_numpy(), expected) and saved_stress["base_value"] == expected_value:
                 extra["stress_scenario.csv"] = saved_stress["table"]
+        settings["replay_discoveries"] = [item for item in st.session_state.get("_replay_discoveries", [])
+                                            if item["settings"]["dataset_id"] == identity]
         archive, report_json, report_html = report_bundle(result, settings, weights, comparison, compare_label, extra, sim_metadata)
         download("Download complete research pack (.zip)", archive, "portfolio_research.zip", "application/zip")
         st.caption("Includes an offline HTML report, strict JSON settings, aligned prices, daily results, allocations, asset statistics, and valid saved scenario outputs. Uploaded price data is included: review before sharing.")
