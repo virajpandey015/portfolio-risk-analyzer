@@ -139,3 +139,11 @@ The chronological challenge shows earlier-period asset statistics, locks a norma
 This is exploratory, not an independently unseen or certified out-of-sample test: users may already have seen later dates elsewhere and can repeat trials. Historical budget compliance is not a safety rating or future risk limit. There is no optimization or recommended allocation.
 
 Save up to 12 cases/trials in the session evidence notebook. Records retain their own dataset and assumptions, can be downloaded as JSON, and matching-dataset records appear in report settings. Cases and trials can open their comparison in Time Machine. Time Machine starts at the original history date, so its path differs from a fresh-start later-period trial.
+
+## Save and resume a research workspace
+
+In **Data & report**, name the study and download **Save research workspace** to keep validated daily prices, starting allocation/value, currency label, calendar, analysis range, comparison, rebalancing, fees, risk assumptions, and notes. **Download study card** produces a small offline HTML summary with escaped notes and actual reconstructed sample metrics.
+
+Open the JSON through **Save & resume research**, using upload or paste. Restore validates the entire input before changing the session, then recalculates results without a provider request. It rejects malformed files, duplicate JSON keys, unsupported versions, nonfinite/negative prices, invalid allocations, and unusable date ranges. Maximum file size is 5 MB; at most 20,000 dates and 12 assets are accepted.
+
+Workspaces contain portfolio and price data; share deliberately. Source labels in a file do not certify authenticity. Results embedded in arbitrary input files are not used. Cases, trial results, replay bookmarks, and simulations remain separate evidence downloads and are not imported as trusted results. A workspace preserves research inputs and notes, not accounts, credentials, broker access, or unsaved runtime state.

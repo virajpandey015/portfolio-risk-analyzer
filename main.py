@@ -16,6 +16,7 @@ from landing import homepage
 from holdings_import import render_import
 from time_machine import render_time_machine
 from risk_detective import render_detective
+from research_workspace import restore_panel, save_panel
 from notebook_tools import source_shortcuts, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
@@ -58,7 +59,7 @@ with st.container(key="workspace"):
         st.toggle("Focus mode", value=False, key="focus_mode", help="Put away the artwork and guide notes. Keep all calculations and controls.")
         st.divider()
         st.subheader("01  ·  Start with prices")
-        mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio"], key="source")
+        mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio", "Saved workspace"], key="source")
         calendar = st.selectbox("Market calendar", ["Weekday markets · 252", "Every-day markets · 365"], key="calendar",
                                 help="Use 252 for daily weekday securities. Use 365 for every-day markets. A label does not convert or fill prices.")
         ppy = 252 if calendar.endswith("252") else 365
@@ -76,6 +77,13 @@ with st.container(key="workspace"):
                     source = "Uploaded CSV · " + upload.name
                 except ValueError as exc:
                     st.error(str(exc))
+        elif mode == "Saved workspace":
+            restored_data = st.session_state.get("_restored_workspace")
+            if restored_data and restored_data["settings"]["periods_per_year"] == ppy:
+                prices, source = restored_data["prices"], restored_data["source"]
+                st.caption("Using saved prices. Source labels are supplied by the file; prices are not refreshed from a provider.")
+            elif restored_data:
+                st.info("Restore the workspace again, or choose its original calendar.")
         elif mode == "Market data":
             with st.form("market_request"):
                 tickers_text = st.text_input("Ticker symbols", "SPY, QQQ, IEF, GLD")
@@ -105,13 +113,15 @@ with st.container(key="workspace"):
 
     desk_header(st.session_state.get("view", "Overview"), focus=st.session_state.get("focus_mode", False))
     source_shortcuts()
+    restore_panel(expanded=mode == "Saved workspace" and prices is None)
+    restored = st.session_state.get("_restored_workspace") if mode == "Saved workspace" else None
 
     imported = render_import(market_data, ppy) if mode == "Import portfolio" else None
     if imported:
         prices, source, fetched_at = imported["prices"], imported["source"], imported["fetched"]
 
     if prices is None:
-        st.info("Upload a holdings CSV above, review its mapping, and apply it to begin." if mode == "Import portfolio" else "Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
+        st.info("Upload a holdings CSV above, review its mapping, and apply it to begin." if mode == "Import portfolio" else "Open a research workspace in Save & resume research above." if mode == "Saved workspace" else "Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
         with st.container(border=True):
             section("Start with a question", "A research workflow, from data to evidence.")
             st.write("1. Load adjusted prices and enter your allocation.\n2. Compare performance, drawdowns, and risk concentration.\n3. Stress the latest holdings and download the observations behind the results.")
@@ -129,13 +139,16 @@ with st.container(key="workspace"):
         st.subheader("02  ·  Your mix")
         mixes = {"Balanced example": [.4, .2, .3, .1], "Growth example": [.4, .4, .1, .1],
                  "Defensive example": [.2, .1, .5, .2]} if mode == "Demo data" else {}
-        preset = st.selectbox("Starting mix", (["Imported mix"] if imported else list(mixes)) + ["Equal weight"], key=f"preset_{identity}")
+        preset = st.selectbox("Starting mix", (["Imported mix"] if imported else ["Restored mix"] if restored else list(mixes)) + ["Equal weight"], key=f"preset_{identity}")
         initial = np.asarray(mixes.get(preset, np.repeat(1 / prices.shape[1], prices.shape[1])))
         if imported and preset == "Imported mix":
             initial = (imported["values"] / imported["values"].sum()).to_numpy()
             st.caption("Starting mix comes from your last applied import. You can adjust it below.")
-        units = st.radio("Enter allocation as", ["Percentages", "Position values"], horizontal=True)
-        currency = st.selectbox("Display currency", ["USD", "EUR", "GBP", "INR", "Units"])
+        if restored and preset == "Restored mix":
+            initial = np.asarray(restored["weights"])
+            st.caption("Starting weights come from the opened workspace. You can edit them below.")
+        units = st.radio("Enter allocation as", ["Percentages", "Position values"], horizontal=True, key="allocation_units")
+        currency = st.selectbox("Display currency", ["USD", "EUR", "GBP", "INR", "Units"], key="currency_label")
         symbol = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹", "Units": ""}[currency]
         st.caption("All prices must already use the same currency. This setting changes labels, not exchange rates.")
         entries = []
@@ -164,12 +177,12 @@ with st.container(key="workspace"):
         st.divider()
         st.subheader("03  ·  The small print")
         rebalance = st.selectbox("Rebalancing", ["Buy and hold", "Monthly", "Daily"], key="rebalance")
-        fee_bps = st.number_input("Cost per dollar traded (basis points)", min_value=0., max_value=100., value=0., step=1.,
+        fee_bps = st.number_input("Cost per dollar traded (basis points)", min_value=0., max_value=100., value=0., step=1., key="fee_bps",
                                   help="10 bps = 0.10% on each dollar bought or sold at rebalancing. Initial purchases are excluded.")
         with st.expander("Risk assumptions"):
-            risk_free = st.number_input("Annual risk-free rate (%)", min_value=-5., max_value=30., value=4., step=.25) / 100
+            risk_free = st.number_input("Annual risk-free rate (%)", min_value=-5., max_value=30., value=4., step=.25, key="risk_free_percent") / 100
             confidence = st.select_slider("Historical loss confidence", options=[.90, .95, .99], value=.95,
-                                           format_func=lambda x: f"{x:.0%}")
+                                           format_func=lambda x: f"{x:.0%}", key="loss_confidence")
         st.caption("No trades here. Just a place to check your thinking.")
 
     if weights_error:
@@ -184,7 +197,7 @@ with st.container(key="workspace"):
                                    min_value=clean.index[0].date(), max_value=clean.index[-1].date(), key=f"range_{identity}")
         with right:
             compare_asset = st.selectbox("Compare against", [None] + list(clean.columns),
-                                         format_func=lambda c: "Equal weight · same assets" if c is None else f"{c} · single asset")
+                                         format_func=lambda c: "Equal weight · same assets" if c is None else f"{c} · single asset", key="comparison_asset")
         st.caption("Equal weight uses the same assets, rebalancing, and cost assumptions. A single-asset comparison is buy and hold with no rebalancing costs.")
     if len(chosen) != 2:
         st.info("Choose both a start and an end date.")
@@ -211,7 +224,7 @@ with st.container(key="workspace"):
                 "analysis_start": str(chosen[0]), "analysis_end": str(chosen[1]),
                 "research_notes": st.session_state.get("_research_notes", "")}
 
-    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "MARKET HISTORY")}</span>'
+    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "SAVED WORKSPACE" if mode == "Saved workspace" else "MARKET HISTORY")}</span>'
                 f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span></div>', unsafe_allow_html=True)
     notices = []
     if mode == "Demo data":
@@ -454,6 +467,7 @@ with st.container(key="workspace"):
         st.dataframe(source_table, width="stretch")
         st.caption("Daily frequency checks are a guard against obvious weekly/monthly data, not a certified exchange calendar. Missing dates that are absent entirely from a CSV cannot always be distinguished from market holidays. You are responsible for adjustments and common-currency input prices.")
         research_notes()
+        save_panel(clean, result, weights, settings, compare_asset)
         section("Download your research pack")
         extra, sim_metadata = {}, None
         saved = st.session_state.get(f"simulation_{context_id}")
