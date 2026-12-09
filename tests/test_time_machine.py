@@ -70,3 +70,10 @@ def test_player_renders_forks_and_saves_real_snapshot():
     assert a.error
     a.radio(key="view").set_value("Data & report").run()
     assert not a.exception
+
+def test_roughest_day_excludes_start_even_when_all_returns_are_positive():
+    r = pd.DataFrame({"Trading costs":[.1,.2]}, index=pd.date_range("2024-01-02", periods=2))
+    frame, impacts = replay_frame(r, [1.], "Daily", 100, 100, "2024-01-01")
+    assert landmarks(frame)["Roughest day"] == 1
+    assert len(impacts.columns) == 2
+    assert impacts.iloc[1, 0] == pytest.approx(10)

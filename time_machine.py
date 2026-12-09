@@ -19,7 +19,10 @@ def replay_frame(asset_returns, weights, policy, fee, value, start_date):
     before_move = end_holdings.div(1 + asset_returns)
     impacts = before_move * asset_returns * value
     previous = path.wealth.shift(1, fill_value=1)
-    impacts["Trading costs"] = -path.costs * previous * value
+    cost_label = "Trading costs"
+    while cost_label in impacts.columns:
+        cost_label += " · model"
+    impacts[cost_label] = -path.costs * previous * value
     wealth = pd.concat([pd.Series([value], index=[pd.Timestamp(start_date)]), path.wealth * value])
     frame = pd.DataFrame({"Value": wealth})
     frame["Drawdown"] = frame.Value / frame.Value.cummax().clip(lower=value) - 1
@@ -33,7 +36,7 @@ def replay_frame(asset_returns, weights, policy, fee, value, start_date):
 
 
 def landmarks(frame):
-    positions = {"Start": 0, "Roughest day": int(np.argmin(frame["Daily return"].to_numpy())),
+    positions = {"Start": 0, "Roughest day": 1+int(np.argmin(frame["Daily return"].iloc[1:].to_numpy())),
                  "Deepest dip": int(np.argmin(frame.Drawdown.to_numpy())), "End": len(frame)-1}
     trough = positions["Deepest dip"]
     if frame.Drawdown.iloc[trough] < 0:
@@ -44,7 +47,7 @@ def landmarks(frame):
     return positions
 
 
-def discovery_record(a, b, impacts, cursor, weights_a, weights_b, settings, annotation):
+def discovery_record(a, b, impacts, cursor, weights_a, weights_b, settings, annotation, impacts_b=None):
     date = a.index[cursor]
     return {"date": str(date.date()), "annotation": annotation, "settings": settings,
             "timeline_a": {"value": float(a.Value.iloc[cursor]), "drawdown": float(a.Drawdown.iloc[cursor]),
@@ -52,6 +55,7 @@ def discovery_record(a, b, impacts, cursor, weights_a, weights_b, settings, anno
             "timeline_b": {"value": float(b.Value.iloc[cursor]), "drawdown": float(b.Drawdown.iloc[cursor]),
                            "weights": dict(weights_b)},
             "a_daily_impacts": impacts.iloc[cursor].to_dict(),
+            "b_daily_impacts": impacts_b.iloc[cursor].to_dict() if impacts_b is not None else {},
             "difference_b_minus_a": float(b.Value.iloc[cursor]-a.Value.iloc[cursor]),
             "interpretation": "Historical reconstruction, not actual account returns or a forecast."}
 
@@ -152,19 +156,21 @@ def render_time_machine(result, weights, value, settings, context_id):
             cols = st.columns(2)
             for col, label, impacts, frame in [(cols[0], "Timeline A", impacts_a, a), (cols[1], "Timeline B", impacts_b, b)]:
                 daily = impacts.iloc[cursor]
-                driver = daily.drop("Trading costs").abs().idxmax()
+                driver = daily.iloc[:-1].abs().idxmax()
                 col.write(f"**{label}:** {driver} had the largest absolute market impact: {daily[driver]:+,.2f} {settings['currency']}.")
                 col.dataframe(daily.rename("Value change").to_frame().style.format("{:+,.2f}"), width="stretch")
                 col.caption(f"Impacts including trading costs sum to {frame.Value.iloc[cursor]-frame.Value.iloc[cursor-1]:+,.2f}. This explains arithmetic contributions, not news or economic causes.")
         with st.expander("Capture this discovery"):
-            annotation = st.text_area("What did you notice?", max_chars=1000, key="discovery_note_"+signature)
-            record = discovery_record(a, b, impacts_a, cursor, zip(result.prices.columns, weights), zip(result.prices.columns, b_weights), spec, annotation)
-            if st.button("Save to research notebook", key="save_discovery_"+signature):
+            if st.session_state[playing_key]:
+                st.info("Pause replay before writing or saving a discovery.")
+            annotation = st.text_area("What did you notice?", max_chars=1000, key="discovery_note_"+signature, disabled=st.session_state[playing_key])
+            record = discovery_record(a, b, impacts_a, cursor, zip(result.prices.columns, weights), zip(result.prices.columns, b_weights), spec, annotation, impacts_b)
+            if st.button("Save to research notebook", key="save_discovery_"+signature, disabled=st.session_state[playing_key]):
                 saved = list(st.session_state.get("_replay_discoveries", []))
                 saved.append(record)
                 st.session_state["_replay_discoveries"] = saved[-12:]
                 st.success("Saved this date, both allocations, and your annotation. Download before refreshing.")
-            st.download_button("Download this discovery · JSON", json.dumps(record, indent=2, allow_nan=False), "portfolio_discovery.json", "application/json", on_click="ignore", key="download_discovery_"+signature)
+            st.download_button("Download this discovery · JSON", json.dumps(record, indent=2, allow_nan=False), "portfolio_discovery.json", "application/json", on_click="ignore", key="download_discovery_"+signature, disabled=st.session_state[playing_key])
         st.caption("Keyboard-accessible slider and landmark buttons work without playback. Playback is opt-in and advances only while this page is open.")
     player()
     with st.expander("Where did the timelines diverge most?"):
