@@ -126,3 +126,17 @@ def test_apply_workspace_stops_replay_and_restores_exact_date_range():
     identity = dataset_id(restored["prices"])
     assert state[f"preset_{identity}"] == "Restored mix"
     assert len(state[f"range_{identity}"]) == 2
+
+def test_invalid_unicode_and_overflowing_json_numbers_are_rejected():
+    _,_,_,raw = sample()
+    for field in ["source_label","name","notes"]:
+        obj = json.loads(raw)
+        obj[field] = chr(0xD800)
+        with pytest.raises(ValueError):
+            load_workspace(json.dumps(obj).encode())
+    obj = json.loads(raw)
+    obj["prices"]["columns"][0] = chr(0xD800)
+    with pytest.raises(ValueError):
+        load_workspace(json.dumps(obj).encode())
+    with pytest.raises(ValueError):
+        load_workspace(b'{"unused":1e999}')

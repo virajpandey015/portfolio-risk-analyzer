@@ -24,6 +24,12 @@ def _number(value, name, low, high):
 def _text(value, name, maximum):
     if not isinstance(value, str) or len(value) > maximum:
         raise ValueError(f"{name} must be text of at most {maximum} characters.")
+    try:
+        value.encode("utf-8")
+    except UnicodeError as exc:
+        raise ValueError(f"{name} contains invalid Unicode text.") from exc
+    if "\\x00" in value:
+        raise ValueError(f"{name} contains a null character.")
     return value
 
 
@@ -34,6 +40,13 @@ def _date(value):
         return pd.Timestamp(datetime.strptime(value, "%Y-%m-%d").date())
     except (ValueError, OverflowError) as exc:
         raise ValueError("A workspace date is invalid.") from exc
+
+
+def _json_float(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("Nonfinite JSON numbers are not allowed.")
+    return value
 
 
 def _pairs(pairs):
@@ -49,7 +62,7 @@ def load_workspace(raw):
     if not isinstance(raw, bytes) or not raw or len(raw) > LIMIT:
         raise ValueError("Choose a nonempty research workspace of at most 5 MB.")
     try:
-        obj = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_pairs,
+        obj = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_pairs, parse_float=_json_float,
                          parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite JSON numbers are not allowed.")))
     except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("This is not a readable UTF-8 research workspace JSON file.") from exc
@@ -69,6 +82,8 @@ def load_workspace(raw):
         columns, dates, rows = price_data["columns"], price_data["dates"], price_data["values"]
         if not isinstance(columns, list) or not 1 <= len(columns) <= 12 or not all(isinstance(c,str) for c in columns):
             raise ValueError("Workspace needs 1–12 named asset columns.")
+        for column in columns:
+            _text(column, "Asset name", 60)
         if not isinstance(dates,list) or not 31 <= len(dates) <= 20000 or not isinstance(rows,list) or len(rows) != len(dates):
             raise ValueError("Workspace needs 31–20,000 matching daily price rows.")
         for row in rows:
