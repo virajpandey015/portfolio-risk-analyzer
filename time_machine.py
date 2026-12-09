@@ -177,6 +177,14 @@ def render_time_machine(result, weights, value, settings, context_id):
         gap = b.Value-a.Value
         date = gap.abs().idxmax()
         st.write(f"The largest absolute value difference in this full sample occurred on {date:%d %b %Y}: {gap.loc[date]:+,.2f} {settings['currency']} for B minus A.")
+        rows = {}
+        for label, frame in [("Timeline A", a), ("Timeline B", b)]:
+            points = landmarks(frame)
+            recovery = frame.index[points["Recovery"]].strftime("%d %b %Y") if "Recovery" in points else ("No drawdown" if frame.Drawdown.min() == 0 else "Not recovered in this sample")
+            rows[label] = {"Total return": f"{frame.Value.iloc[-1]/value-1:.1%}",
+                           "Deepest drawdown": f"{frame.Drawdown.min():.1%}",
+                           "Recovery from deepest dip": recovery}
+        st.dataframe(pd.DataFrame(rows), width="stretch")
         st.caption("Retrospective comparison across the entire selected sample. Choosing a mix after seeing this result introduces hindsight; it is not evidence of future outperformance.")
         st.download_button("Download both complete timelines", safe_csv(pd.concat({"A": a, "B": b}, axis=1)), "two_timelines.csv", "text/csv", on_click="ignore")
     discoveries = st.session_state.get("_replay_discoveries", [])

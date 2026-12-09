@@ -59,6 +59,11 @@ def test_player_renders_forks_and_saves_real_snapshot():
     saved = a.session_state["_replay_discoveries"][0]
     assert saved["date"] == str(demo_prices().index[10].date())
     assert saved["annotation"] == "My discovery"
+    assert "Trading costs" in saved["b_daily_impacts"]
+    next(x for x in a.button if x.label == "Deepest dip").click().run()
+    assert not a.exception, [e.message for e in a.exception]
+    next(x for x in a.button if x.label == "Restart").click().run()
+    assert next(x for x in a.slider if x.label == "Replay date").value == 0
     expected = analyze(demo_prices(), [.4,.2,.3,.1], rebalance="Buy and hold")
     assert saved["timeline_a"]["value"] == pytest.approx(expected.path.wealth.iloc[9]*10000)
     # An invalid fork retains the previous valid comparison.

@@ -230,6 +230,8 @@ with st.container(key="workspace"):
 
     page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report"],
                     horizontal=True, label_visibility="collapsed", key="view")
+    if page != "Time Machine" and st.session_state.get("_active_replay"):
+        st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
     visited = set(st.session_state.get("notebook_pages", []))
     if st.session_state.get("notebook_open", False):
         visited.add(page)
