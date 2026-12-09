@@ -187,6 +187,11 @@ def test_homepage_entry_and_return_preserve_the_working_notebook():
     assert not a.session_state["notebook_open"]
     a.button(key="landing_pause").click().run()
     assert a.session_state["landing_paused"] is True
+    a.button(key="landing_light").click().run()
+    a.button(key="landing_light").click().run()
+    assert_clean(a)
+    assert a.button(key="landing_light").label == "Room light · Moonlit"
+    assert a.session_state["landing_paused"] is True
     a.button(key="open_notebook").click().run()
     assert_clean(a)
     assert a.radio(key="view").value == "Stress lab"

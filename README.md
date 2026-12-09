@@ -153,3 +153,11 @@ Workspaces contain portfolio and price data; share deliberately. Source labels i
 After mapping a CSV, choose **Edit symbols and amounts before applying** to correct positions inside the app. The editable table includes original holding-row numbers and an explicit Include checkbox. Cash, totals, zero positions, and unsupported rows must be excluded deliberately; invalid included rows block application and are reported together.
 
 The Ready to apply preview shows the validated normalized allocation where amounts represent values or weights. Shares remain unweighted until common-date prices are fetched. It reports excluded rows and combined duplicates, and provides a cleaned CSV containing only validated symbols and amounts. Original exports are never modified. Reset table edits discards draft corrections; only **Load prices and apply portfolio** replaces the active import after price and amount checks pass.
+
+## Calm room and notebook appearance
+
+The branch uses softer ivory surfaces, muted green accents, quieter table and chart framing, rounded controls, and more consistent spacing. Metrics and charts do not animate into place on every calculation update. Navigation and focus outlines remain native, and reduced-motion preferences disable decorative animation.
+
+The homepage adds low-intensity starlight and drifting motes to its existing train smoke, tea steam, cloud drift, and lamp glow. Smoke and ambient details remain anchored to the artwork's crop/pan plane. Motion is deliberately slow; nothing blinks rapidly or plays sound. Pause stops the scene, and a session-only room-light button cycles Evening, Warm lamp, and Moonlit artwork grades without changing portfolio data or calculations. Smaller headings and a two-column ambience-control row leave more room on narrow or short screens.
+
+Browser tools were unavailable during this styling pass; GitHub checks can verify application regressions, not final visual alignment or device rendering. The separate branch still needs a configured preview deployment for live visual review.
