@@ -113,8 +113,6 @@ def theme(motion=True, mode=None):
     # The toggle flips in the browser before Python reruns, so CSS follows it directly: no wait for the rerun.
     on, off = ":root:has(.st-key-dark_mode input:checked)", ":root:has(.st-key-dark_mode input:not(:checked))"
     css = ":root{" + tokens(mode) + ";}" + on + "{" + tokens("dark") + ";}" + off + "{" + tokens("light") + ";}" + r'''
-    /* Colors ease between palettes when dark mode toggles; motion=False and reduced-motion still cancel it below. */
-    *,*::before,*::after {transition:background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,-webkit-text-fill-color .4s ease,box-shadow .4s ease;}
     .stApp {background-color:var(--bg);background-image:radial-gradient(var(--bg-dot) .7px,transparent .7px);background-size:5px 5px;}
     .block-container {max-width:1480px;padding-top:3.5rem;padding-bottom:2rem;}
     [data-testid="stHeader"] {background:var(--header-bg);}
@@ -143,14 +141,14 @@ def theme(motion=True, mode=None):
     .brand-mark {font:1.65rem Georgia,serif;color:#DBBE78;border:1px solid #AD9869;border-radius:50%;width:37px;height:37px;display:grid;place-items:center;}
     .brand-small {font:10px ui-monospace,monospace;letter-spacing:2.1px;color:#D5C7A5;margin:6px 0 12px 47px;}
     [data-testid="stRadio"] [role="radiogroup"] {gap:.45rem;flex-wrap:wrap;}
-    [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:3px;transition:background .18s,transform .18s,color .4s ease,border-color .4s ease;}
+    [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:3px;transition:background .18s,transform .18s;}
     [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--surface-2);transform:translateY(-1px);}
     [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background:var(--primary-strong);border-color:var(--primary-strong);}
     [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p {color:var(--on-primary)!important;}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label {border-color:var(--sidebar-line);}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--sidebar-hover);}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background:var(--sidebar-checked);border-color:#D8BE7A;}
-    [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--primary);border-radius:3px;padding:16px 17px 12px;min-height:114px;box-shadow:2px 3px 0 var(--shadow);animation:page-arrive .4s both;transition:transform .2s,box-shadow .2s,background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,-webkit-text-fill-color .4s ease;}
+    [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--primary);border-radius:3px;padding:16px 17px 12px;min-height:114px;box-shadow:2px 3px 0 var(--shadow);animation:page-arrive .4s both;transition:transform .2s,box-shadow .2s;}
     [data-testid="stMetric"]:hover {transform:translateY(-2px);box-shadow:2px 5px 0 var(--shadow);}
     [data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p {color:var(--muted)!important;font-size:.82rem;}
     [data-testid="stMetricValue"] {font-family:Georgia,serif;color:var(--ink-strong);font-size:1.95rem;letter-spacing:-.6px;}
@@ -158,7 +156,7 @@ def theme(motion=True, mode=None):
     [data-testid="stMain"] [data-testid="stDataFrame"] {border:1px solid var(--line);border-radius:3px;}
     [data-testid="stMain"] [data-testid="stPlotlyChart"] {animation:page-arrive .45s both;}
     div[data-testid="stHorizontalBlock"] {gap:1.05rem;}
-    button {transition:transform .18s,box-shadow .18s,background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,-webkit-text-fill-color .4s ease!important;}
+    button {transition:transform .18s,box-shadow .18s!important;}
     button:hover {transform:translateY(-1px);}
     button:focus-visible,a:focus-visible {outline:3px solid var(--rust)!important;outline-offset:3px;}
     .desk-scene {position:relative;isolation:isolate;overflow:hidden;min-height:330px;border:1px solid #768271;border-bottom:4px solid #AE8D51;border-radius:5px;background:#162C35;margin-bottom:15px;box-shadow:0 6px 18px #233D2517;}
@@ -207,7 +205,11 @@ def theme(motion=True, mode=None):
     # shortcut: nested CSS needs Chrome 120 / Safari 17.2+; older browsers lose the dark widget styles, prefix each rule if that matters.
     # :where() keeps these rules' specificity as it was before they were gated.
     css += ":where(" + (":root:not(:has(.st-key-dark_mode input:not(:checked)))" if mode == "dark" else on) + "){" + _DARK_WIDGETS + "}"
-    if not motion:
+    if motion:
+        # Between the click and the rerun, the switch disagrees with the rendered mode: fade a cover of the old background out.
+        # Opacity animates off the main thread, so it stays smooth while the rerun keeps the page busy.
+        css += "@media(prefers-reduced-motion:no-preference){" + (on if mode == "light" else off) + " .stApp::after{content:'';position:fixed;inset:0;z-index:999999;pointer-events:none;will-change:opacity;background:" + palette(mode)["bg"] + ";animation:theme-fade .45s ease-out forwards;}}@keyframes theme-fade{to{opacity:0;}}"
+    else:
         css += '\n*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}'
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
