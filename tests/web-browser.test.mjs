@@ -87,3 +87,15 @@ test('mobile layout avoids horizontal page overflow',async()=>{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:'test-results/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });
+
+test('late idle demo loading cannot overwrite a restored study',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
+ const data=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const saved={format:'portfolio-lab-workspace',version:1,name:'Restored input',source_label:'Restored study test',notes:'',prices:data,weights:[.1,.2,.3,.4],starting_value:12345,currency:'USD',comparison_asset:null,settings:{periods_per_year:252,rebalance:'Monthly',cost_bps_per_dollar_traded:10,annual_risk_free:.04,loss_confidence:.95,analysis_start:data.dates[0],analysis_end:data.dates.at(-1)}};
+ await page.route('**/demo.*.json',async route=>{await new Promise(resolve=>setTimeout(resolve,900));await route.continue();});
+ await page.goto(base,{waitUntil:'load'});await page.locator('a[href="#/import"]').first().click();await page.getByLabel('Saved research workspace').setInputFiles({name:'study.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
+ await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();await page.waitForTimeout(1100);
+ assert.ok((await page.locator('.source').innerText()).includes('Restored study test'));await page.locator('summary').filter({hasText:'Edit this study'}).click();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
+ await context.close();
+});

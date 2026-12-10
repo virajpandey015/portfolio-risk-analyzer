@@ -23,3 +23,11 @@ window.addEventListener('hashchange',navigate);navigate();
 let dark=false;try{dark=localStorage.getItem('portfolio-theme')==='dark';}catch{}
 function theme(){document.body.classList.toggle('theme-dark',dark);document.querySelector('#theme').textContent=dark?'Light mode':'Dark mode';document.querySelector('#theme').setAttribute('aria-pressed',String(dark));}
 document.querySelector('#theme').onclick=()=>{dark=!dark;try{localStorage.setItem('portfolio-theme',dark?'dark':'light');}catch{}theme();};theme();
+
+function warmNotebook(){
+ const connection=navigator.connection;
+ if(home.hidden||document.visibilityState!=='visible'||connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
+ import('./research.mjs').then(module=>module.preload()).catch(()=>{});
+}
+function scheduleWarmup(){if('requestIdleCallback' in window)requestIdleCallback(warmNotebook,{timeout:1200});else setTimeout(warmNotebook,300);}
+if(document.readyState==='complete')scheduleWarmup();else window.addEventListener('load',scheduleWarmup,{once:true});

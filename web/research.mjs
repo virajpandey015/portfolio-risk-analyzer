@@ -6,9 +6,10 @@ import {analysisFor,restoreWorkspace,workspace} from './workspaces.mjs';
 async function ensureStudy(){
  if(state.study)return;
  state.init??=fetch(new URL('./demo.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Demo unavailable.');return r.json();}).then(data=>{
-  state.study={id:crypto.randomUUID(),data,weights:normalize([.4,.2,.3,.1]),settings:{...defaults},capital:10000,currency:'USD',start:data.dates[0],end:data.dates.at(-1),source:'Synthetic demo · invented assets',name:'My portfolio notebook'};});
+  if(state.study)return;state.study={id:crypto.randomUUID(),data,weights:normalize([.4,.2,.3,.1]),settings:{...defaults},capital:10000,currency:'USD',start:data.dates[0],end:data.dates.at(-1),source:'Synthetic demo · invented assets',name:'My portfolio notebook'};});
  try{await state.init;}catch(e){state.init=null;throw e;}
 }
+export function preload(){return ensureStudy();}
 const panel=(title,body)=>'<section class="panel"><h2>'+esc(title)+'</h2>'+body+'</section>';
 const fields=(weights,columns,prefix)=>columns.map((name,i)=>'<label>'+esc(name)+' (%)<input name="'+prefix+i+'" type="number" min="0" max="1000000000000" step="any" value="'+(weights[i]*100).toFixed(4)+'" required></label>').join('');
 const opt=(values,current)=>values.map(v=>'<option'+(v===current?' selected':'')+'>'+esc(v)+'</option>').join('');
