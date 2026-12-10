@@ -2,7 +2,7 @@
 
 A small, auditable portfolio research app. Load adjusted daily prices, enter holdings, compare historical outcomes, investigate current risk, stress the allocation, and download the evidence behind the analysis.
 
-**Public app:** https://portfolio-notebook.streamlit.app/
+**Public app:** : (https://portfolio-risk-analyzer-psi.vercel.app/)
 
 ## Run
 
