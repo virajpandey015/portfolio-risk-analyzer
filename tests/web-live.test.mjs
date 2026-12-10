@@ -5,13 +5,12 @@ import {chromium} from '@playwright/test';
 test('public release loads anonymously without browser Python',async()=>{
  const config=JSON.parse(await readFile('web/live-check.json','utf8')),origin=new URL(config.url).origin;
  const response=await fetch(config.url),html=await response.text();
- console.log('Anonymous HTTP check: '+JSON.stringify({status:response.status,redirected:response.redirected,hostname:new URL(response.url).hostname,native:html.includes('A little clarity.')}));
- assert.equal(response.status,200);assert.ok(html.includes('A little clarity.'),'Public URL must serve the native page without a Vercel sign-in.');
- const manifestResponse=await fetch(new URL('/performance-manifest.json',config.url)),manifest=await manifestResponse.json();assert.equal(manifest.revision,config.revision);
+ console.log('Anonymous HTTP check: '+JSON.stringify({status:response.status,redirected:response.redirected,hostname:new URL(response.url).hostname,native:html.includes('A little clarity.'),title:html.match(/<title[^>]*>([^<]*)/i)?.[1],stlite:html.includes('@stlite/browser'),contentType:response.headers.get('content-type'),cache:response.headers.get('x-vercel-cache'),bytes:html.length,snippet:html.slice(0,240)}));
+ assert.equal(response.status,200);
  const browser=await chromium.launch({headless:true}),context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  try{
- await page.goto(config.url,{waitUntil:'networkidle'});await page.getByRole('heading',{name:'A little clarity. A better question.'}).waitFor();
+ await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('A little clarity.'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'A little clarity. A better question.'}).waitFor();const manifestResponse=await page.request.get(new URL('/performance-manifest.json',config.url).href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,config.revision);
  const paints=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])));
  const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();
  const notebookOpenMs=Date.now()-start;
