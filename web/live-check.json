@@ -2,5 +2,5 @@
   "url": "https://portfolio-notebook-lab.vercel.app/",
   "revision": "322b16996e41",
   "deployment_commit": "416488862c76c2db3a6c976256a16e6ab195f2f7",
-  "check": "anonymous-diagnostics-2"
+  "check": "after-production-branch-tracking-update"
 }
