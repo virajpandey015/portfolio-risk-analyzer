@@ -60,7 +60,22 @@ with st.container(key="workspace"):
         st.toggle("Scene motion", value=True, key="scene_motion", help="Pause the illustrated scene and interface transitions. Your system’s reduced-motion setting is also respected.")
         st.toggle("Focus mode", value=False, key="focus_mode", help="Put away the artwork and guide notes. Keep all calculations and controls.")
         desk_mode = st.radio("Desk mode",["Research notebook","AI studio","Portfolio game"],key="desk_mode")
+    for character_key in ("studio_character","game_character"):
+        if character_key in st.session_state:
+            st.session_state[character_key] = st.session_state[character_key]
     if desk_mode != "Research notebook":
+        # Keep research controls when their widgets are temporarily off-screen.
+        keep = {"source","calendar","allocation_units","currency_label","starting_capital","rebalance",
+                "fee_bps","risk_free_percent","loss_confidence","comparison_asset","view","stress_basis",
+                "studio_character","game_character"}
+        prefixes = ("preset_","holding_","capital_","range_","fork_input_","timeline_b_","replay_cursor_",
+                    "lens_window_","lens_budget_","lens_selected_","window_note_",
+                    "transfer_from_","transfer_to_","transfer_amount_","transfer_note_","transfer_checkpoint_")
+        for stored_key in list(st.session_state):
+            if stored_key in keep or stored_key.startswith(prefixes):
+                st.session_state[stored_key] = st.session_state[stored_key]
+        if st.session_state.get("_active_replay"):
+            st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
         desk_header(desk_mode,focus=st.session_state.get("focus_mode",False))
         if desk_mode == "AI studio":
             render_studio(st.session_state.get("_assistant_context"))
@@ -86,6 +101,16 @@ with st.container(key="workspace"):
                 try:
                     prices = load_csv(upload.getvalue(), ppy)
                     source = "Uploaded CSV · " + upload.name
+                    st.session_state["_retained_price_csv"] = {"data":upload.getvalue(),"name":upload.name}
+                except ValueError as exc:
+                    st.error(str(exc))
+            elif st.session_state.get("_retained_price_csv"):
+                retained = st.session_state["_retained_price_csv"]
+                try:
+                    prices = load_csv(retained["data"],ppy)
+                    source = "Uploaded CSV · "+retained["name"]
+                    st.caption("Using your last valid price CSV from this session. Upload a new file to replace it.")
+                    st.button("Forget retained price CSV",key="forget_price_csv",on_click=lambda:st.session_state.pop("_retained_price_csv",None))
                 except ValueError as exc:
                     st.error(str(exc))
         elif mode == "Saved workspace":

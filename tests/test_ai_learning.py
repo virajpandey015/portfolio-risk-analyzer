@@ -326,3 +326,80 @@ def test_disconnected_modes_work_without_loaded_prices(monkeypatch):
     assert any("not connected" in m.value for m in a.info)
     assert next(b for b in a.button if b.label.endswith("to review")).disabled
     assert not a.exception,[e.message for e in a.exception]
+
+
+def test_research_settings_and_character_selection_survive_desk_navigation(monkeypatch):
+    import ai_studio
+    monkeypatch.setattr(ai_studio,"configuration",lambda:{"key":"","model":"test"})
+    a = app()
+    a.button(key="open_notebook").click().run()
+    a.selectbox(key="rebalance").set_value("Daily").run()
+    a.number_input(key="starting_capital").set_value(12345.).run()
+    holding = next(x for x in a.number_input if x.key and x.key.startswith("holding_"))
+    holding_key = holding.key
+    holding.set_value(55.).run()
+    a.radio(key="desk_mode").set_value("AI studio").run()
+    a.selectbox(key="studio_character").set_value("iris").run()
+    a.radio(key="desk_mode").set_value("Research notebook").run()
+    assert a.selectbox(key="rebalance").value == "Daily"
+    assert a.number_input(key="starting_capital").value == 12345.
+    assert a.number_input(key=holding_key).value == 55.
+    a.radio(key="desk_mode").set_value("AI studio").run()
+    assert a.selectbox(key="studio_character").value == "iris"
+    assert not a.exception,[e.message for e in a.exception]
+
+
+def test_studio_context_only_sent_after_explicit_selection(monkeypatch):
+    import ai_studio
+    monkeypatch.setattr(ai_studio,"configuration",lambda:{"key":"test-token","model":"test"})
+    seen = []
+    def fake(*args):
+        seen.append(args[-1])
+        return "This is invented historical data."
+    monkeypatch.setattr(ai_studio,"answer",fake)
+    a = app()
+    a.button(key="open_notebook").click().run()
+    a.radio(key="desk_mode").set_value("AI studio").run()
+    a.checkbox(key="studio_ai_consent").check().run()
+    a.checkbox(key="studio_attach_context").check().run()
+    next(t for t in a.text_area if t.label=="Message your assistant").set_value("Explain this study.").run()
+    next(b for b in a.button if b.label=="Send message").click().run()
+    assert any("Optional research context" in x["content"] and "Synthetic" in x["content"] for x in seen[0])
+    assert not a.exception,[e.message for e in a.exception]
+
+
+def test_voice_script_escapes_text_and_custom_name(monkeypatch):
+    import coach_characters
+    html = []
+    monkeypatch.setattr(coach_characters.components,"html",lambda content,**kwargs:html.append(content))
+    persona = profile("rowan",{"name":"<script>x</script>"})
+    coach_characters.speak_button("Hello </script><script>unsafe()</script>",persona,"test")
+    assert "</script><script>unsafe()" not in html[0]
+    assert "\\u003c/script" in html[0]
+    assert "&lt;script&gt;x&lt;/script&gt;" in html[0]
+
+
+def test_game_provider_failure_preserves_locked_submission_and_allows_retry(monkeypatch):
+    import portfolio_game
+    monkeypatch.setattr(portfolio_game,"configuration",lambda:{"key":"test-token","model":"test"})
+    def failed(*args):
+        raise CoachError("Provider unavailable.")
+    monkeypatch.setattr(portfolio_game,"answer",failed)
+    a = app()
+    a.button(key="open_notebook").click().run()
+    a.radio(key="desk_mode").set_value("Portfolio game").run()
+    next(b for b in a.button if b.label=="Pick the remaining cards randomly").click().run()
+    next(t for t in a.text_area if t.label=="Your investment game plan").set_value(PLAN).run()
+    next(b for b in a.button if b.label=="Lock plan for review").click().run()
+    submission = dict(a.session_state["_portfolio_game"]["submitted"])
+    next(c for c in a.checkbox if c.label.startswith("Send this submitted plan")).check().run()
+    next(b for b in a.button if b.label.endswith("to review")).click().run()
+    assert a.session_state["_portfolio_game"]["submitted"] == submission
+    assert a.session_state["_portfolio_game"]["feedback"] is None
+    assert a.error and not a.exception
+    monkeypatch.setattr(portfolio_game,"answer",lambda *args:"A useful research question is missing.")
+    next(b for b in a.button if b.label.endswith("to review")).click().run()
+    assert a.session_state["_portfolio_game"]["feedback"]["character"]["id"] == "rowan"
+    a.selectbox(key="game_character").set_value("mira").run()
+    assert a.session_state["_portfolio_game"]["feedback"]["character"]["id"] == "rowan"
+    assert not a.exception,[e.message for e in a.exception]
