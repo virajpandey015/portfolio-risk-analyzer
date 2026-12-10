@@ -1,3 +1,5 @@
+> **Vercel edition:** The fast homepage and everyday workspace now use native HTML/CSS/JavaScript, with on-demand research and AI/game modules. The full Python notebook is retained at /classic/ as an optional compatibility view. See [NATIVE_WEB.md](NATIVE_WEB.md) for build, feature scope, performance checks and Vercel AI setup.
+
 # Portfolio Lab
 
 A small, auditable portfolio research app. Load adjusted daily prices, enter holdings, compare historical outcomes, investigate current risk, stress the allocation, and download the evidence behind the analysis.

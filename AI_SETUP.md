@@ -1,3 +1,5 @@
+> **Native Vercel deployment:** Configure OPENAI_API_KEY and optional OPENAI_MODEL as server environment variables in Vercel, then redeploy. The native assistant and game call /api/coach; Streamlit secrets do not configure that endpoint. Never expose a provider key in frontend code or browser Python. See [NATIVE_WEB.md](NATIVE_WEB.md) for the fast edition's operation and verification.
+
 # AI studio and card challenge
 
 The AI studio and Portfolio game are separate Desk mode choices in the sidebar. They do not replace the research engine. Work is on codex-deployments; the public deployment still uses main until a separately authorized merge or hosting change.

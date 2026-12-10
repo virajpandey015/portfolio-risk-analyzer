@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#18332f"><meta name="description" content="A calm notebook for portfolio research. Explore risk, compare allocations, and learn with a three-card challenge.">
+<title>Portfolio Lab · The after-hours notebook</title>
+<style>html{background:#18332f;color:#fff4de;font-family:system-ui,sans-serif}body{margin:0}[hidden]{display:none!important}a{color:inherit}.hero{min-height:100svh;display:grid;align-content:end;padding:clamp(24px,6vw,88px);box-sizing:border-box;background:#18332f}h1{font:clamp(3.2rem,7vw,6rem)/1.05 Georgia,serif;margin:18px 0}p{line-height:1.7}.actions{display:flex;gap:12px;flex-wrap:wrap}.button{display:inline-block;padding:13px 20px;border-radius:10px;background:#f1e5c9;color:#29483c;text-decoration:none;border:1px solid #c8b78d}.skip{position:absolute;left:12px;top:-100px}.skip:focus{top:12px;z-index:9}</style>
+<link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/shell.mjs"></script>
+</head>
+<body>
+<a class="skip button" href="#main">Skip to content</a>
+<div id="home">
+<section class="hero">
+<picture class="scene" aria-hidden="true"><source media="(max-width:700px)" srcset="/assets/room-small.webp"><img src="/assets/room.webp" width="1672" height="941" alt="" fetchpriority="high" decoding="async"></picture>
+<div class="veil" aria-hidden="true"></div><div class="ambience" aria-hidden="true"><i class="steam"></i><i class="steam second"></i><i class="smoke"></i><i class="smoke second"></i><i class="star"></i></div>
+<nav class="home-nav"><a href="#/" class="wordmark">⌁ PORTFOLIO LAB</a><a href="#paths">Find your starting point ↓</a></nav>
+<div class="hero-copy"><span class="eyebrow">THE AFTER-HOURS NOTEBOOK</span><h1>A little clarity.<br>A better question.</h1><p>Bring your portfolio. Follow the numbers.<br>Keep a notebook of what you learn.</p>
+<div class="actions"><a class="button" href="#/overview">Open your notebook →</a><a class="button secondary" href="#/import">Bring your portfolio</a></div>
+<div class="room-controls"><button id="motion" aria-pressed="false">Pause scene motion</button><button id="lighting">Room light · Evening</button></div>
+<p class="micro">HISTORICAL RESEARCH · CURIOUS MINDS WELCOME</p></div>
+</section>
+<section id="paths" class="paths"><div><span class="eyebrow">MAKE YOURSELF AT HOME</span><h2>Where would you like to begin?</h2><p>No account needed. Start with the invented demo, or bring your own data.</p></div>
+<div class="path-grid">
+<a href="#/replay" class="path-card"><span class="eyebrow">01 / REPLAY</span><h3>Two timelines</h3><p>Take two allocations through the same history. Follow where their stories separate.</p><span>Open Time Machine ↗</span></a>
+<a href="#/detective" class="path-card"><span class="eyebrow">02 / INVESTIGATE</span><h3>Follow the evidence</h3><p>Inspect drawdowns, monthly returns, and the stretches hidden inside an overall result.</p><span>Open Risk Detective ↗</span></a>
+<a href="#/assistant" class="path-card"><span class="eyebrow">03 / THINK TOGETHER</span><h3>A second question</h3><p>Eight editable AI teaching characters. Explore an idea at your own explanation depth.</p><span>Meet your assistant ↗</span></a>
+<a href="#/game" class="path-card"><span class="eyebrow">04 / PLAY</span><h3>Three cards. One plan.</h3><p>Reveal three companies. Take fifteen minutes to make a case, then review the reasoning.</p><span>Take the challenge ↗</span></a>
+</div>
+<p class="muted">Educational research. Historical results and hypothetical games do not predict future returns.</p></section>
+</div>
+<div id="app" hidden>
+<header class="app-header"><a class="wordmark" href="#/">⌁ Portfolio Lab</a><span class="eyebrow">THE AFTER-HOURS NOTEBOOK</span><a href="#/data">Save & export ↗</a></header>
+<div class="app-layout">
+<aside><nav aria-label="Notebook"><a href="#/overview">Overview</a><a href="#/replay">Time Machine</a><a href="#/detective">Risk Detective</a><a href="#/tradeoff">Tradeoff Lab</a><a href="#/risk">Risk & allocation</a><a href="#/stress">Stress lab</a><a href="#/import">Bring a portfolio</a><a href="#/data">Data & report</a><hr><a href="#/assistant">AI studio <span>↗</span></a><a href="#/game">Portfolio game <span>↗</span></a></nav><p class="micro">A notebook for checking your thinking.</p></aside>
+<main id="main" tabindex="-1"><div id="page" aria-live="polite"><h1>Your notebook</h1></div></main>
+</div>
+<footer>Historical reconstruction, not actual account performance. Nothing here places trades. <a href="/classic/">Full Python notebook</a></footer>
+</div>
+<noscript><p style="padding:24px">The homepage is available without JavaScript. Research tools need JavaScript enabled.</p></noscript>
+</body></html>

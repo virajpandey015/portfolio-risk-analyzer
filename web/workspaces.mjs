@@ -1,0 +1,37 @@
+import {validatePrices,normalize,dateOK,analyze} from './engine.mjs';
+export function strictJSON(text){
+ if(typeof text!=='string'||new TextEncoder().encode(text).length>5*1024*1024)throw Error('Use a JSON file under 5 MB.');
+ let i=0;const space=()=>{while(/\s/.test(text[i]||'')&&i<text.length)i++;};
+ function string(){const start=i++;while(i<text.length){if(text[i]==='\\'){i+=2;continue;}if(text[i++]==='"')return JSON.parse(text.slice(start,i));}throw Error('Unclosed JSON string.');}
+ function value(depth=0){if(depth>30)throw Error('JSON nesting is too deep.');space();const c=text[i];
+ if(c==='"')return string();
+ if(c==='{'||c==='['){const object=c==='{',out=object?Object.create(null):[],keys=new Set();i++;space();if(text[i]===(object?'}':']')){i++;return out;}while(i<text.length){let key;if(object){space();if(text[i]!=='"')throw Error('Invalid JSON key.');key=string();if(keys.has(key))throw Error('Duplicate JSON keys are not allowed.');keys.add(key);space();if(text[i++]!==':')throw Error('Invalid JSON object.');}const v=value(depth+1);if(object)out[key]=v;else out.push(v);space();if(text[i]===(object?'}':']')){i++;return out;}if(text[i++]!==',')throw Error('Invalid JSON separator.');}throw Error('Unclosed JSON.');}
+ for(const [word,v] of [['true',true],['false',false],['null',null]])if(text.slice(i,i+word.length)===word){i+=word.length;return v;}
+ const match=text.slice(i).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/);if(!match)throw Error('Invalid JSON value.');i+=match[0].length;const n=Number(match[0]);if(!Number.isFinite(n))throw Error('Nonfinite numbers are not allowed.');return n;
+ }const out=value();space();if(i!==text.length)throw Error('Unexpected trailing JSON data.');return out;
+}
+function bounded(v,low,high,label){if(typeof v!=='number'||!Number.isFinite(v)||v<low||v>high)throw Error('Invalid '+label+'.');return v;}
+function text(v,max,label){if(typeof v!=='string'||v.length>max||v.includes('\0'))throw Error('Invalid '+label+'.');return v;}
+export function restoreWorkspace(raw){
+ const obj=strictJSON(raw);if(obj?.format!=='portfolio-lab-workspace'||obj.version!==1)throw Error('Choose a Portfolio Lab research workspace, not a results export.');
+ const s=obj.settings;
+ if(!s||![252,365].includes(s.periods_per_year)||!['Buy and hold','Monthly','Daily'].includes(s.rebalance)||![.9,.95,.99].includes(s.loss_confidence))throw Error('Unsupported research assumptions.');
+ const settings={ppy:s.periods_per_year,policy:s.rebalance,fee:bounded(s.cost_bps_per_dollar_traded,0,100,'fee'),rf:bounded(s.annual_risk_free,-.05,.3,'risk-free assumption'),confidence:s.loss_confidence};
+ const data=validatePrices(obj.prices,settings.ppy);
+ if(!Array.isArray(obj.weights)||obj.weights.length!==data.columns.length||obj.weights.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0)||Math.abs(obj.weights.reduce((a,b)=>a+b,0)-1)>1e-6)throw Error('Workspace weights must sum to 100%.');
+ if(!dateOK(s.analysis_start)||!dateOK(s.analysis_end)||s.analysis_start<data.dates[0]||s.analysis_end>data.dates.at(-1)||s.analysis_start>=s.analysis_end)throw Error('Analysis dates must fall within the price history.');
+ if(!['USD','EUR','GBP','INR','Units'].includes(obj.currency))throw Error('Unknown currency label.');
+ const study={data,weights:normalize(obj.weights),settings,capital:bounded(obj.starting_value,1,1e12,'starting value'),currency:obj.currency,
+  start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes')};
+ analysisFor(study);return study;
+}
+export function analysisFor(study){
+ const keep=study.data.dates.map((d,i)=>d>=study.start&&d<=study.end?i:-1).filter(i=>i>=0);
+ return analyze({columns:study.data.columns,dates:keep.map(i=>study.data.dates[i]),values:keep.map(i=>study.data.values[i])},study.weights,study.settings);
+}
+export function workspace(study,notes=''){
+ return {format:'portfolio-lab-workspace',version:1,name:study.name||'Untitled study',source_label:study.source,notes,
+  prices:study.data,weights:study.weights,starting_value:study.capital,currency:study.currency,comparison_asset:null,
+  settings:{periods_per_year:study.settings.ppy,rebalance:study.settings.policy,cost_bps_per_dollar_traded:study.settings.fee,
+   annual_risk_free:study.settings.rf,loss_confidence:study.settings.confidence,analysis_start:study.start,analysis_end:study.end}};
+}
