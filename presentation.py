@@ -15,7 +15,7 @@ PALETTES = {
     "light": {
         "bg": "#F3EEE2", "bg-dot": "#5867500B", "header-bg": "rgba(243,238,226,.94)",
         "surface": "#FBF7ED", "surface-2": "#E7E3D4", "tint": "#E8E8D9", "field-bg": "#FFFFFF",
-        "ink": "#273F38", "ink-strong": "#294C3C", "muted": "#64705F", "field-ink": "#273F38",
+        "ink": "#273F38", "ink-strong": "#294C3C", "muted": "#5A6655", "field-ink": "#273F38",
         "line": "#D5CDBA", "line-strong": "#B9AD90", "tint-line": "#BDC6AC",
         "primary": "#38654B", "primary-strong": "#2E594B", "on-primary": "#FFF8E8",
         "accent": "#B6934F", "accent-soft": "#75845C", "rust": "#A65A36",
@@ -130,6 +130,12 @@ def theme(motion=True, mode=None):
     [data-testid="stSidebar"] :is([data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"]) {background:var(--sidebar-field-bg)!important;}
     [data-testid="stSidebar"] :is(input,textarea) {color:var(--field-ink)!important;-webkit-text-fill-color:var(--field-ink);}
     [data-testid="stSidebar"] [data-testid="stExpander"] details {border-color:var(--sidebar-line)!important;}
+    [data-testid="stSidebar"] [data-testid="stExpander"] summary {background:transparent!important;}
+    [data-testid="stSidebar"] [data-testid="stExpander"] summary:hover {background:var(--sidebar-hover)!important;}
+    [data-testid="stSidebar"] [data-testid="stIconMaterial"] {color:var(--sidebar-ink)!important;}
+    [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Up"]) {color:var(--primary)!important;}
+    [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Down"]) {color:var(--rust)!important;}
+    [data-testid="stDateInputFieldsScroller"] span {color:inherit!important;}
     [data-testid="stSidebar"] [data-baseweb="select"] * {color:var(--field-ink)!important;}
     [data-testid="stSidebar"] [role="combobox"] {color:var(--field-ink)!important;}
     [data-testid="stSidebar"] :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"],[data-testid="stBaseButton-minimal"]) {background:transparent!important;border:1px solid var(--sidebar-edge)!important;}
