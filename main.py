@@ -10,7 +10,7 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import COLORS, theme, desk_header, guide_note, folio, plot, note, growth_chart, pct, ratio
+from presentation import theme, chart_colors, heatmap_scale, band_fill, desk_header, guide_note, folio, plot, note, growth_chart, pct, ratio
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
@@ -55,6 +55,7 @@ with st.container(key="workspace"):
         st.button("← Window view", key="back_home", on_click=lambda: st.session_state.update(notebook_open=False), help="Return to the window without clearing your work.")
         st.toggle("Scene motion", value=True, key="scene_motion", help="Pause the illustrated scene and interface transitions. Your system’s reduced-motion setting is also respected.")
         st.toggle("Focus mode", value=False, key="focus_mode", help="Put away the artwork and guide notes. Keep all calculations and controls.")
+        st.toggle("Dark mode", value=False, key="dark_mode", help="Switch the notebook to the dark green-and-gold palette. Data tables keep a light paper card.")
         st.divider()
         st.subheader("01  ·  Start with prices")
         mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio"], key="source")
@@ -313,7 +314,7 @@ with st.container(key="workspace"):
             section("Who moves together?", "Correlation of aligned daily asset returns. Undefined cells are blank.")
             correlation = result.asset_returns.corr()
             if correlation.notna().any().any():
-                fig = px.imshow(correlation, zmin=-1, zmax=1, color_continuous_scale=["#B76E50", "#F7F0DF", "#3E7057"], text_auto=".2f", aspect="auto")
+                fig = px.imshow(correlation, zmin=-1, zmax=1, color_continuous_scale=heatmap_scale(), text_auto=".2f", aspect="auto")
                 fig.update_layout(hovermode="closest")
                 plot(fig, height=330)
             else:
@@ -355,7 +356,7 @@ with st.container(key="workspace"):
         st.caption("Dollar estimates above use STARTING value and the historical portfolio return series. VaR is a loss threshold, not a maximum loss. Negative loss estimates mean a gain in that sample tail.")
         with st.expander("Observed daily return distribution"):
             fig = px.histogram(x=result.portfolio, nbins=50, labels={"x": "Daily portfolio return", "y": "Observations"})
-            fig.add_vline(x=-m["daily_var"], line_dash="dash", line_color=COLORS[2])
+            fig.add_vline(x=-m["daily_var"], line_dash="dash", line_color=chart_colors()[2])
             fig.update_xaxes(tickformat=".0%")
             plot(fig, height=280)
         st.divider()
@@ -422,8 +423,8 @@ with st.container(key="workspace"):
             bands = sim.bands * sim_value
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=bands.index, y=bands["95th percentile"], line=dict(width=0), name="95th percentile"))
-            fig.add_trace(go.Scatter(x=bands.index, y=bands["5th percentile"], line=dict(width=0), fill="tonexty", fillcolor="rgba(61,105,79,.16)", name="5th percentile"))
-            fig.add_trace(go.Scatter(x=bands.index, y=bands["Median"], line=dict(color=COLORS[0], width=2.5), name="Median"))
+            fig.add_trace(go.Scatter(x=bands.index, y=bands["5th percentile"], line=dict(width=0), fill="tonexty", fillcolor=band_fill(), name="5th percentile"))
+            fig.add_trace(go.Scatter(x=bands.index, y=bands["Median"], line=dict(color=chart_colors()[0], width=2.5), name="Median"))
             fig.update_layout(xaxis_title="Observations ahead", yaxis_title=f"Portfolio value ({currency})")
             plot(fig, height=380)
             a, b, c = st.columns(3)

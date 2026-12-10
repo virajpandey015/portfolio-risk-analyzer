@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from risk import portfolio_path, normalize_weights
-from presentation import plot
+from presentation import plot, chart_colors
 from reporting import safe_csv
 
 
@@ -140,7 +140,7 @@ def render_time_machine(result, weights, value, settings, context_id):
         st.markdown('<style>.timeline-windows{display:grid;grid-template-columns:1fr 1fr;gap:14px}.timeline-window{position:relative;overflow:hidden;min-height:235px;border:2px solid #A88B55;border-radius:5px;background:#122A35 url("app/static/art/after-hours-study.png") 65% 50%/cover}.timeline-glass{position:absolute;inset:0;background:linear-gradient(0deg,#091B2DF0,transparent),rgba(15,28,48,var(--shade));transition:background 1s}.timeline-copy{position:relative;display:flex;flex-direction:column;padding:26px;color:#FFF2D3;gap:9px}.timeline-copy strong{font:clamp(1.8rem,4vw,3rem) Georgia,serif}.timeline-copy small{letter-spacing:2px}.timeline-copy span{font-size:.85rem}@media(max-width:650px){.timeline-windows{grid-template-columns:1fr}.timeline-window{min-height:175px}}@media(prefers-reduced-motion:reduce){.timeline-glass{transition:none}}</style><div class="timeline-windows">'+"".join(cards)+'</div>', unsafe_allow_html=True)
         st.caption(f"Starting value {value:,.2f} {settings['currency']} each · {settings['rebalance']} · {settings['cost_bps_per_dollar_traded']:g} bps per dollar traded.")
         fig = go.Figure()
-        for label, frame, color in [("Timeline A", a, "#32685B"), ("Timeline B", b, "#B56748")]:
+        for label, frame, color in [("Timeline A", a, chart_colors()[0]), ("Timeline B", b, chart_colors()[1])]:
             prefix = frame.iloc[:cursor+1]
             fig.add_trace(go.Scatter(x=prefix.index, y=prefix.Value, name=label, mode="lines", line=dict(color=color, width=3)))
             fig.add_trace(go.Scatter(x=[date], y=[frame.Value.iloc[cursor]], mode="markers", marker=dict(color=color, size=10), showlegend=False))
