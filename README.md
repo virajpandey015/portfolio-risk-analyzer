@@ -169,3 +169,11 @@ Below the illustrated cover, three native, keyboard-accessible entry cards lead 
 A session-only **Rain at the window** option adds sparse decorative streaks inside the artwork's window region. A faint sky trail appears occasionally, alongside the existing smoke, steam, stars, and drifting motes. Both follow the scene pause control and reduced-motion preference. Rain does not represent live weather or portfolio risk. There are no new audio, external media, or tracking requests.
 
 As with the previous visual pass, branch tests verify behavior and regression checks; browser tools are still unavailable for device-level visual review. The branch preview is not yet connected to hosting.
+
+
+### Consistency Lens
+Inside Risk Detective, the Consistency lens shows a monthly return calendar and rolling-window evidence. Monthly cells compound available daily portfolio returns, including modeled rebalancing costs; missing months remain blank and sample-edge months may be partial. Calendar completeness is not certified.
+
+Rolling windows slice the existing reconstructed path and retain its holdings drift and modeled fees. They do not restart investments. Each window measures return, annualized daily volatility, and drawdown from its own running peak (including its starting value). Choose a window length and a drawdown budget, inspect notable intervals, replay an interval end in Time Machine, and save annotated findings to the evidence notebook or download JSON/CSV evidence. Reports include saved findings for the current dataset.
+
+Intervals overlap and are selected retrospectively. Counts are descriptive sample evidence, not independent trials, probabilities, forecasts, or future loss limits.
