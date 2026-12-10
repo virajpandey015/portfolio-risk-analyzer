@@ -403,3 +403,23 @@ def test_game_provider_failure_preserves_locked_submission_and_allows_retry(monk
     a.selectbox(key="game_character").set_value("mira").run()
     assert a.session_state["_portfolio_game"]["feedback"]["character"]["id"] == "rowan"
     assert not a.exception,[e.message for e in a.exception]
+
+
+def test_actual_configuration_handles_missing_secrets_and_invalid_model(monkeypatch):
+    import ai_coach
+    class MissingSecrets:
+        def get(self,*args):
+            raise FileNotFoundError("No secrets file")
+    monkeypatch.delenv("OPENAI_API_KEY",raising=False)
+    monkeypatch.delenv("OPENAI_MODEL",raising=False)
+    monkeypatch.setattr(ai_coach.st,"secrets",MissingSecrets())
+    assert ai_coach.configuration() == {"key":"","model":"gpt-4.1-mini"}
+    monkeypatch.setenv("OPENAI_MODEL","https://unexpected-provider.example")
+    assert ai_coach.configuration()["model"] == "gpt-4.1-mini"
+
+
+def test_reference_markdown_images_cannot_load_automatically():
+    payload = {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"![remote][photo]\n\n[photo]: https://example.com/tracker"}]}]}
+    text = request_answer({"key":"test-token","model":"test"},"",make_messages([],"Explain."),
+                          lambda *args,**kwargs:FakeResponse(payload))
+    assert "![" not in text

@@ -124,7 +124,8 @@ def request_answer(config, instructions, messages, opener=None):
         if not text:
             raise CoachError("The AI returned no usable answer. Your draft is safe; try again.")
         # Never embed model-generated remote images in the app.
-        return re.sub(r"!\[[^\]]*\]\([^)]*\)","[Image omitted]",text)[:16000]
+        text = re.sub(r"!\[[^\]]*\]\([^)]*\)","[Image omitted]",text)
+        return text.replace("![","[")[:16000]
     except error.HTTPError as exc:
         if exc.code == 429:
             raise CoachError("The AI provider is at its limit. Your draft is safe; try later.") from None

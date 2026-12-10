@@ -55,7 +55,10 @@ def render_studio(context=None):
         st.write("Try: “Explain risk concentration with a small example,” “What evidence is missing from my plan?” or “Help me understand drawdown.”")
     for item in history:
         with st.chat_message(item["role"],avatar=persona["icon"] if item["role"]=="assistant" else None):
-            st.markdown(item["content"])
+            if item["role"] == "user":
+                st.text(item["content"])
+            else:
+                st.markdown(item["content"])
     if st.session_state.pop("_clear_coach_prompt_"+persona["id"],False):
         st.session_state["coach_prompt_"+persona["id"]] = ""
     drafts = st.session_state.setdefault("_coach_drafts",{})

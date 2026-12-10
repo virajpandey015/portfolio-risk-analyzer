@@ -46,3 +46,6 @@ Disabling provider response storage does not promise zero retention; [provider d
 ## Validation
 
 Run python -m pytest -q. Tests use deterministic random sources/clocks, hand-checked allocation and deadline cases, transport mocks, quota/concurrency checks, and Streamlit AppTest flows. No real credentials are needed. Browser voice behavior, device layout, live provider access and a separately hosted branch preview require manual verification; they were unavailable in this session.
+
+
+Core research controls and character selection survive changing Desk mode. The last valid uploaded price CSV is retained in session memory so leaving research does not discard its data; returning to a CSV without an active uploader clearly labels the retained file and offers a Forget control. No extra copy is persisted to disk or attached to AI requests.
