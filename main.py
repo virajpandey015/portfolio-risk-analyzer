@@ -255,7 +255,10 @@ with st.container(key="workspace"):
         guide_note(page, m, compare_label, result.current_contributions["Risk share"])
 
     if page == "Overview":
-        st.button("Open a Risk Detective case →", key="open_detective", on_click=lambda: st.session_state.update(view="Risk Detective"), help="Investigate drawdowns and test an allocation hypothesis on a later time period.")
+        replay_link, detective_link, save_link = st.columns(3)
+        replay_link.button("Replay this mix", key="overview_replay", on_click=lambda: st.session_state.update(view="Time Machine"), width="stretch")
+        detective_link.button("Open a Risk Detective case →", key="open_detective", on_click=lambda: st.session_state.update(view="Risk Detective"), help="Investigate drawdowns and test an allocation hypothesis on a later time period.", width="stretch")
+        save_link.button("Save & export", key="overview_save", on_click=lambda: st.session_state.update(view="Data & report"), width="stretch")
         cols = st.columns(4)
         cols[0].metric("Ending value", f"{symbol}{value * (1 + m['total_return']):,.0f}",
                        f"{m['total_return']:+.1%} over sample", help="Starting value compounded through the selected daily portfolio returns, after selected rebalancing costs.")

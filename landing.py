@@ -6,12 +6,20 @@ ROOM_LIGHTS = (("Evening", "saturate(.92) brightness(.96)"),
                ("Moonlit", "saturate(.68) brightness(.84)"))
 
 
+def _open_research_path(page):
+    st.session_state.update(notebook_open=True, view=page)
+
+
 def homepage():
     """A scenic entry. The hidden notebook stays mounted to retain every input."""
     paused = st.session_state.get("landing_paused", False)
+    rainy = st.session_state.get("_landing_rain", False)
+    rain_markup = '<div class="window-rain">'+"".join(f'<span class="rain-streak r{i}"></span>' for i in range(8))+'</div>' if rainy else ""
     light = st.session_state.get("_landing_light", 0)
     if type(light) is not int or not 0 <= light < len(ROOM_LIGHTS):
         light = 0
+    def remember_rain():
+        st.session_state["_landing_rain"] = bool(st.session_state["landing_rain"])
     def change_light():
         st.session_state["_landing_light"] = (light + 1) % len(ROOM_LIGHTS)
     st.markdown('''<style>
@@ -27,7 +35,7 @@ def homepage():
     /* Keep effects in the artwork's own coordinate space as cover crops or pans. */
     .smoke-map {position:absolute;width:max(100%,184.8svh);aspect-ratio:1672/941;left:65%;top:50%;transform:translate(-65%,-50%);pointer-events:none;}
     .train-smoke {position:absolute;left:64%;top:36%;width:1.8%;height:3.2%;border-radius:50%;background:radial-gradient(ellipse,rgba(220,230,235,.65),rgba(191,207,218,.22) 48%,transparent 74%);filter:blur(2px);opacity:0;transform-origin:center bottom;animation:train-smoke-rise 10s linear infinite;}
-    .train-smoke:nth-child(2){animation-delay:-1.6s}.train-smoke:nth-child(3){animation-delay:-3.2s}.train-smoke:nth-child(4){animation-delay:-4.8s}.train-smoke:nth-child(5){animation-delay:-6.4s}
+    .train-smoke.puff-1{animation-delay:-2s}.train-smoke.puff-2{animation-delay:-4s}.train-smoke.puff-3{animation-delay:-6s}.train-smoke.puff-4{animation-delay:-8s}
     .cup-steam {position:absolute;left:85%;top:72%;width:1.1%;height:9%;border-left:1px solid rgba(244,237,211,.45);border-radius:55% 25% 50% 35%;filter:blur(.8px);opacity:0;animation:cup-steam-rise 8s ease-out infinite;}
     .cup-steam.two {left:85.7%;animation-delay:-2s}.cup-steam.three {left:84.5%;animation-delay:-4s}
     @keyframes train-smoke-rise {0%{opacity:0;transform:translate(0,0) scale(.35)}15%{opacity:.5}55%{opacity:.32;transform:translate(75%,-100%) scale(1.35)}100%{opacity:0;transform:translate(190%,-250%) scale(2.3)}}
@@ -60,18 +68,64 @@ def homepage():
     .landing-copy {text-shadow:0 2px 16px #071A2580;}
     .landing-foot {line-height:1.8;}
     @media(max-height:650px){.landing-copy{padding-top:6svh!important}.st-key-homepage{padding-top:24px!important;padding-bottom:24px!important}.landing-copy h1{font-size:3rem!important}}
+
+    .passing-star {position:absolute;left:58%;top:10%;width:4.5%;height:1px;opacity:0;background:linear-gradient(90deg,transparent,#E6E4CE);transform:rotate(24deg);animation:rare-sky-trail 70s ease-in-out infinite;}
+    @keyframes rare-sky-trail {0%{opacity:0;transform:translate(0,0) rotate(24deg)}1.5%{opacity:.32}5%{opacity:0;transform:translate(75px,34px) rotate(24deg)}100%{opacity:0;transform:translate(75px,34px) rotate(24deg)}}
+    .window-rain {position:absolute;left:46%;top:0;width:45%;height:68%;overflow:hidden;opacity:.45;mask-image:linear-gradient(to bottom,#000 65%,transparent);pointer-events:none;}
+    .rain-streak {position:absolute;top:-12%;width:1px;height:9%;opacity:0;background:linear-gradient(0deg,#D8E4EA80,transparent);animation:quiet-window-rain 6s linear infinite;}
+    .rain-streak.r0{left:5%;animation-delay:-.2s}.rain-streak.r1{left:17%;animation-delay:-1.1s}.rain-streak.r2{left:29%;animation-delay:-2.8s}.rain-streak.r3{left:41%;animation-delay:-4.3s}.rain-streak.r4{left:53%;animation-delay:-.8s}.rain-streak.r5{left:65%;animation-delay:-3.8s}.rain-streak.r6{left:77%;animation-delay:-1.9s}.rain-streak.r7{left:89%;animation-delay:-5.2s}
+    @keyframes quiet-window-rain {0%{opacity:0;transform:translate(0,0) rotate(10deg)}15%{opacity:.45}80%{opacity:.25}100%{opacity:0;transform:translate(-24px,1100%) rotate(10deg)}}
+    .landing-scroll {display:inline-block;color:#E0D6BB!important;font-size:.85rem;text-decoration:underline;text-underline-offset:5px;padding:8px 0;}
+    .st-key-homepage [data-testid="stCheckbox"] label p {color:#E0D6BB!important;font-size:.8rem;}
+    .st-key-home_paths {position:relative;z-index:1;max-width:1320px;margin:0 auto;padding:24px clamp(24px,5vw,64px) 70px;box-sizing:border-box;}
+    .st-key-home_paths h2,.st-key-home_paths h3 {color:#F5ECD8!important;font-family:Georgia,serif!important;}
+    .st-key-home_paths h2 {font-size:1.8rem!important;letter-spacing:-.4px;}
+    .st-key-home_paths p {color:#D6DFD4!important;line-height:1.75;}
+    .st-key-home_paths [data-testid="stCaptionContainer"] {color:#C8D2C4!important;}
+    .st-key-home_path_card_replay,.st-key-home_path_card_detective,.st-key-home_path_card_keep {background:rgba(18,42,40,.96);border:1px solid #8A9B804D;border-radius:14px;padding:24px;box-sizing:border-box;min-height:265px;animation:room-panel-appear .8s ease both;}
+    .st-key-home_path_card_detective {animation-delay:.08s}.st-key-home_path_card_keep{animation-delay:.16s}
+    .path-stamp {font:10px ui-monospace,monospace;letter-spacing:1.5px;color:#D3C49E;padding:0 0 12px;border-bottom:1px solid #A7B49A40;margin-bottom:5px;}
+    .st-key-home_paths [data-testid="stButton"] button {background:#F0E7D0;color:#2D4A3E;border:1px solid #C0B18B;border-radius:9px;min-height:44px;}
+    .st-key-home_paths [data-testid="stButton"] button p {color:#2D4A3E!important;}
+    .st-key-home_paths [data-testid="stButton"] button:hover {background:#FFF3DA;border-color:#D5C295;}
+    @keyframes room-panel-appear {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    @media(max-width:700px){.st-key-home_paths{padding:12px 24px 40px}.st-key-home_path_card_replay,.st-key-home_path_card_detective,.st-key-home_path_card_keep{min-height:0;padding:21px}.landing-scroll{font-size:.8rem}}
     @media(prefers-reduced-motion:reduce){.window-scene *{animation:none!important;}}
     </style>''', unsafe_allow_html=True)
     st.markdown(f"<style>.window-art{{filter:{ROOM_LIGHTS[light][1]};}}</style>", unsafe_allow_html=True)
     if paused:
         st.markdown('<style>.window-scene *{animation:none!important;transition:none!important;}</style>', unsafe_allow_html=True)
     with st.container(key="homepage"):
-        st.markdown('''<div class="window-scene" aria-hidden="true"><div class="window-art"><div class="smoke-map"><span class="ambient-star s1"></span><span class="ambient-star s2"></span><span class="ambient-star s3"></span><span class="ambient-star s4"></span><span class="room-mote m1"></span><span class="room-mote m2"></span><span class="room-mote m3"></span><span class="train-smoke"></span><span class="train-smoke"></span><span class="train-smoke"></span><span class="train-smoke"></span><span class="train-smoke"></span><span class="cup-steam"></span><span class="cup-steam two"></span><span class="cup-steam three"></span></div></div><div class="window-veil"></div><div class="window-cloud"></div><div class="window-glow"></div><span class="firefly one"></span><span class="firefly two"></span></div><div class="landing-copy"><div class="landing-overline">AFTER HOURS · PORTFOLIO RESEARCH</div><h1>Portfolio Lab.</h1><p>Bring your portfolio. Follow the numbers.<br>Keep a notebook of what you learn.</p></div>''', unsafe_allow_html=True)
+        scene = '''<div class="window-scene" aria-hidden="true"><div class="window-art"><div class="smoke-map"><span class="passing-star"></span>__RAIN_MARKUP__<span class="ambient-star s1"></span><span class="ambient-star s2"></span><span class="ambient-star s3"></span><span class="ambient-star s4"></span><span class="room-mote m1"></span><span class="room-mote m2"></span><span class="room-mote m3"></span><span class="train-smoke puff-0"></span><span class="train-smoke puff-1"></span><span class="train-smoke puff-2"></span><span class="train-smoke puff-3"></span><span class="train-smoke puff-4"></span><span class="cup-steam"></span><span class="cup-steam two"></span><span class="cup-steam three"></span></div></div><div class="window-veil"></div><div class="window-cloud"></div><div class="window-glow"></div><span class="firefly one"></span><span class="firefly two"></span></div><div class="landing-copy"><div class="landing-overline">AFTER HOURS · PORTFOLIO RESEARCH</div><h1>Portfolio Lab.</h1><p>Bring your portfolio. Follow the numbers.<br>Keep a notebook of what you learn.</p></div>'''
+        st.markdown(scene.replace("__RAIN_MARKUP__", rain_markup), unsafe_allow_html=True)
         st.button("Open your notebook →", key="open_notebook", on_click=lambda: st.session_state.update(notebook_open=True))
         st.button("Bring your portfolio", key="landing_import", on_click=lambda: st.session_state.update(notebook_open=True, source="Import portfolio"))
         motion, lighting = st.columns([1, 1])
         motion.button("Resume scene motion" if paused else "Pause scene motion", key="landing_pause", on_click=lambda: st.session_state.update(landing_paused=not paused))
         lighting.button("Room light · "+ROOM_LIGHTS[light][0], key="landing_light", on_click=change_light, help="Change the artwork's lighting. This is an appearance preference, unrelated to portfolio risk.", width="stretch")
+        st.checkbox("Rain at the window", value=rainy, key="landing_rain", on_change=remember_rain, help="Decorative atmosphere only. It follows the scene pause and your reduced-motion preference.")
+        st.markdown('<a class="landing-scroll" href="#research-paths">Choose a starting point ↓</a>', unsafe_allow_html=True)
         st.markdown('<div class="landing-foot">PORTFOLIO RESEARCH · AFTER HOURS</div>', unsafe_allow_html=True)
 
 
+
+    with st.container(key="home_paths"):
+        st.markdown('<div id="research-paths"></div>', unsafe_allow_html=True)
+        st.subheader("Choose a starting point")
+        st.caption("These paths use your current study. A new notebook starts with invented demo prices; you can bring your own holdings at any time.")
+        replay, detective, keep = st.columns(3)
+        with replay, st.container(key="home_path_card_replay"):
+            st.markdown('<div class="path-stamp">01 · REPLAY</div>', unsafe_allow_html=True)
+            st.subheader("Watch two timelines")
+            st.write("Take two allocations through the same history. Pause at a turning point and follow the money.")
+            st.button("Open Time Machine", key="home_path_replay", on_click=_open_research_path, args=("Time Machine",), width="stretch")
+        with detective, st.container(key="home_path_card_detective"):
+            st.markdown('<div class="path-stamp">02 · INVESTIGATE</div>', unsafe_allow_html=True)
+            st.subheader("Open a case file")
+            st.write("Break a drawdown into its holding-by-holding contributions. Lock a hypothesis and test a later period.")
+            st.button("Open Risk Detective", key="home_path_detective", on_click=_open_research_path, args=("Risk Detective",), width="stretch")
+        with keep, st.container(key="home_path_card_keep"):
+            st.markdown('<div class="path-stamp">03 · KEEP</div>', unsafe_allow_html=True)
+            st.subheader("Keep your workings")
+            st.write("Name your study, save its inputs and notes, and take a readable summary with you.")
+            st.button("Save & resume a study", key="home_path_keep", on_click=_open_research_path, args=("Data & report",), width="stretch")

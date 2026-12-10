@@ -161,3 +161,11 @@ The branch uses softer ivory surfaces, muted green accents, quieter table and ch
 The homepage adds low-intensity starlight and drifting motes to its existing train smoke, tea steam, cloud drift, and lamp glow. Smoke and ambient details remain anchored to the artwork's crop/pan plane. Motion is deliberately slow; nothing blinks rapidly or plays sound. Pause stops the scene, and a session-only room-light button cycles Evening, Warm lamp, and Moonlit artwork grades without changing portfolio data or calculations. Smaller headings and a two-column ambience-control row leave more room on narrow or short screens.
 
 Browser tools were unavailable during this styling pass; GitHub checks can verify application regressions, not final visual alignment or device rendering. The separate branch still needs a configured preview deployment for live visual review.
+
+## Homepage research paths and optional rain
+
+Below the illustrated cover, three native, keyboard-accessible entry cards lead to Time Machine, Risk Detective, and saving/exporting a study. These shortcuts preserve the current data source and allocation. A fresh notebook starts with the explicitly labeled invented demo. Overview also links directly to replay, investigation, and export.
+
+A session-only **Rain at the window** option adds sparse decorative streaks inside the artwork's window region. A faint sky trail appears occasionally, alongside the existing smoke, steam, stars, and drifting motes. Both follow the scene pause control and reduced-motion preference. Rain does not represent live weather or portfolio risk. There are no new audio, external media, or tracking requests.
+
+As with the previous visual pass, branch tests verify behavior and regression checks; browser tools are still unavailable for device-level visual review. The branch preview is not yet connected to hosting.
