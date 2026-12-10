@@ -7,7 +7,7 @@ export function table(headers,rows){return '<div class="table-wrap"><table><thea
 export function metric(label,value){return '<div class="metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';}
 export function errorBox(node,error){node.textContent=error.message||String(error);node.className='error';}
 export function chart(series,dates,{percent=false,height=260}={}){
- const width=typeof document===\u0027undefined\u0027?960:Math.min(960,Math.max(320,document.querySelector(\u0027#page\u0027)?.clientWidth||960)),pad=42,all=series.flatMap(s=>s.values),low=Math.min(...all),high=Math.max(...all),span=high-low||1;
+ const width=typeof document==='undefined'?960:Math.min(960,Math.max(320,document.querySelector('#page')?.clientWidth||960)),pad=42,all=series.flatMap(s=>s.values),low=Math.min(...all),high=Math.max(...all),span=high-low||1;
  const x=i=>pad+i*(width-pad*2)/Math.max(1,dates.length-1),y=v=>height-pad-(v-low)/span*(height-pad*2);
  const step=Math.max(1,Math.ceil(dates.length/1200));
  let svg='<svg class="chart" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+esc(series.map(s=>s.name).join(' compared with '))+'">';
