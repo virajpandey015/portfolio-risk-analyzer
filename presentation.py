@@ -34,7 +34,7 @@ PALETTES = {
         "sidebar-bg": "#0D1613", "sidebar-edge": "#8F7743", "sidebar-ink": "#EEE8D8",
         "sidebar-line": "#2C3F37", "sidebar-hover": "#1F332B", "sidebar-checked": "#2C4A3C",
         "sidebar-field-bg": "#1A2723", "shadow": "#00000055",
-        "stamp-open-bg": "#24392E", "chip-bg": "#1E2E27", "chip-line": "#4B6252",
+        "stamp-open-bg": "#1E3027", "chip-bg": "#1E2E27", "chip-line": "#4B6252",
     },
 }
 # Chart series: first is "your portfolio", second the comparison. Brighter on dark backgrounds.
@@ -78,8 +78,8 @@ _DARK_WIDGETS = r'''
 .stApp, [data-testid="stMain"] {color:var(--ink);}
 [data-testid="stMain"] :is(p,li,label,[data-testid="stMarkdownContainer"],[data-testid="stWidgetLabel"]) {color:var(--ink);}
 [data-testid="stMain"] [data-testid="stCaptionContainer"] * {color:var(--muted);}
-[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="textarea"],[data-baseweb="select"]>div {background:var(--field-bg)!important;border-color:var(--line)!important;}
-[data-baseweb="input"] input,[data-baseweb="textarea"] textarea,[data-baseweb="select"] *,[data-testid="stNumberInput"] input {color:var(--field-ink)!important;-webkit-text-fill-color:var(--field-ink);}
+[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="textarea"],[data-baseweb="select"]>div,[data-testid="stTextInputRootElement"],[data-testid="stNumberInputContainer"],[data-testid="stSelectbox"] [role="group"],[data-testid="stDateInputField"] {color:var(--field-ink)!important;background:var(--field-bg)!important;border-color:var(--line)!important;}
+[data-baseweb="input"] input,[data-baseweb="textarea"] textarea,[data-baseweb="select"] *,[data-testid="stNumberInput"] input,[data-testid="stSelectbox"] input,[data-testid="stTextInputRootElement"] input {color:var(--field-ink)!important;-webkit-text-fill-color:var(--field-ink);}
 [data-testid="stNumberInput"] button {background:var(--surface-2)!important;color:var(--ink)!important;border-color:var(--line)!important;}
 [data-baseweb="popover"] :is([data-baseweb="menu"],ul,[role="listbox"]) {background:var(--surface)!important;}
 [data-baseweb="popover"] li {color:var(--ink)!important;}
@@ -100,7 +100,6 @@ _DARK_WIDGETS = r'''
 [data-testid="stAlert"] {background:var(--surface)!important;border:1px solid var(--line);}
 [data-testid="stAlert"] * {color:var(--ink)!important;}
 [data-testid="stForm"] {border-color:var(--line)!important;}
-[data-testid="stSlider"] [data-testid="stSliderTickBarMin"],[data-testid="stSlider"] [data-testid="stSliderTickBarMax"],[data-testid="stSliderThumbValue"] {color:var(--muted)!important;}
 [data-testid="stToolbar"] :is(button,span,svg),[data-testid="stHeader"] :is(button,svg) {color:var(--ink)!important;}
 [data-testid="stMain"] [data-testid="stDataFrame"] {background:#F3EEE2;border:1px solid var(--accent)!important;padding:6px;}
 [data-testid="stCode"] pre,code {background:var(--surface-2)!important;color:var(--ink)!important;}
@@ -127,7 +126,7 @@ def theme(motion=True, mode=None):
     [data-testid="stSidebar"] :is(h1,h2,h3,p,label,[data-testid="stCaptionContainer"]) {color:var(--sidebar-ink)!important;}
     [data-testid="stSidebar"] h3 {font-family:Georgia,serif;font-weight:400;font-size:1.13rem!important;}
     [data-testid="stSidebar"] hr {border-color:var(--sidebar-line)!important;}
-    [data-testid="stSidebar"] :is([data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"]) {background:var(--sidebar-field-bg)!important;}
+    [data-testid="stSidebar"] :is([data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"],[data-testid="stTextInputRootElement"],[data-testid="stNumberInputContainer"],[data-testid="stSelectbox"] [role="group"],[data-testid="stDateInputField"]) {background:var(--sidebar-field-bg)!important;}
     [data-testid="stSidebar"] :is(input,textarea) {color:var(--field-ink)!important;-webkit-text-fill-color:var(--field-ink);}
     [data-testid="stSidebar"] [data-testid="stExpander"] details {border-color:var(--sidebar-line)!important;}
     [data-testid="stSidebar"] [data-testid="stExpander"] summary {background:transparent!important;}
@@ -136,7 +135,10 @@ def theme(motion=True, mode=None):
     [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Up"]) {color:var(--primary)!important;}
     [data-testid="stMetricDelta"]:has([data-testid="stMetricDeltaIcon-Down"]) {color:var(--rust)!important;}
     [data-testid="stDateInputFieldsScroller"] span {color:inherit!important;}
-    [data-testid="stSidebar"] [data-baseweb="select"] * {color:var(--field-ink)!important;}
+    [data-testid="stMarkdownContainer"] a {color:var(--primary)!important;}
+    .stApp :is(input,textarea)::placeholder {color:var(--muted)!important;-webkit-text-fill-color:var(--muted);opacity:1;}
+    [data-testid="stSlider"] [data-testid="stSliderTickBarMin"],[data-testid="stSlider"] [data-testid="stSliderTickBarMax"],[data-testid="stSliderThumbValue"] {color:var(--muted)!important;}
+    [data-testid="stSidebar"] :is([data-baseweb="select"] *,[data-testid="stSelectbox"] input) {color:var(--field-ink)!important;}
     [data-testid="stSidebar"] [role="combobox"] {color:var(--field-ink)!important;}
     [data-testid="stSidebar"] :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"],[data-testid="stBaseButton-minimal"]) {background:transparent!important;border:1px solid var(--sidebar-edge)!important;}
     [data-testid="stSidebar"] :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"],[data-testid="stBaseButton-minimal"]) :is(p,span) {color:var(--sidebar-ink)!important;}
