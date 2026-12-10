@@ -85,7 +85,6 @@ def parse_tickers(text):
 
 def fetch_prices(tickers, start, end, periods_per_year=252):
     """Fetch adjusted closes. End date is exclusive. Partial downloads are errors."""
-    import yfinance as yf
     tickers = parse_tickers(",".join(tickers))
     try:
         start, end = pd.Timestamp(start).date(), pd.Timestamp(end).date()
@@ -93,6 +92,29 @@ def fetch_prices(tickers, start, end, periods_per_year=252):
         raise ValueError("Choose valid start and end dates.") from exc
     if start >= end or start > date.today() or end > date.today():
         raise ValueError("Choose a start before the end, with no future dates. The end date is exclusive.")
+    import sys
+    if sys.platform == "emscripten":
+        import json
+        from urllib.parse import urlencode
+        from js import XMLHttpRequest
+        from browser_config import PRICE_ENDPOINT
+
+        query = urlencode({"symbols": ",".join(tickers), "start": str(start), "end": str(end)})
+        try:
+            request = XMLHttpRequest.new()
+            request.open("GET", PRICE_ENDPOINT + "?" + query, False)
+            request.send()
+            payload = json.loads(request.responseText)
+        except Exception as exc:
+            raise ValueError("Could not reach the price service. Try again or upload a CSV.") from exc
+        if request.status != 200:
+            raise ValueError(payload.get("error", "No prices returned. Check symbols and dates."))
+        prices = pd.DataFrame(payload["prices"], columns=tickers).sort_index()
+        prices.index = pd.to_datetime(prices.index).rename("Date")
+        validate_prices(prices, periods_per_year=periods_per_year)
+        return prices
+
+    import yfinance as yf
     try:
         raw = yf.download(tickers, start=str(start), end=str(end), auto_adjust=True,
                           progress=False, threads=False, timeout=15)
