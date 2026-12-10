@@ -103,7 +103,7 @@ The regression suite covers independent hand calculations, rebalancing/fee timin
 
 See [AUDIT.md](AUDIT.md) for the audit findings, verification record, and remaining limits.
 
-See [DESIGN.md](DESIGN.md) for visual direction, artwork provenance, and accessibility choices. The illustrated guide uses fixed, analysis-based notes; it is not an AI chat service.
+See [DESIGN.md](DESIGN.md) for visual direction, artwork provenance, and accessibility choices. The illustrated guide uses fixed, analysis-based notes. The separate optional AI studio provides live AI chat only after the owner connects a server-side provider.
 
 ## Structure
 
@@ -188,3 +188,12 @@ Save the allocation experiment with its inputs and findings, replay the two allo
 
 
 The comparison also shows both drawdown paths, the longest consecutive stretch behind the original (in observations, excluding the shared start), observations ahead, and the lowest relative wealth gap. Relative gap means experiment wealth / original wealth minus one and is distinct from drawdown. Replay checkpoints include the last observation and the lowest/highest nominal wealth-gap dates; these extrema are identified retrospectively.
+
+
+## AI studio and portfolio card game
+
+Use the sidebar's **Desk mode** to open **AI studio** or **Portfolio game**, even without loaded market data. The studio offers eight editable teaching characters with separate conversations, optional previewed research-summary context, and click-to-listen browser speech. Different explanation depths share the same model and accuracy standard.
+
+In the game, reveal three of ten randomly dealt company cards, allocate an imaginary $10,000 including optional cash, and write a plan against a 15-minute countdown. Lock the plan, then ask the selected AI character for strengths, gaps, and a revision task. Overtime is labeled practice. There are no trades, quotes, predicted performance scores, or automatic winners.
+
+Live answers require an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Drafts, chats, customizations, and rounds are session-only; downloads preserve them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.

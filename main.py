@@ -17,6 +17,8 @@ from holdings_import import render_import
 from time_machine import render_time_machine
 from risk_detective import render_detective
 from research_workspace import restore_panel, save_panel
+from ai_studio import render_studio, portfolio_context
+from portfolio_game import render_game
 from notebook_tools import source_shortcuts, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
@@ -57,6 +59,15 @@ with st.container(key="workspace"):
         st.button("← Window view", key="back_home", on_click=lambda: st.session_state.update(notebook_open=False), help="Return to the window without clearing your work.")
         st.toggle("Scene motion", value=True, key="scene_motion", help="Pause the illustrated scene and interface transitions. Your system’s reduced-motion setting is also respected.")
         st.toggle("Focus mode", value=False, key="focus_mode", help="Put away the artwork and guide notes. Keep all calculations and controls.")
+        desk_mode = st.radio("Desk mode",["Research notebook","AI studio","Portfolio game"],key="desk_mode")
+    if desk_mode != "Research notebook":
+        desk_header(desk_mode,focus=st.session_state.get("focus_mode",False))
+        if desk_mode == "AI studio":
+            render_studio(st.session_state.get("_assistant_context"))
+        else:
+            render_game()
+        st.stop()
+    with st.sidebar:
         st.divider()
         st.subheader("01  ·  Start with prices")
         mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio", "Saved workspace"], key="source")
@@ -223,6 +234,7 @@ with st.container(key="workspace"):
                 "loss_confidence": confidence, "periods_per_year": ppy,
                 "analysis_start": str(chosen[0]), "analysis_end": str(chosen[1]),
                 "research_notes": st.session_state.get("_research_notes", "")}
+    st.session_state["_assistant_context"] = portfolio_context(result,weights,settings)
 
     st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "SAVED WORKSPACE" if mode == "Saved workspace" else "MARKET HISTORY")}</span>'
                 f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span></div>', unsafe_allow_html=True)

@@ -115,7 +115,7 @@ def theme(motion=True):
 
 
 def desk_header(page="Overview", focus=False):
-    titles = {"Risk Detective": ("Every dip<br>has a paper trail.", "Investigate the loss. Lock a hypothesis. Follow the evidence.", "03 / RISK DETECTIVE"), "Time Machine": ("Two timelines.<br>One market history.", "Replay your mix. Fork the story. Keep what you discover.", "02 / TIME MACHINE"), "Overview": ("Your portfolio.<br>Let's take a look.", "Settle in. Change the mix, follow the history, and keep the bits that surprise you.", "01 / THE DESK"),
+    titles = {"AI studio": ("A thought.<br>A better question.", "Eight teaching characters. Your curiosity sets the direction.", "07 / AI STUDIO"), "Portfolio game": ("Three cards.<br>One considered plan.", "Fifteen minutes to build an argument, then review the reasoning.", "08 / CARD TABLE"), "Risk Detective": ("Every dip<br>has a paper trail.", "Investigate the loss. Lock a hypothesis. Follow the evidence.", "03 / RISK DETECTIVE"), "Time Machine": ("Two timelines.<br>One market history.", "Replay your mix. Fork the story. Keep what you discover.", "02 / TIME MACHINE"), "Overview": ("Your portfolio.<br>Let's take a look.", "Settle in. Change the mix, follow the history, and keep the bits that surprise you.", "01 / THE DESK"),
               "Risk & allocation": ("Where the<br>weight really sits.", "A big holding isn't always your biggest risk. Let's separate the two.", "04 / UNDER THE LAMP"),
               "Stress lab": ("A rough day.<br>On paper, first.", "Turn the dials. Try a bad day here before drawing conclusions about the next one.", "05 / THE WEATHER ROOM"),
               "Data & report": ("Keep your<br>workings.", "Prices, assumptions, and results. Everything you need to pick this up again.", "06 / FIELD NOTES")}
