@@ -6,7 +6,7 @@ A small, auditable portfolio research app. Load adjusted daily prices, enter hol
 
 ## Run
 
-Use Python 3.11 or 3.12. The hosted app uses Python 3.12. Streamlit remains pinned to the release verified on Community Cloud.
+Use Python 3.11 or 3.12. The hosted app uses Python 3.12. 
 
 ```bash
 git clone https://github.com/virajpandey015/portfolio-risk-analyzer.git
