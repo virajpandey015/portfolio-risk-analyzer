@@ -8,6 +8,8 @@ import streamlit as st
 from risk import normalize_weights, summary, asset_statistics
 from time_machine import replay_frame
 from consistency_lens import render_consistency
+from tradeoff_lab import render_tradeoff
+from evidence_notebook import render_notebook
 from presentation import plot
 from reporting import native, safe_csv
 
@@ -96,7 +98,7 @@ def render_detective(result, weights, value, settings, context_id):
     a, impacts = replay_frame(result.asset_returns, weights, settings["rebalance"], settings["cost_bps_per_dollar_traded"], value, result.prices.index[0])
     equal = np.repeat(1/len(weights), len(weights))
     b, _ = replay_frame(result.asset_returns, equal, settings["rebalance"], settings["cost_bps_per_dollar_traded"], value, result.prices.index[0])
-    case_tab, challenge_tab, consistency_tab, notebook_tab = st.tabs(["Case files", "Holdout challenge", "Consistency lens", "Evidence notebook"])
+    case_tab, challenge_tab, consistency_tab, tradeoff_tab, notebook_tab = st.tabs(["Case files", "Holdout challenge", "Consistency lens", "Tradeoff lab", "Evidence notebook"])
     with case_tab:
         found = episodes(a)
         if not found:
@@ -217,19 +219,9 @@ def render_detective(result, weights, value, settings, context_id):
         def replay_window(cursor):
             _go_replay(result, weights, equal, settings, context_id, cursor)
         render_consistency(result, a, weights, settings, key, replay_window, _save)
+    with tradeoff_tab:
+        def replay_transfer(changed, cursor):
+            _go_replay(result, weights, changed, settings, context_id, cursor)
+        render_tradeoff(result, a, impacts, weights, value, settings, key, replay_transfer, _save)
     with notebook_tab:
-        records = st.session_state.get("_detective_cases", [])
-        st.caption("Up to 12 saved cases, trials, and interval findings remain in this session. Download before refreshing. Records retain their own datasets, dates, assumptions, and allocations.")
-        if not records:
-            st.info("Save a case, trial, or interval finding to begin your evidence notebook.")
-        for i, record in enumerate(records):
-            title = {"drawdown_case":"Drawdown case · "+record.get("trough",""),
-                     "chronological_trial":"Allocation trial · "+record.get("split_date",""),
-                     "rolling_window":"Window finding · "+record.get("end","")}.get(record["type"],"Saved finding")
-            with st.expander(f"{i+1}. "+title):
-                st.text(record.get("annotation") or "No annotation")
-                st.caption(record["settings"]["source"])
-                st.json(record, expanded=False)
-        if records:
-            st.download_button("Download evidence notebook", json.dumps(records, indent=2, allow_nan=False),
-                               "risk_detective_notebook.json", "application/json", on_click="ignore")
+        render_notebook(settings)

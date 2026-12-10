@@ -177,3 +177,11 @@ Inside Risk Detective, the Consistency lens shows a monthly return calendar and 
 Rolling windows slice the existing reconstructed path and retain its holdings drift and modeled fees. They do not restart investments. Each window measures return, annualized daily volatility, and drawdown from its own running peak (including its starting value). Choose a window length and a drawdown budget, inspect notable intervals, replay an interval end in Time Machine, and save annotated findings to the evidence notebook or download JSON/CSV evidence. Reports include saved findings for the current dataset.
 
 Intervals overlap and are selected retrospectively. Counts are descriptive sample evidence, not independent trials, probabilities, forecasts, or future loss limits.
+
+
+### Tradeoff Lab and searchable evidence
+Risk Detective's Tradeoff lab moves an explicit fraction of starting capital from one existing asset to another, preserving the other allocations. It reconstructs the experiment over the same dates with the same capital, rebalance policy, fees, risk-free rate, confidence, and calendar. Compare return, drawdown, volatility, ending value, nominal modeled rebalance costs, the wealth path, and the experiment-minus-original value gap. This does not model a live-account trade today or initial purchase costs.
+
+The rough-day diagnostic selects the original path's lowest 5% of daily returns (rounded up, deterministic ties) and inspects the experiment on those same dates. Such dates may be positive in a rising sample. Counts and average daily return differences are retrospective diagnostics, not protection claims or probabilities. No optimized allocation or combined winner score is produced.
+
+Save the allocation experiment with its inputs and findings, replay the two allocations in Time Machine, and download comparison paths, rough-day evidence, or the complete experiment. The evidence notebook now searches complete saved records, filters by finding type or dataset, supports removing individual findings, and exports both filtered JSON and a CSV index. All 12 session findings keep their own assumptions; matching datasets alone does not make records directly comparable.
