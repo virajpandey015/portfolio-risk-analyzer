@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {metrics,path,rolling,monthly,transfer,csv,priceCSV,riskShares} from '../web/engine.mjs';
+import {metrics,path,rolling,monthly,transfer,csv,priceCSV,riskShares,holdingAmount} from '../web/engine.mjs';
 import {strictJSON} from '../web/workspaces.mjs';
 import {deal,pick,submit,companies,profile} from '../web/characters.mjs';
 import {simulate} from '../web/simulation-worker.mjs';
@@ -60,4 +60,9 @@ test('server connection never returns its secret and provider failures are sanit
  const res=response();await coach({method:'POST',headers:{host:'localhost','x-session-id':'testing-session-00001'},body:{mode:'chat',character:profile('rowan'),consent:true,question:'Explain risk.'}},res);
  assert.equal(res.code,502);assert.ok(!JSON.stringify(res.body).includes('test-private-token'));
  }finally{globalThis.fetch=oldFetch;if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
+});
+
+test('holdings decimal conventions prevent silent misvaluation',()=>{
+ assert.equal(holdingAmount('$1,234.56'),1234.56);assert.equal(holdingAmount('1.234,56',true),1234.56);
+ assert.equal(holdingAmount('1e-8'),1e-8);assert.throws(()=>holdingAmount('1,5'));assert.throws(()=>holdingAmount('1.23,456',true));
 });

@@ -19,3 +19,7 @@ let light=0;document.querySelector('#lighting').onclick=e=>{light=(light+1)%3;do
 const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const route=a.hash.slice(2);if(!routeTitles[route])return;const file=moduleFor(route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
 document.addEventListener('pointerover',prewarm,{passive:true});document.addEventListener('focusin',prewarm);
 window.addEventListener('hashchange',navigate);navigate();
+
+let dark=false;try{dark=localStorage.getItem('portfolio-theme')==='dark';}catch{}
+function theme(){document.body.classList.toggle('theme-dark',dark);document.querySelector('#theme').textContent=dark?'Light mode':'Dark mode';document.querySelector('#theme').setAttribute('aria-pressed',String(dark));}
+document.querySelector('#theme').onclick=()=>{dark=!dark;try{localStorage.setItem('portfolio-theme',dark?'dark':'light');}catch{}theme();};theme();

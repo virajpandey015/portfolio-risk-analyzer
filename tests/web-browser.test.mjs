@@ -59,7 +59,7 @@ test('AI consent, context preview, separate characters and text rendering',async
  await page.getByRole('button',{name:'Send message',exact:true}).click();await page.locator('.chat-message.assistant').waitFor();
  assert.equal(sent.length,1);assert.equal(sent[0].context,null);assert.equal(await page.evaluate(()=>window.unsafe),undefined);
  await page.getByRole('button',{name:'🧭 Mira',exact:true}).click();assert.equal(await page.locator('.chat-message').count(),0);
- await page.getByRole('button',{name:'🌿 Rowan',exact:true}).click();assert.equal(await page.locator('.chat-message.assistant').count(),1);
+ await page.getByRole('button',{name:'🌿 Rowan',exact:true}).click();await page.locator('.chat-message.assistant').waitFor();assert.equal(await page.locator('.chat-message.assistant').count(),1);
  await page.getByLabel('Attach this study summary').check();await page.getByLabel('Message your assistant').fill('Which assumptions matter?');await page.getByRole('button',{name:'Send message',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.chat-message.assistant').length===2);
  assert.ok(sent[1].context.source.includes('Synthetic'));assert.equal(sent[1].context.prices,undefined);assert.equal(sent[1].context.capital,undefined);
  assert.deepEqual(errors,[]);await context.close();
@@ -82,8 +82,8 @@ test('card timer and draft survive navigation; failed review preserves locked pl
 test('mobile layout avoids horizontal page overflow',async()=>{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();await page.goto(base);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:'test-results/home-mobile.png',fullPage:true});
+ await page.screenshot({path:'test-results/home-mobile.png',fullPage:true});console.log('MOBILE_HOME_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
  await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:'test-results/workspace-mobile.png',fullPage:true});await context.close();
+ await page.screenshot({path:'test-results/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });

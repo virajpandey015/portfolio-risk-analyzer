@@ -127,3 +127,12 @@ export function transfer(weights,donor,receiver,amount){
  const w=normalize(weights);if(!Number.isInteger(donor)||!Number.isInteger(receiver)||donor===receiver||donor<0||receiver<0||donor>=w.length||receiver>=w.length||!Number.isFinite(amount)||amount<0||amount>w[donor]+1e-12)throw Error('Transfer no more than the source allocation between two different assets.');
  amount=Math.min(amount,w[donor]);w[donor]-=amount;w[receiver]+=amount;return w;
 }
+
+export function holdingAmount(value,comma=false){
+ if(typeof value!=='string')throw Error('Enter a plain numeric holding amount.');
+ const raw=value.replace(/[$£€₹\s]/g,'');
+ const pattern=comma?/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?(?:[eE][+-]?\d+)?$/:/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+ if(!pattern.test(raw))throw Error('Choose the correct decimal convention and use positive numeric amounts.');
+ const result=Number(comma?raw.replaceAll('.','').replace(',','.'):raw.replaceAll(',',''));
+ if(!Number.isFinite(result)||result<=0)throw Error('Enter a positive finite holding amount.');return result;
+}

@@ -16,3 +16,14 @@ export function chart(series,dates,{percent=false,height=260}={}){
  svg+='<text x="'+pad+'" y="'+(height-7)+'">'+esc(dates[0])+'</text><text text-anchor="end" x="'+(width-pad)+'" y="'+(height-7)+'">'+esc(dates.at(-1))+'</text></svg>';
  return svg+'<div class="chart-legend">'+series.map((s,j)=>'<span><i style="background:'+(s.color||['#3f7569','#ae8b4e','#ad7258'][j%3])+'"></i>'+esc(s.name)+'</span>').join('')+'</div>';
 }
+
+export function richText(node,text){
+ node.replaceChildren();
+ for(const line of String(text).split('\n')){
+  const heading=line.match(/^#{1,4}\s+(.+)/),element=document.createElement(heading?'h3':'div'),value=heading?heading[1]:line.replace(/^\s*[-*]\s+/,'• ');
+  element.style.cssText=heading?'font-size:18px;margin:16px 0 7px':'min-height:8px;white-space:pre-wrap';
+  const pieces=value.split(/(\*\*[^*]+\*\*)/g);
+  for(const piece of pieces){if(piece.startsWith('**')&&piece.endsWith('**')){const strong=document.createElement('b');strong.textContent=piece.slice(2,-2);element.append(strong);}else element.append(document.createTextNode(piece));}
+  node.append(element);
+ }
+}
