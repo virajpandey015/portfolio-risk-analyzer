@@ -109,8 +109,10 @@ _DARK_WIDGETS = r'''
 
 def theme(motion=True, mode=None):
     mode = mode or current_mode()
-    tokens = ";".join(f"--{k}:{v}" for k, v in palette(mode).items())
-    css = ":root{" + tokens + ";color-scheme:" + mode + ";}" + r'''
+    tokens = lambda m: ";".join(f"--{k}:{v}" for k, v in palette(m).items()) + ";color-scheme:" + m
+    # The toggle flips in the browser before Python reruns, so CSS follows it directly: no wait for the rerun.
+    on, off = ":root:has(.st-key-dark_mode input:checked)", ":root:has(.st-key-dark_mode input:not(:checked))"
+    css = ":root{" + tokens(mode) + ";}" + on + "{" + tokens("dark") + ";}" + off + "{" + tokens("light") + ";}" + r'''
     /* Colors ease between palettes when dark mode toggles; motion=False and reduced-motion still cancel it below. */
     *,*::before,*::after {transition:background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,-webkit-text-fill-color .4s ease,box-shadow .4s ease;}
     .stApp {background-color:var(--bg);background-image:radial-gradient(var(--bg-dot) .7px,transparent .7px);background-size:5px 5px;}
@@ -202,8 +204,9 @@ def theme(motion=True, mode=None):
     @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}.desk-scene {min-height:290px;}.desk-copy {max-width:79%;padding:25px 20px 30px;}.desk-scene h1 {font-size:2.25rem!important;}.desk-copy p {font-size:.85rem;max-width:230px;}.desk-character {height:65%;right:-7%;max-width:45%;opacity:.92;}.desk-shade {background:linear-gradient(90deg,#0A1D2BF0,#102532B5 65%,#10253244);}.desk-kicker {font-size:9px;letter-spacing:1px;}.art-label {font-size:8px;}[data-testid="stMetricValue"] {font-size:1.7rem;}.folio {font-size:10px;}.guide-portrait {width:58px;flex-basis:58px;height:72px;}.guide-line {font-size:.95rem;}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
     '''
-    if mode == "dark":
-        css += _DARK_WIDGETS
+    # shortcut: nested CSS needs Chrome 120 / Safari 17.2+; older browsers lose the dark widget styles, prefix each rule if that matters.
+    # :where() keeps these rules' specificity as it was before they were gated.
+    css += ":where(" + (":root:not(:has(.st-key-dark_mode input:not(:checked)))" if mode == "dark" else on) + "){" + _DARK_WIDGETS + "}"
     if not motion:
         css += '\n*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}'
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
