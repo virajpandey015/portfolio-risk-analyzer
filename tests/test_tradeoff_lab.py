@@ -5,7 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from risk import summary
 from time_machine import replay_frame
-from tradeoff_lab import transfer_weights, rough_day_evidence, experiment
+from tradeoff_lab import transfer_weights, rough_day_evidence, experiment, gap_diagnostics
 from evidence_notebook import evidence_rows, filter_evidence
 
 
@@ -113,3 +113,40 @@ def test_tradeoff_save_search_remove_and_replay():
     next(x for x in a.button if x.label=="Remove this finding").click().run()
     assert not a.session_state["_detective_cases"]
     assert not a.exception, [e.message for e in a.exception]
+
+
+def test_gap_streaks_reset_on_ties_and_exclude_common_start():
+    dates = pd.date_range("2024-01-01",periods=7)
+    a = pd.DataFrame({"Value":[100.]*7},index=dates)
+    b = pd.DataFrame({"Value":[100,90,80,100,90,110,120]},index=dates)
+    stats = gap_diagnostics(a,b)
+    assert stats["days_ahead"] == 2
+    assert stats["observations"] == 6
+    assert stats["longest_behind"] == 2
+    assert stats["lowest_relative_gap"] == pytest.approx(-.2)
+    assert stats["highest_relative_gap"] == pytest.approx(.2)
+
+
+def test_gap_equal_paths_have_no_false_advantage():
+    a = pd.DataFrame({"Value":[100.,110.,120.]},index=pd.date_range("2024-01-01",periods=3))
+    stats = gap_diagnostics(a,a)
+    assert stats["days_ahead"] == 0
+    assert stats["longest_behind"] == 0
+    assert stats["lowest_relative_gap"] == 0
+
+
+@pytest.mark.parametrize("values",[[100,0,110],[100,np.inf,110],[100,-1,110]])
+def test_gap_invalid_wealth_rejected(values):
+    dates = pd.date_range("2024-01-01",periods=3)
+    a = pd.DataFrame({"Value":[100.,100.,100.]},index=dates)
+    b = pd.DataFrame({"Value":values},index=dates)
+    with pytest.raises(ValueError):
+        gap_diagnostics(a,b)
+
+
+def test_gap_overflow_rejected_before_export():
+    dates = pd.date_range("2024-01-01",periods=3)
+    a = pd.DataFrame({"Value":[1.,1e-300,1.]},index=dates)
+    b = pd.DataFrame({"Value":[1.,1e300,1.]},index=dates)
+    with pytest.raises(ValueError):
+        gap_diagnostics(a,b)

@@ -43,6 +43,27 @@ def rough_day_evidence(frame_a, frame_b, fraction=.05):
     return result
 
 
+
+def gap_diagnostics(frame_a, frame_b):
+    """Describe relative wealth differences, excluding the common start."""
+    if not frame_a.index.equals(frame_b.index) or len(frame_a) < 3:
+        raise ValueError("Comparison paths must share at least two return dates.")
+    a,b = frame_a.Value.to_numpy(dtype=float),frame_b.Value.to_numpy(dtype=float)
+    if not np.isfinite(a).all() or not np.isfinite(b).all() or (a <= 0).any() or (b <= 0).any():
+        raise ValueError("Comparison wealth must be positive and finite.")
+    with np.errstate(over="ignore",invalid="ignore",divide="ignore"):
+        relative = b/a-1
+    if not np.isfinite(relative).all():
+        raise ValueError("Relative wealth differences exceed the supported numeric range.")
+    behind = relative[1:] < -1e-12
+    longest = current = 0
+    for lower in behind:
+        current = current+1 if lower else 0
+        longest = max(longest,current)
+    return {"days_ahead":int((relative[1:] > 1e-12).sum()),"observations":len(a)-1,
+            "longest_behind":int(longest),"lowest_relative_gap":float(relative[1:].min()),
+            "highest_relative_gap":float(relative[1:].max())}
+
 def experiment(returns, weights, donor, receiver, amount, value, settings, start_date):
     changed = transfer_weights(weights,donor,receiver,amount)
     frame,impacts = replay_frame(returns,changed,settings["rebalance"],
@@ -75,6 +96,7 @@ def render_tradeoff(result, frame_a, impacts_a, weights, value, settings, key, r
         changed,frame_b,impacts_b,metrics_b = experiment(result.asset_returns,w,int(donor),int(receiver),
                                                         amount,value,settings,result.prices.index[0])
         rough = rough_day_evidence(frame_a,frame_b)
+        gap_stats = gap_diagnostics(frame_a,frame_b)
     except ValueError as exc:
         st.info(str(exc))
         return
@@ -109,6 +131,17 @@ def render_tradeoff(result, frame_a, impacts_a, weights, value, settings, key, r
     gap_chart.add_hline(y=0,line_color="#A49C8F",line_dash="dot")
     gap_chart.update_layout(yaxis_title="Value difference · "+settings["currency"])
     plot(gap_chart,height=230,key="transfer_gap_"+key)
+    st.markdown("**How did it feel along the way?**")
+    cols = st.columns(3)
+    cols[0].metric("Observations ahead",f"{gap_stats['days_ahead']} / {gap_stats['observations']}")
+    cols[1].metric("Longest stretch behind",f"{gap_stats['longest_behind']} observations")
+    cols[2].metric("Lowest relative value gap",f"{gap_stats['lowest_relative_gap']:+.2%}")
+    st.caption("Ahead/behind compares ending wealth on each observation date, excluding the common start. Relative gap is experiment value divided by original value minus one; it is not a drawdown. Stretches count observed dates, not calendar days, and neither path includes deposits or withdrawals.")
+    dd = go.Figure()
+    dd.add_trace(go.Scatter(x=frame_a.index,y=frame_a.Drawdown,name="Original drawdown",line=dict(color="#3F7569",width=2)))
+    dd.add_trace(go.Scatter(x=frame_b.index,y=frame_b.Drawdown,name="Experiment drawdown",line=dict(color="#A98C52",width=2)))
+    dd.update_layout(yaxis_title="Drawdown from each path's running peak")
+    plot(dd,percent=True,height=250,key="transfer_drawdowns_"+key)
     st.markdown("**Did it help on the original portfolio's roughest days?**")
     better = int((rough.Difference > 1e-12).sum())
     worse = int((rough.Difference < -1e-12).sum())
@@ -123,14 +156,19 @@ def render_tradeoff(result, frame_a, impacts_a, weights, value, settings, key, r
                      "from_asset":assets[donor],"to_asset":assets[receiver],"amount":float(amount),
                      "metrics_a":metrics_a,"metrics_b":metrics_b,"modeled_costs_a":fees_a,"modeled_costs_b":fees_b,
                      "rough_dates":[str(d.date()) for d in rough.index],"rough_days_improved":better,"rough_days_worsened":worse,
-                     "mean_rough_day_difference":float(rough.Difference.mean()),"annotation":note,
+                     "mean_rough_day_difference":float(rough.Difference.mean()),"gap_diagnostics":gap_stats,"annotation":note,
                      "interpretation":"Hypothetical same-history comparison; selected retrospectively; not a forecast or live account rebalance."})
+    checkpoints = list(dict.fromkeys([frame_a.index[-1],gap.idxmin(),gap.idxmax()]))
+    checkpoint = st.selectbox("Replay checkpoint",checkpoints,
+                              format_func=lambda d:f"{d:%d %b %Y} · value gap {gap.loc[d]:+,.2f} "+settings["currency"],
+                              key="transfer_checkpoint_"+key,
+                              help="End date and the retrospectively lowest/highest nominal value-gap dates, with duplicates removed.")
     l,r = st.columns(2)
     if l.button("Save tradeoff finding",key="save_transfer_"+key):
         save_callback(record)
         st.success("Experiment saved to the evidence notebook.")
     r.button("Replay this allocation experiment",key="replay_transfer_"+key,on_click=replay_callback,
-             args=(list(map(float,changed)),len(frame_a)-1))
+             args=(list(map(float,changed)),int(frame_a.index.get_loc(checkpoint))))
     st.download_button("Download allocation experiment",json.dumps(record,indent=2,allow_nan=False),
                         "allocation_experiment.json","application/json",on_click="ignore",key="transfer_json_"+key)
     paths = pd.concat({"Original":frame_a,"Experiment":frame_b},axis=1)
