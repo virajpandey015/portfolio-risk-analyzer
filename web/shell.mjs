@@ -31,3 +31,5 @@ function warmNotebook(){
 }
 function scheduleWarmup(){if('requestIdleCallback' in window)requestIdleCallback(warmNotebook,{timeout:1200});else setTimeout(warmNotebook,300);}
 if(document.readyState==='complete')scheduleWarmup();else window.addEventListener('load',scheduleWarmup,{once:true});
+
+document.querySelector('#rain').onclick=e=>{const raining=document.body.classList.toggle('rainy');e.target.setAttribute('aria-pressed',String(raining));e.target.textContent='Rain at the window · '+(raining?'On':'Off');};

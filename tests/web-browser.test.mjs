@@ -99,3 +99,22 @@ test('late idle demo loading cannot overwrite a restored study',async()=>{
  assert.ok((await page.locator('.source').innerText()).includes('Restored study test'));await page.locator('summary').filter({hasText:'Edit this study'}).click();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
  await context.close();
 });
+
+test('room animation, rain, pause and reduced-motion remain accessible',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();await page.goto(base);
+ await page.locator('.train-puff').first().waitFor({state:'attached'});
+ assert.equal(await page.locator('.train-puff').count(),5);
+ assert.equal(await page.locator('.room-star').count(),4);
+ await page.getByRole('button',{name:'Rain at the window · Off',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Rain at the window · On',exact:true}).getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('.window-rain').evaluate(el=>getComputedStyle(el).display),'block');
+ await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
+ assert.equal(await page.locator('.scene img').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+ assert.equal(await page.locator('.train-puff').first().evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+ await page.getByRole('button',{name:'Room light · Evening',exact:true}).click();
+ assert.ok(await page.locator('body').evaluate(el=>el.classList.contains('light-warm')));
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await page.locator('.train-puff').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await context.close();
+});
