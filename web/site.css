@@ -41,3 +41,5 @@ body.theme-dark #app{background:#152a25;color:#e2e6d4}body.theme-dark .app-heade
 .room-controls{flex-wrap:wrap}
 @media(max-width:700px){.room-plane{left:64%;top:45%;transform:translate(-64%,-45%)}.scene img{transform-origin:64% 45%}.room-controls{gap:8px 22px}}
 @media(prefers-reduced-motion:reduce){.scene img,.ambience *{animation:none!important}}
+
+.finding-note{white-space:pre-wrap;overflow-wrap:anywhere}.evidence-json{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}

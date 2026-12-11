@@ -15,6 +15,11 @@ const fields=(weights,columns,prefix)=>columns.map((name,i)=>'<label>'+esc(name)
 const opt=(values,current)=>values.map(v=>'<option'+(v===current?' selected':'')+'>'+esc(v)+'</option>').join('');
 function settingsRecord(a){return {source:state.study.source,dataset_id:state.study.id,currency:state.study.currency,initial_value:state.study.capital,analysis_start:a.data.dates[0],analysis_end:a.data.dates.at(-1),rebalance:a.settings.policy,cost_bps_per_dollar_traded:a.settings.fee,periods_per_year:a.settings.ppy,annual_risk_free:a.settings.rf,loss_confidence:a.settings.confidence};}
 function save(record){state.evidence=[...state.evidence,record].slice(-12);}
+function noteDraft(root,id,scope=''){
+ const input=$('#'+id,root),key=state.study.id+':'+id+':'+scope;
+ input.value=state.drafts[key]??input.defaultValue;
+ input.oninput=()=>{state.drafts[key]=input.value;};
+}
 function downloadEvidence(){download('evidence_notebook.json',JSON.stringify(state.evidence,null,2));}
 function applyStudy(next){state.study={...next,id:crypto.randomUUID()};state.alternative=null;state.trial=null;state.simulation=null;state.replayCursor=0;state.notes=next.notes||'';}
 function toolbar(a){
@@ -49,26 +54,74 @@ function overview(a,root){
 function replay(a,root){
  const s=state.study;state.alternative??=a.weights.map(()=>1/a.weights.length);
  const b=path(a.assetReturns,a.data.dates.slice(1),state.alternative,s.settings.policy,s.settings.fee);
+ const last=a.data.dates.length-1,worst=episodes(a.path.wealth)[0];
  root.insertAdjacentHTML('beforeend',panel('Choose the other timeline','<form id="alternative"><div class="grid">'+fields(state.alternative,a.data.columns,'b')+'</div><p><button>Update comparison</button></p><p id="alternative-error" role="status"></p></form>')+
- panel('Replay the same history','<label>Replay date<input id="cursor" type="range" min="0" max="'+(a.data.dates.length-1)+'" value="'+Math.min(state.replayCursor,a.data.dates.length-1)+'"></label><div class="inline-actions"><button id="play">Play</button><button id="restart" class="quiet">Restart</button></div><div id="replay-readout"></div>'+chart([{name:'Original',values:a.path.wealth.map(v=>v*s.capital)},{name:'Comparison',values:b.wealth.map(v=>v*s.capital)}],a.data.dates)+'<div id="impacts"></div><label>Discovery note<textarea id="discovery-note" maxlength="1000"></textarea></label><button id="save-discovery">Save discovery</button><p id="discovery-status" role="status"></p>'));
- let interval=null;const range=$('#cursor',root),play=$('#play',root);
+ panel('Replay the same history','<div class="controls"><label>Jump to date<input id="replay-jump" type="date" min="'+a.data.dates[0]+'" max="'+a.data.dates[last]+'" title="Uses the first observation on or after this date."></label><label>Playback pace<select id="replay-pace">'+[[600,'Slow'],[180,'Steady'],[60,'Quick']].map(([value,label])=>'<option value="'+value+'"'+(value===(state.replayPace||180)?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div><label>Replay date<input id="cursor" type="range" min="0" max="'+last+'" value="'+Math.min(state.replayCursor,last)+'"></label><div class="inline-actions"><button id="play">Play</button><button id="previous" class="quiet">Previous observation</button><button id="next" class="quiet">Next observation</button><button id="restart" class="quiet">Restart</button><button id="worst-dip" class="quiet"'+(worst?'':' disabled')+'>Deepest drawdown</button></div><div id="replay-readout"></div>'+chart([{name:'Original',values:a.path.wealth.map(v=>v*s.capital)},{name:'Comparison',values:b.wealth.map(v=>v*s.capital)}],a.data.dates)+'<div id="impacts"></div><label>Discovery note<textarea id="discovery-note" maxlength="1000"></textarea></label><p class="muted">Draft notes stay with this date and comparison in this tab. Focusing a note pauses playback.</p><div class="inline-actions"><button id="save-discovery">Save discovery</button><button id="download-timelines" class="quiet">Download both timelines</button></div><p id="discovery-status" role="status"></p>'));
+ let interval=null;
+ const range=$('#cursor',root),play=$('#play',root),jump=$('#replay-jump',root),pace=$('#replay-pace',root);
  function stop(){clearInterval(interval);interval=null;play.textContent='Play';}
- function update(){const i=Number(range.value);state.replayCursor=i;$('#replay-readout',root).innerHTML='<div class="metrics">'+metric('Observation',a.data.dates[i])+metric('Original · '+s.currency,num(a.path.wealth[i]*s.capital))+metric('Comparison · '+s.currency,num(b.wealth[i]*s.capital))+metric('Original drawdown',pct(a.path.drawdown[i]))+'</div>';
- $('#impacts',root).innerHTML='<h3>Original path · daily dollar impacts</h3>'+table(['Holding / cost',s.currency],[...a.data.columns,'Trading costs'].map((name,j)=>[name,num(a.path.impacts[i][j]*s.capital,2)]))+'<p class="muted">Contributions reconcile to the daily wealth change. They explain arithmetic, not economic causes. Full-history curves are visible; this is a retrospective replay.</p>';}
- range.oninput=update;play.onclick=()=>{if(interval){stop();return;}if(Number(range.value)>=a.data.dates.length-1)range.value=0;play.textContent='Pause';interval=setInterval(()=>{range.value=Number(range.value)+1;update();if(Number(range.value)>=a.data.dates.length-1)stop();},180);};
- $('#restart',root).onclick=()=>{stop();range.value=0;update();};
+ function update(){
+  const i=Number(range.value);state.replayCursor=i;jump.value=a.data.dates[i];
+  $('#previous',root).disabled=i===0;$('#next',root).disabled=i===last;
+  $('#replay-readout',root).innerHTML='<div class="metrics">'+metric('Observation',a.data.dates[i])+metric('Original · '+s.currency,num(a.path.wealth[i]*s.capital))+metric('Comparison · '+s.currency,num(b.wealth[i]*s.capital))+metric('Original drawdown',pct(a.path.drawdown[i]))+'</div>';
+  $('#impacts',root).innerHTML='<h3>Original path · daily dollar impacts</h3>'+table(['Holding / cost',s.currency],[...a.data.columns,'Trading costs'].map((name,j)=>[name,num(a.path.impacts[i][j]*s.capital,2)]))+'<p class="muted">Contributions reconcile to the daily wealth change. They explain arithmetic, not economic causes. Full-history curves are visible; this is a retrospective replay.</p>';
+  noteDraft(root,'discovery-note',JSON.stringify([a.data.dates[i],a.weights,state.alternative,a.settings]));
+ }
+ function seek(i){stop();range.value=Math.max(0,Math.min(last,i));update();}
+ range.oninput=()=>seek(Number(range.value));
+ jump.onchange=()=>{if(!jump.value)return;const i=a.data.dates.findIndex(d=>d>=jump.value);if(i>=0)seek(i);};
+ pace.onchange=()=>{stop();state.replayPace=Number(pace.value);};
+ play.onclick=()=>{
+  if(interval){stop();return;}
+  if(Number(range.value)>=last){range.value=0;update();}
+  play.textContent='Pause';
+  interval=setInterval(()=>{range.value=Number(range.value)+1;update();if(Number(range.value)>=last)stop();},Number(pace.value));
+ };
+ $('#previous',root).onclick=()=>seek(Number(range.value)-1);
+ $('#next',root).onclick=()=>seek(Number(range.value)+1);
+ $('#restart',root).onclick=()=>seek(0);
+ $('#worst-dip',root).onclick=()=>{if(worst)seek(worst.trough);};
+ $('#discovery-note',root).onfocus=stop;
  $('#alternative',root).onsubmit=e=>{e.preventDefault();stop();try{const fd=new FormData(e.currentTarget);state.alternative=normalize(a.weights.map((_,i)=>Number(fd.get('b'+i))));render('replay',root);}catch(error){errorBox($('#alternative-error',root),error);}};
  $('#save-discovery',root).onclick=()=>{const i=Number(range.value);save({type:'replay_discovery',settings:settingsRecord(a),date:a.data.dates[i],weights_a:a.weights,weights_b:state.alternative,value_a:a.path.wealth[i]*s.capital,value_b:b.wealth[i]*s.capital,annotation:$('#discovery-note',root).value});$('#discovery-status',root).textContent='Discovery saved to the evidence notebook.';};
+ $('#download-timelines',root).onclick=()=>download('portfolio_timelines.csv',csv(['Date','Original value','Comparison value','Original drawdown','Comparison drawdown','Original daily return','Comparison daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,b.wealth[i]*s.capital,a.path.drawdown[i],b.drawdown[i],i?a.path.returns[i-1]:0,i?b.returns[i-1]:0])),'text/csv');
  update();return stop;
 }
 function evidence(a,root){
- const draw=()=>{
- root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its own dates, inputs and assumptions. Download before refreshing.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div id="evidence-list"></div><div class="inline-actions"><button id="download-evidence">Download complete notebook</button></div>';
- function list(){const query=$('#evidence-search',root).value.toLowerCase(),same=$('#same-dataset',root).checked;let n=0;$('#evidence-list',root).replaceChildren();
- state.evidence.forEach((record,i)=>{if((same&&record.settings.dataset_id!==state.study.id)||!JSON.stringify(record).toLowerCase().includes(query))return;n++;
- const wrap=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre'),remove=document.createElement('button');summary.textContent=(i+1)+'. '+record.type.replaceAll('_',' ')+' · '+(record.date||record.end||record.trough||record.settings.analysis_end);pre.textContent=JSON.stringify(record,null,2);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px';remove.textContent='Remove this finding';remove.className='quiet';remove.onclick=()=>{state.evidence.splice(i,1);list();};wrap.append(summary,pre,remove);$('#evidence-list',root).append(wrap);});
- if(!n)$('#evidence-list',root).textContent='No findings match these filters.';}
- $('#evidence-search',root).oninput=list;$('#same-dataset',root).onchange=list;$('#download-evidence',root).onclick=downloadEvidence;list();};draw();
+ const filter=state.evidenceFilter??={query:'',kind:'',same:false};
+ const types=['replay_discovery','drawdown_case','rolling_window','chronological_trial','allocation_transfer'];
+ root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its own dates, inputs and assumptions. Download before refreshing.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+types.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
+ const query=$('#evidence-search',root),kind=$('#finding-type',root),same=$('#same-dataset',root);
+ query.value=filter.query;kind.value=filter.kind;same.checked=filter.same;
+ let shown=[];
+ function list(){
+  Object.assign(filter,{query:query.value,kind:kind.value,same:same.checked});
+  shown=state.evidence.flatMap((record,i)=>(
+   (!filter.same||record.settings.dataset_id===state.study.id)&&(!filter.kind||record.type===filter.kind)&&
+   JSON.stringify(record).toLowerCase().includes(filter.query.trim().toLowerCase())?[{record,i}]:[]));
+  const list=$('#evidence-list',root);list.replaceChildren();
+  for(const {record,i} of shown){
+   const wrap=document.createElement('details'),summary=document.createElement('summary'),annotation=document.createElement('p'),source=document.createElement('p'),raw=document.createElement('details'),rawLabel=document.createElement('summary'),pre=document.createElement('pre'),remove=document.createElement('button');
+   summary.textContent=(i+1)+'. '+record.type.replaceAll('_',' ')+' · '+(record.date||record.end||record.trough||record.split_date||record.settings.analysis_end);
+   annotation.textContent=record.annotation||'No annotation';annotation.className='finding-note';
+   source.textContent=record.settings.source+' · '+record.settings.analysis_start+' → '+record.settings.analysis_end+' · '+record.settings.rebalance;source.className='muted';
+   rawLabel.textContent='Inputs and evidence';pre.textContent=JSON.stringify(record,null,2);pre.className='evidence-json';raw.append(rawLabel,pre);
+   remove.textContent='Remove this finding';remove.className='quiet';
+   remove.onclick=()=>{state.lastRemovedEvidence={record,index:i};state.evidence.splice(i,1);list();};
+   wrap.append(summary,annotation,source,raw,remove);list.append(wrap);
+  }
+  if(!shown.length)list.textContent='No findings match these filters.';
+  $('#evidence-count',root).textContent='Showing '+shown.length+' of '+state.evidence.length+' saved findings.';
+  $('#undo-evidence',root).disabled=!state.lastRemovedEvidence||state.evidence.length>=12;
+  $('#undo-evidence',root).title=state.evidence.length>=12?'Remove a finding before restoring another.':'Restore the last removed finding.';
+  $('#download-filtered',root).disabled=!shown.length;$('#download-index',root).disabled=!shown.length;
+ }
+ query.oninput=list;kind.onchange=list;same.onchange=list;
+ $('#reset-evidence',root).onclick=()=>{query.value='';kind.value='';same.checked=false;list();};
+ $('#undo-evidence',root).onclick=()=>{if(!state.lastRemovedEvidence||state.evidence.length>=12)return;const {record,index}=state.lastRemovedEvidence;state.evidence.splice(Math.min(index,state.evidence.length),0,record);state.lastRemovedEvidence=null;list();};
+ $('#download-filtered',root).onclick=()=>download('filtered_evidence.json',JSON.stringify(shown.map(({record})=>record),null,2));
+ $('#download-index',root).onclick=()=>download('findings_index.csv',csv(['Finding','Type','Date','Source','Annotation'],shown.map(({record,i})=>[i+1,record.type,record.date||record.end||record.trough||record.split_date||record.settings.analysis_end,record.settings.source,record.annotation||''])),'text/csv');
+ $('#download-evidence',root).onclick=downloadEvidence;list();
 }
 function detective(a,root){
  const tabs=[['cases','Case files'],['consistency','Consistency Lens'],['trial','Holdout challenge'],['evidence','Evidence notebook']];
@@ -80,6 +133,7 @@ function detective(a,root){
  box.insertAdjacentHTML('beforeend','<label>Choose a case<select id="case">'+cases.slice(0,8).map((c,i)=>'<option value="'+i+'">'+a.data.dates[c.peak]+' → '+a.data.dates[c.trough]+' · '+pct(c.depth)+'</option>').join('')+'</select></label><div id="case-body"></div>');
  function show(){const c=cases[Number($('#case',box).value)],impact=a.data.columns.map((_,j)=>sum(a.path.impacts.slice(c.peak+1,c.trough+1).map(r=>r[j]))*state.study.capital),cost=sum(a.path.impacts.slice(c.peak+1,c.trough+1).map(r=>r.at(-1)))*state.study.capital;
  $('#case-body',box).innerHTML='<div class="metrics">'+metric('Peak',a.data.dates[c.peak])+metric('Trough',a.data.dates[c.trough])+metric('Depth',pct(c.depth))+metric('Recovery',c.recovery===null?'Not in sample':a.data.dates[c.recovery])+'</div>'+table(['Holding / cost','Peak-to-trough impact · '+state.study.currency],[...a.data.columns.map((n,i)=>[n,num(impact[i],2)]),['Trading costs',num(cost,2)]])+chart([{name:'Value from case peak',values:a.path.wealth.slice(c.peak,c.end+1).map(v=>v/a.path.wealth[c.peak]*100)}],a.data.dates.slice(c.peak,c.end+1))+'<label>Case annotation<textarea id="case-note" maxlength="1000"></textarea></label><div class="inline-actions"><button id="save-case">Save case</button><button class="quiet" id="replay-case">Replay the trough</button></div><p id="case-status" role="status"></p>';
+ noteDraft(box,'case-note',a.data.dates[c.peak]+':'+a.data.dates[c.trough]);
  $('#save-case',box).onclick=()=>{save({type:'drawdown_case',settings:settingsRecord(a),weights:a.weights,peak:a.data.dates[c.peak],trough:a.data.dates[c.trough],recovery:c.recovery===null?null:a.data.dates[c.recovery],depth:c.depth,dollar_impacts:impact.concat(cost),assets:a.data.columns,annotation:$('#case-note',box).value});$('#case-status',box).textContent='Case saved.';};
  $('#replay-case',box).onclick=()=>{state.replayCursor=c.trough;location.hash='/replay';};}
  $('#case',box).onchange=show;show();};
@@ -95,7 +149,7 @@ function consistency(a,box){
  function show(){const budget=Number($('#window-budget',box).value)/100;if(!Number.isFinite(budget)||budget<.01||budget>.7)return;const windows=rolling(a.path.wealth,Number($('#window',box).value),budget),worst=[...windows].sort((x,y)=>x.drawdown-y.drawdown).slice(0,5),best=[...windows].sort((x,y)=>y.return-x.return).slice(0,3),choices=[...new Map([...worst,...best].map(w=>[w.end,w])).values()];
  $('#windows',box).innerHTML='<div class="metrics">'+metric('Worst interval return',pct(Math.min(...windows.map(w=>w.return))))+metric('Best interval return',pct(Math.max(...windows.map(w=>w.return))))+metric('Deepest interval drawdown',pct(Math.min(...windows.map(w=>w.drawdown))))+metric('Intervals over budget',windows.filter(w=>w.over).length+' / '+windows.length)+'</div><p class="muted">Overlapping, retrospective intervals are not independent trials or future loss probabilities. Windows retain the original path’s drift and fees; each drawdown starts from its own interval peak.</p><label>Inspect a notable interval<select id="window-choice">'+choices.map((w,i)=>'<option value="'+i+'">'+a.data.dates[w.start]+' → '+a.data.dates[w.end]+' · return '+pct(w.return)+' · dip '+pct(w.drawdown)+'</option>').join('')+'</select></label><div id="window-chart"></div><label>Window finding<textarea id="window-note" maxlength="1000"></textarea></label><div class="inline-actions"><button id="save-window">Save window finding</button><button class="quiet" id="window-replay">Replay interval end</button><button class="quiet" id="window-csv">Download intervals</button></div><p id="window-status" role="status"></p>';
  const selected=()=>choices[Number($('#window-choice',box).value)];
- function display(){const w=selected();$('#window-chart',box).innerHTML=chart([{name:'Rebased value · 100',values:a.path.wealth.slice(w.start,w.end+1).map(v=>v/a.path.wealth[w.start]*100)}],a.data.dates.slice(w.start,w.end+1));}
+ function display(){const w=selected();noteDraft(box,'window-note',a.data.dates[w.start]+':'+a.data.dates[w.end]);$('#window-chart',box).innerHTML=chart([{name:'Rebased value · 100',values:a.path.wealth.slice(w.start,w.end+1).map(v=>v/a.path.wealth[w.start]*100)}],a.data.dates.slice(w.start,w.end+1));}
  $('#window-choice',box).onchange=display;display();
  $('#save-window',box).onclick=()=>{const w=selected();save({type:'rolling_window',settings:settingsRecord(a),weights:a.weights,start:a.data.dates[w.start],end:a.data.dates[w.end],window_observations:w.end-w.start,return:w.return,drawdown:w.drawdown,budget,over_budget:w.over,annotation:$('#window-note',box).value});$('#window-status',box).textContent='Interval finding saved.';};
  $('#window-replay',box).onclick=()=>{state.replayCursor=selected().end;location.hash='/replay';};
@@ -104,7 +158,8 @@ function consistency(a,box){
 }
 function trial(a,box){
  const key=JSON.stringify([state.study.id,a.weights,a.settings,a.data.dates[0],a.data.dates.at(-1)]),locked=state.trial?.key===key?state.trial:null,n=a.assetReturns.length;
- box.innerHTML='<h2>Lock an idea, then inspect a later slice</h2><p class="muted">An exploratory historical split, not an independently unseen test: later dates may already be visible elsewhere. Both later portfolios start fresh at the split, without earlier wealth or drift.</p><form id="trial-form"><label>Earlier observations<input type="number" name="cut" min="10" max="'+(n-10)+'" value="'+(locked?.cut||Math.floor(n*.65))+'" required></label><h3>Comparison allocation</h3><div class="grid">'+fields(locked?.weights||a.weights.map(()=>1/a.weights.length),a.data.columns,'t')+'</div><label>My hypothesis<textarea name="hypothesis" maxlength="1000">'+esc(locked?.hypothesis||'')+'</textarea></label><p><button>Lock this trial</button></p><p id="trial-error" role="status"></p></form><div id="trial-results"></div>';
+ box.innerHTML='<h2>Lock an idea, then inspect a later slice</h2><p class="muted">An exploratory historical split, not an independently unseen test: later dates may already be visible elsewhere. Both later portfolios start fresh at the split, without earlier wealth or drift.</p><form id="trial-form"><label>Earlier observations<input type="number" name="cut" min="10" max="'+(n-10)+'" value="'+(locked?.cut||Math.floor(n*.65))+'" required></label><h3>Comparison allocation</h3><div class="grid">'+fields(locked?.weights||a.weights.map(()=>1/a.weights.length),a.data.columns,'t')+'</div><label>My hypothesis<textarea id="trial-hypothesis" name="hypothesis" maxlength="1000">'+esc(locked?.hypothesis||'')+'</textarea></label><p><button>Lock this trial</button></p><p id="trial-error" role="status"></p></form><div id="trial-results"></div>';
+ noteDraft(box,'trial-hypothesis',key);
  $('#trial-form',box).onsubmit=e=>{e.preventDefault();try{const fd=new FormData(e.currentTarget),cut=Number(fd.get('cut'));if(!Number.isInteger(cut)||cut<10||cut>n-10)throw Error('Keep at least 10 observations in both segments.');const weights=normalize(a.weights.map((_,i)=>Number(fd.get('t'+i))));state.trial={key,cut,weights,hypothesis:fd.get('hypothesis'),revealed:false};trial(a,box);}catch(error){errorBox($('#trial-error',box),error);}};
  if(!locked)return;const results=$('#trial-results',box),cut=locked.cut;
  const earlier=a.data.columns.map((name,j)=>{const m=metrics(a.assetReturns.slice(0,cut).map(r=>r[j]),a.settings.ppy,a.settings.rf,a.settings.confidence);return[name,pct(m.total_return),pct(m.annualized_volatility)];});
@@ -123,6 +178,7 @@ function tradeoff(a,root){
  const dates=a.path.returns.map((v,i)=>({v,i})).sort((x,y)=>x.v-y.v||x.i-y.i).slice(0,Math.ceil(a.path.returns.length*.05)),improved=dates.filter(d=>b.returns[d.i]>d.v+1e-12).length;
  box.innerHTML='<p class="muted">Hypothetical same-history comparison with identical starting capital, fees and policy. This is not a live-account switch or an optimized allocation. Initial purchases are excluded.</p>'+table(['Measure','Original','Experiment'],[['Total return',pct(original.total_return),pct(m.total_return)],['Deepest drawdown',pct(original.max_drawdown),pct(m.max_drawdown)],['Volatility',pct(original.annualized_volatility),pct(m.annualized_volatility)],['Ending value',num(a.path.wealth.at(-1)*capital),num(b.wealth.at(-1)*capital)],['Nominal rebalance costs',num(sum(a.path.costs)*capital,2),num(sum(b.costs)*capital,2)]])+chart([{name:'Original',values:a.path.wealth.map(v=>v*capital)},{name:'Experiment',values:b.wealth.map(v=>v*capital)}],a.data.dates)+chart([{name:'Experiment minus original · '+state.study.currency,values:gap}],a.data.dates,{height:210})+
  '<div class="metrics">'+metric('Observations ahead',ahead+' / '+a.path.returns.length)+metric('Longest stretch behind',longest+' observations')+metric('Original rough days improved',improved+' / '+dates.length)+metric('Mean rough-day return difference',pct(mean(dates.map(d=>b.returns[d.i]-d.v)),2)+' pts')+'</div><p class="muted">Rough dates are the original path’s lowest 5% daily returns, rounded up, selected retrospectively. They can be positive in a rising sample. Costs are nominal summed fees, not counterfactual ending-wealth drag. No measure predicts future protection.</p><label>Tradeoff finding<textarea id="transfer-note" maxlength="1000"></textarea></label><div class="inline-actions"><button id="save-transfer">Save tradeoff finding</button><button id="replay-transfer" class="quiet">Replay this experiment</button><button id="transfer-csv" class="quiet">Download both paths</button></div><p id="transfer-status" role="status"></p>';
+ noteDraft(box,'transfer-note',JSON.stringify([a.weights,changed,a.settings,a.data.dates[0],a.data.dates.at(-1)]));
  $('#save-transfer',box).onclick=()=>{save({type:'allocation_transfer',settings:settingsRecord(a),weights_a:a.weights,weights_b:changed,metrics_a:original,metrics_b:m,from_asset:a.data.columns[Number(fd.get('from'))],to_asset:a.data.columns[Number(fd.get('to'))],amount:Number(fd.get('amount'))/100,rough_dates:dates.map(d=>a.data.dates[d.i+1]),annotation:$('#transfer-note',box).value});$('#transfer-status',box).textContent='Experiment saved.';};
  $('#replay-transfer',box).onclick=()=>{state.alternative=changed;state.replayCursor=a.data.dates.length-1;location.hash='/replay';};
  $('#transfer-csv',box).onclick=()=>download('allocation_comparison.csv',csv(['Date','Original','Experiment'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*capital,b.wealth[i]*capital])),'text/csv');
