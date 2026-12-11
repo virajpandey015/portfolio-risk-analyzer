@@ -158,7 +158,7 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
  assert.equal(await page.getByLabel('Case annotation').inputValue(),'Case draft: investigate the concentrated loss.');
  await page.getByRole('button',{name:'Save case',exact:true}).click();
  await page.getByRole('button',{name:'Consistency Lens',exact:true}).click();
- await page.getByLabel('Window length',{exact:true}).selectOption('21');
+ await page.locator('#window').selectOption('21');
  await page.getByLabel('Window finding').fill('Window draft: check this historical stretch.');
  await page.getByLabel('Inspect a notable interval').selectOption('1');
  assert.equal(await page.getByLabel('Window finding').inputValue(),'');
@@ -171,7 +171,7 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
  await page.getByRole('button',{name:'Holdout challenge',exact:true}).click();
  assert.equal(await page.getByLabel('My hypothesis').inputValue(),'Hypothesis draft: inspect the tradeoffs before changing this mix.');
  await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();
- await page.getByLabel('Finding type',{exact:true}).selectOption('drawdown_case');
+ await page.locator('#finding-type').selectOption('drawdown_case');
  await page.getByPlaceholder('Asset, date, note, or assumption').fill('Case draft');
  assert.equal(await page.locator('#evidence-count').innerText(),'Showing 1 of 2 saved findings.');
  const pending=page.waitForEvent('download');
@@ -187,7 +187,7 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
  await page.getByRole('link',{name:'Data & report',exact:true}).click();
  await page.getByRole('link',{name:'Risk Detective',exact:true}).click();
  assert.equal(await page.getByPlaceholder('Asset, date, note, or assumption').inputValue(),'Case draft');
- assert.equal(await page.getByLabel('Finding type',{exact:true}).inputValue(),'drawdown_case');
+ assert.equal(await page.locator('#finding-type').inputValue(),'drawdown_case');
  await page.getByRole('button',{name:'Reset filters',exact:true}).click();
  assert.equal(await page.locator('#evidence-count').innerText(),'Showing 2 of 2 saved findings.');
  assert.deepEqual(errors,[]);await context.close();
