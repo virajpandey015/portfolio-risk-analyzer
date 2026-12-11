@@ -15,6 +15,15 @@ test('public release loads anonymously without browser Python',async()=>{
  assert.equal(await page.locator('.train-puff').count(),5);await page.getByRole('button',{name:'Rain at the window · Off',exact:true}).click();assert.equal(await page.locator('.window-rain').evaluate(el=>getComputedStyle(el).display),'block');
  const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();
  const notebookOpenMs=Date.now()-start;
+ await page.getByRole('link',{name:'Time Machine',exact:true}).click();
+ await page.getByLabel('Jump to date').waitFor();
+ await page.getByLabel('Discovery note').fill('Temporary public browser check note.');
+ await page.getByRole('link',{name:'Data & report',exact:true}).click();
+ await page.getByRole('link',{name:'Time Machine',exact:true}).click();
+ assert.equal(await page.getByLabel('Discovery note').inputValue(),'Temporary public browser check note.');
+ await page.getByRole('button',{name:'Deepest drawdown',exact:true}).click();
+ await page.getByRole('button',{name:'Download both timelines',exact:true}).waitFor();
+
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));assert.ok(requests.every(url=>url.startsWith(origin)),'Normal navigation must not require third-party frontend downloads.');
  const api=await page.request.get(new URL('/api/coach',config.url).href);assert.equal(api.status(),200);const status=await api.json();assert.equal(typeof status.enabled,'boolean');
  await mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/live-workspace.png',fullPage:true});
