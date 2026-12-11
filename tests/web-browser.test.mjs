@@ -158,6 +158,7 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
  assert.equal(await page.getByLabel('Case annotation').inputValue(),'Case draft: investigate the concentrated loss.');
  await page.getByRole('button',{name:'Save case',exact:true}).click();
  await page.getByRole('button',{name:'Consistency Lens',exact:true}).click();
+ await page.getByLabel('Window length',{exact:true}).selectOption('21');
  await page.getByLabel('Window finding').fill('Window draft: check this historical stretch.');
  await page.getByLabel('Inspect a notable interval').selectOption('1');
  assert.equal(await page.getByLabel('Window finding').inputValue(),'');

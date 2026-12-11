@@ -99,7 +99,7 @@ function evidence(a,root){
   shown=state.evidence.flatMap((record,i)=>(
    (!filter.same||record.settings.dataset_id===state.study.id)&&(!filter.kind||record.type===filter.kind)&&
    JSON.stringify(record).toLowerCase().includes(filter.query.trim().toLowerCase())?[{record,i}]:[]));
-  const list=$('#evidence-list',root);list.replaceChildren();
+  const entries=$('#evidence-list',root);entries.replaceChildren();
   for(const {record,i} of shown){
    const wrap=document.createElement('details'),summary=document.createElement('summary'),annotation=document.createElement('p'),source=document.createElement('p'),raw=document.createElement('details'),rawLabel=document.createElement('summary'),pre=document.createElement('pre'),remove=document.createElement('button');
    summary.textContent=(i+1)+'. '+record.type.replaceAll('_',' ')+' · '+(record.date||record.end||record.trough||record.split_date||record.settings.analysis_end);
@@ -108,9 +108,9 @@ function evidence(a,root){
    rawLabel.textContent='Inputs and evidence';pre.textContent=JSON.stringify(record,null,2);pre.className='evidence-json';raw.append(rawLabel,pre);
    remove.textContent='Remove this finding';remove.className='quiet';
    remove.onclick=()=>{state.lastRemovedEvidence={record,index:i};state.evidence.splice(i,1);list();};
-   wrap.append(summary,annotation,source,raw,remove);list.append(wrap);
+   wrap.append(summary,annotation,source,raw,remove);entries.append(wrap);
   }
-  if(!shown.length)list.textContent='No findings match these filters.';
+  if(!shown.length)entries.textContent='No findings match these filters.';
   $('#evidence-count',root).textContent='Showing '+shown.length+' of '+state.evidence.length+' saved findings.';
   $('#undo-evidence',root).disabled=!state.lastRemovedEvidence||state.evidence.length>=12;
   $('#undo-evidence',root).title=state.evidence.length>=12?'Remove a finding before restoring another.':'Restore the last removed finding.';
