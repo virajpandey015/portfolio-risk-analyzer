@@ -17,7 +17,7 @@ export function chart(series,dates,{percent=false,height=360,through=dates.lengt
  const step=Math.max(1,Math.ceil(dates.length/1200));
  let svg='<svg class="chart" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+esc(series.map(s=>s.name).join(' compared with '))+'">';
  for(let i=0;i<4;i++){const v=low+span*i/3;svg+='<line x1="'+pad+'" x2="'+(width-pad)+'" y1="'+y(v)+'" y2="'+y(v)+'" class="chart-gridline" stroke="#dfe1d4"/><text x="0" y="'+(y(v)+4)+'">'+esc(percent?pct(v,0):num(v))+'</text>';}
- series.forEach((s,j)=>{let points=[];for(let i=0;i<=Math.min(through,s.values.length-1);i+=step)points.push(x(i)+','+y(s.values[i]));const last=Math.min(through,s.values.length-1);if(last%step)points.push(x(last)+','+y(s.values[last]));svg+='<polyline fill="none" stroke="'+(s.color||'var(--series-'+j%3+')')+'" stroke-width="2" points="'+points.join(' ')+'"/>';});
+ series.forEach((s,j)=>{let points=[];for(let i=0;i<=Math.min(through,s.values.length-1);i+=step)points.push(x(i)+','+y(s.values[i]));const last=Math.min(through,s.values.length-1);if(last%step)points.push(x(last)+','+y(s.values[last]));svg+='<polyline fill="none" stroke="'+(s.color||'var(--series-'+j%3+')')+'"'+(s.dash?' stroke-dasharray="2 5"':'')+' stroke-width="2" points="'+points.join(' ')+'"/>';});
  svg+='<text x="'+pad+'" y="'+(height-7)+'">'+esc(dates[0])+'</text><text text-anchor="end" x="'+(width-pad)+'" y="'+(height-7)+'">'+esc(dates.at(-1))+'</text></svg>';
  return svg+'<div class="chart-legend">'+series.map((s,j)=>'<span><i style="background:'+(s.color||'var(--series-'+j%3+')')+'"></i>'+esc(s.name)+'</span>').join('')+'</div>';
 }

@@ -63,7 +63,7 @@ let cleanup=()=>{},version=0;
 export async function render(route,root,{signal:externalSignal}={}){
  const current=++version,signal={get aborted(){return externalSignal?.aborted||current!==version;}};
  cleanup();cleanup=()=>{};if('speechSynthesis' in window)speechSynthesis.cancel();
- root.innerHTML='<h1>'+esc(route==='game'?'Three cards. Fifteen minutes.':'A second pair of questions.')+'</h1>';
+ root.innerHTML='<header class="page-head"><h1>'+esc(route==='game'?'Portfolio game':'AI studio')+'</h1><p>'+esc(route==='game'?'Three company cards, fifteen minutes, and a written investment plan.':'Explore research questions with your chosen teaching character.')+'</p></header>';
  const dispose=await (route==='game'?gameView(root,signal):studio(root,signal))||(()=>{});
  if(signal.aborted){dispose();return ()=>{};}cleanup=dispose;
  return ()=>{dispose();if('speechSynthesis' in window)speechSynthesis.cancel();};

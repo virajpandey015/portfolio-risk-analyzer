@@ -20,8 +20,9 @@ export function restoreWorkspace(raw){
  const data=validatePrices(obj.prices,settings.ppy);
  if(!Array.isArray(obj.weights)||obj.weights.length!==data.columns.length||obj.weights.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0)||Math.abs(obj.weights.reduce((a,b)=>a+b,0)-1)>1e-6)throw Error('Workspace weights must sum to 100%.');
  if(!dateOK(s.analysis_start)||!dateOK(s.analysis_end)||s.analysis_start<data.dates[0]||s.analysis_end>data.dates.at(-1)||s.analysis_start>=s.analysis_end)throw Error('Analysis dates must fall within the price history.');
+ if(obj.comparison_asset!=null&&!data.columns.includes(obj.comparison_asset))throw Error('The comparison asset must belong to this dataset.');
  if(!['USD','EUR','GBP','INR','Units'].includes(obj.currency))throw Error('Unknown currency label.');
- const study={data,weights:normalize(obj.weights),settings,capital:bounded(obj.starting_value,1,1e12,'starting value'),currency:obj.currency,
+ const study={data,weights:normalize(obj.weights),settings,capital:bounded(obj.starting_value,1,1e12,'starting value'),currency:obj.currency,comparison:obj.comparison_asset??null,
   start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes')};
  analysisFor(study);return study;
 }
@@ -31,7 +32,7 @@ export function analysisFor(study){
 }
 export function workspace(study,notes=''){
  return {format:'portfolio-lab-workspace',version:1,name:study.name||'Untitled study',source_label:study.source,notes,
-  prices:study.data,weights:study.weights,starting_value:study.capital,currency:study.currency,comparison_asset:null,
+  prices:study.data,weights:study.weights,starting_value:study.capital,currency:study.currency,comparison_asset:study.comparison??null,
   settings:{periods_per_year:study.settings.ppy,rebalance:study.settings.policy,cost_bps_per_dollar_traded:study.settings.fee,
    annual_risk_free:study.settings.rf,loss_confidence:study.settings.confidence,analysis_start:study.start,analysis_end:study.end}};
 }

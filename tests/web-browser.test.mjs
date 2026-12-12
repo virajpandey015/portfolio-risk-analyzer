@@ -14,7 +14,7 @@ after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(
 
 test('homepage is readable without JavaScript and startup payload is bounded',async()=>{
  const context=await browser.newContext({javaScriptEnabled:false}),page=await context.newPage();
- await page.goto(base);await page.getByRole('heading',{name:'A little clarity. A better question.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Open your notebook →'}).count(),1);
+ await page.goto(base);await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Open your notebook →'}).count(),1);
  await page.screenshot({path:'test-results/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
@@ -26,7 +26,7 @@ test('cold homepage and normal research use no external CDN or Python runtime',a
  const context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base);await page.getByRole('link',{name:'Open your notebook →'}).click();
- await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));
  assert.ok(requests.every(url=>url.startsWith(base)));
  await page.getByRole('link',{name:'Tradeoff Lab',exact:true}).click();await page.getByRole('button',{name:'Compare this change'}).waitFor();await page.getByRole('button',{name:'Save tradeoff finding'}).click();
@@ -45,14 +45,14 @@ test('market data is fetched only on request, restored settings remain atomic',a
  await page.getByRole('heading',{name:'Start with daily prices'}).waitFor();
  await page.getByLabel('Saved research workspace').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"format":"portfolio-lab-workspace","version":1,"version":2}')});
  await page.locator('#file-status').getByText('Duplicate JSON keys are not allowed.').waitFor();
- await page.getByRole('link',{name:'Overview',exact:true}).click();await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();
+ await page.getByRole('link',{name:'Overview',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.deepEqual(errors,[]);await context.close();
 });
 test('AI consent, context preview, separate characters and text rendering',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),sent=[],errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/coach',async route=>{if(route.request().method()==='GET')return route.fulfill({json:{enabled:true}});sent.push(route.request().postDataJSON());return route.fulfill({json:{text:'Drawdown measures decline from a prior peak. <script>window.unsafe=true</script>'}});});
- await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();
+ await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  await page.getByRole('link',{name:'AI studio',exact:false}).click();await page.getByLabel('Message your assistant').waitFor();
  assert.equal(await page.getByRole('button',{name:'Send message',exact:true}).isDisabled(),true);
  await page.getByLabel('Send my messages to OpenAI to generate replies').check();await page.getByLabel('Message your assistant').fill('Explain drawdown.');
@@ -83,9 +83,9 @@ test('mobile layout avoids horizontal page overflow',async()=>{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();await page.goto(base);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:'test-results/home-mobile.png',fullPage:true});console.log('MOBILE_HOME_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
- await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();
+ await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:'test-results/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
+ await page.screenshot({path:'test-results/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });
 
 test('late idle demo loading cannot overwrite a restored study',async()=>{
@@ -95,8 +95,8 @@ test('late idle demo loading cannot overwrite a restored study',async()=>{
  const saved={format:'portfolio-lab-workspace',version:1,name:'Restored input',source_label:'Restored study test',notes:'',prices:data,weights:[.1,.2,.3,.4],starting_value:12345,currency:'USD',comparison_asset:null,settings:{periods_per_year:252,rebalance:'Monthly',cost_bps_per_dollar_traded:10,annual_risk_free:.04,loss_confidence:.95,analysis_start:data.dates[0],analysis_end:data.dates.at(-1)}};
  await page.route('**/demo.*.json',async route=>{await new Promise(resolve=>setTimeout(resolve,900));await route.continue();});
  await page.goto(base,{waitUntil:'load'});await page.locator('a[href="#/import"]').first().click();await page.getByLabel('Saved research workspace').setInputFiles({name:'study.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
- await page.getByRole('heading',{name:'What happened to your starting pot?'}).waitFor();await page.waitForTimeout(1100);
- assert.ok((await page.locator('.source').innerText()).includes('Restored study test'));await page.locator('summary').filter({hasText:'Edit this study'}).click();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();await page.waitForTimeout(1100);
+ assert.ok((await page.locator('.source').innerText()).includes('Restored study test'));assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
  await context.close();
 });
 
@@ -202,7 +202,7 @@ test('integrated paper UI keeps notes optional and replay steady in dark mode',a
  await page.getByRole('link',{name:'Open your notebook →'}).click();
  await page.locator('.analyst-note').waitFor();
  assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
- await page.getByRole('button',{name:'Hide analyst notes',exact:true}).click();
+ await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Hide analyst notes',exact:true}).click();
  assert.equal(await page.locator('.analyst-note').isVisible(),false);
  await page.getByRole('button',{name:'Dark mode',exact:true}).click();
  await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();
@@ -218,4 +218,32 @@ test('integrated paper UI keeps notes optional and replay steady in dark mode',a
  assert.deepEqual(await page.locator('#replay-chart svg text').allTextContents(),ticks);
  assert.notEqual(await page.locator('#replay-chart polyline').first().getAttribute('points'),initial);
  assert.deepEqual(errors,[]);await context.close();
+});
+
+test('Varun layout keeps controls in the green sidebar and page tabs above the title',async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
+ await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ assert.equal(await page.locator('#research-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 60, 53)');
+ assert.equal(await page.locator('#main #study-form').count(),0);
+ assert.equal(await page.locator('#research-sidebar #study-form').count(),1);
+ const tabs=await page.locator('.notebook-tabs').boundingBox(),heading=await page.getByRole('heading',{name:'Overview',exact:true}).boundingBox();
+ assert.ok(tabs.y+tabs.height<=heading.y);
+ await page.screenshot({path:'test-results/varun-layout-desktop.png',fullPage:true});
+ const original=await page.locator('.metric strong').first().innerText();
+ await page.getByLabel('Starting value',{exact:true}).fill('20000');
+ await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
+ assert.notEqual(await page.locator('.metric strong').first().innerText(),original);
+ assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'20000');
+ await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();
+ await page.screenshot({path:'test-results/varun-layout-dark.png',fullPage:true});
+ await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'20000');
+ await page.getByLabel('Compare against',{exact:true}).selectOption('Bonds');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
+ await page.getByRole('link',{name:'Overview',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Bonds (buy and hold)',exact:true}).waitFor({timeout:6000});
+ await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Save research workspace',exact:true}).click();
+ const saved=await readFile(await (await downloading).path());assert.equal(JSON.parse(saved).comparison_asset,'Bonds');
+ await page.getByRole('link',{name:'Bring a portfolio',exact:true}).click();await page.getByLabel('Saved research workspace').setInputFiles({name:'comparison.json',mimeType:'application/json',buffer:saved});
+ await page.getByRole('heading',{name:'Portfolio value vs. Bonds (buy and hold)',exact:true}).waitFor({timeout:6000});
+ await context.close();
 });

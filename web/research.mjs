@@ -22,35 +22,35 @@ function noteDraft(root,id,scope=''){
 }
 function downloadEvidence(){download('evidence_notebook.json',JSON.stringify(state.evidence,null,2));}
 function applyStudy(next){state.study={...next,id:crypto.randomUUID()};state.alternative=null;state.trial=null;state.simulation=null;state.replayCursor=0;state.notes=next.notes||'';}
-function toolbar(a){
- const s=state.study;
- return '<div class="source">'+esc(s.source)+' · '+a.data.dates[0]+' → '+a.data.dates.at(-1)+' · '+a.path.returns.length+' observations</div>'+
- '<details><summary>Edit this study’s allocation and assumptions</summary><form id="study-form"><div class="grid">'+fields(a.weights,a.data.columns,'w')+'</div><div class="grid">'+
- '<label>Starting value<input name="capital" type="number" min="1" max="1000000000000" step="any" value="'+s.capital+'" required></label>'+
- '<label>Display currency<select name="currency">'+opt(['USD','EUR','GBP','INR','Units'],s.currency)+'</select></label>'+
- '<label>Rebalance<select name="policy">'+opt(['Buy and hold','Monthly','Daily'],s.settings.policy)+'</select></label>'+
- '<label>Cost per dollar traded (bps)<input name="fee" type="number" min="0" max="100" step="any" value="'+s.settings.fee+'" required></label>'+
- '<label>Calendar<select name="ppy">'+opt([252,365],s.settings.ppy)+'</select></label>'+
- '<label>Risk-free rate (%)<input name="rf" type="number" min="-5" max="30" step="any" value="'+s.settings.rf*100+'" required></label>'+
- '<label>Loss confidence<select name="confidence">'+opt([.9,.95,.99],s.settings.confidence)+'</select></label>'+
- '<label>From<input name="start" type="date" value="'+s.start+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label>'+
- '<label>Through<input name="end" type="date" value="'+s.end+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label></div>'+
- '<p class="muted">Allocations are scaled proportionally to 100%. Currency changes labels, not exchange rates. Fees apply to buys and sells at rebalancing, excluding initial purchases.</p><button>Apply study changes</button><p id="study-error" role="status"></p></form></details>';
+function sourceLine(a){
+ const s=state.study,demo=s.source.startsWith('Synthetic');
+ return '<div class="source"><span class="source-chip">'+(demo?'SYNTHETIC DEMO':'RESEARCH DATA')+'</span><span>'+esc(s.source)+' · '+a.data.dates[0]+' — '+a.data.dates.at(-1)+' · '+a.path.returns.length+' observations'+(demo?' · Not actual investment performance.':'')+'</span></div>';
 }
+function studyControls(a){
+ const s=state.study;
+ return '<form id="study-form"><section class="sidebar-step"><h2>01 · Start with prices</h2><label>Price source<select id="price-source"><option value="current">'+esc(s.source.startsWith('Synthetic')?'Demo data':'Current study')+'</option><option value="import">Market data or upload</option><option value="workspace">Saved workspace</option></select></label><label>Market calendar<select name="ppy">'+[[252,'Weekday markets · 252'],[365,'Every-day markets · 365']].map(([v,label])=>'<option value="'+v+'"'+(v===s.settings.ppy?' selected':'')+'>'+label+'</option>').join('')+'</select></label><p>Invented prices are for learning. Bring market data for actual historical securities.</p></section>'+
+ '<section class="sidebar-step"><h2>02 · Your mix</h2><label>Display currency<select name="currency">'+opt(['USD','EUR','GBP','INR','Units'],s.currency)+'</select></label><details open><summary>Edit this study’s allocation and assumptions</summary><div class="allocation-fields">'+fields(a.weights,a.data.columns,'w')+'</div><p>Entries are scaled proportionally to 100%.</p></details><label>Starting value<input name="capital" type="number" min="1" max="1000000000000" step="any" value="'+s.capital+'" required></label></section>'+
+ '<section class="sidebar-step"><h2>03 · Costs & assumptions</h2><label>Rebalance<select name="policy">'+opt(['Buy and hold','Monthly','Daily'],s.settings.policy)+'</select></label><label>Cost per dollar traded (bps)<input name="fee" type="number" min="0" max="100" step="any" value="'+s.settings.fee+'" required></label><details><summary>Risk assumptions</summary><label>Risk-free rate (%)<input name="rf" type="number" min="-5" max="30" step="any" value="'+s.settings.rf*100+'" required></label><label>Loss confidence<select name="confidence">'+opt([.9,.95,.99],s.settings.confidence)+'</select></label></details></section>'+
+ '<section class="sidebar-step"><h2>04 · Period & comparison</h2><label>From<input name="start" type="date" value="'+s.start+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label><label>Through<input name="end" type="date" value="'+s.end+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label><label>Compare against<select name="comparison" aria-label="Compare against"><option value="">Equal weight · same assets</option>'+a.data.columns.map(n=>'<option value="'+esc(n)+'"'+(s.comparison===n?' selected':'')+'>'+esc(n)+' · single asset</option>').join('')+'</select></label><p>Equal weight uses the same policy and costs. A single-asset comparison is buy and hold with no rebalance fees. Currency changes labels, not exchange rates.</p><button>Apply study changes</button><p id="study-error" role="status"></p></section></form>';
+}
+const descriptions={overview:'How your portfolio has performed over the selected period.',replay:'Replay two allocations through the same history, one day at a time.',detective:'Inspect a drawdown, test a hypothesis, and keep the evidence.',tradeoff:'Compare a deliberate change to your starting allocation.',risk:'Where your money sits, and where your risk actually comes from.',stress:'Historical losses, custom shocks, and resampled paths.',import:'Bring daily prices, holdings, or a saved research workspace.',data:'The prices, settings, and results behind this analysis.'};
+const titles={overview:'Overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Bring your portfolio',data:'Data & report'};
+const pageHeader=route=>'<header class="page-head"><h1>'+esc(titles[route])+'</h1><p>'+esc(descriptions[route])+'</p></header>';
 function bindToolbar(root,route){
- const form=$('#study-form',root);if(!form)return;
+ const form=$('#study-form');if(!form)return;
+ $('#price-source').onchange=e=>{if(e.target.value!=='current')location.hash='/import';};
  form.onsubmit=e=>{e.preventDefault();try{const fd=new FormData(form),old=state.study,weights=normalize(old.data.columns.map((_,i)=>Number(fd.get('w'+i))));
-  const candidate={...old,weights,capital:Number(fd.get('capital')),currency:fd.get('currency'),start:fd.get('start'),end:fd.get('end'),settings:{ppy:Number(fd.get('ppy')),policy:fd.get('policy'),fee:Number(fd.get('fee')),rf:Number(fd.get('rf'))/100,confidence:Number(fd.get('confidence'))}};
+  const candidate={...old,weights,capital:Number(fd.get('capital')),currency:fd.get('currency'),comparison:fd.get('comparison')||null,start:fd.get('start'),end:fd.get('end'),settings:{ppy:Number(fd.get('ppy')),policy:fd.get('policy'),fee:Number(fd.get('fee')),rf:Number(fd.get('rf'))/100,confidence:Number(fd.get('confidence'))}};
   if(!Number.isFinite(candidate.capital)||candidate.capital<1||candidate.capital>1e12||candidate.start>=candidate.end)throw Error('Check starting capital and analysis dates.');
   analysisFor(candidate);state.study=candidate;render(route,root);
- }catch(error){errorBox($('#study-error',root),error);}};
+ }catch(error){errorBox($('#study-error'),error);}};
 }
 function analystNote(a,route,equal=null){
  const m=a.metrics,s=state.study;
  let text='',next='';
  if(route==='overview'){
   const gap=m.total_return-(equal.wealth.at(-1)-1);
-  text='A starting '+money(s.capital,s.currency)+' became '+money(a.path.wealth.at(-1)*s.capital,s.currency)+' over this sample ('+pct(m.total_return)+'). The total return was '+num(Math.abs(gap)*100,1)+' percentage points '+(gap>=0?'above':'below')+' equal starting weights. The deepest drawdown was '+pct(m.max_drawdown)+'.';
+  text='A starting '+money(s.capital,s.currency)+' became '+money(a.path.wealth.at(-1)*s.capital,s.currency)+' over this sample ('+pct(m.total_return)+'). The total return was '+num(Math.abs(gap)*100,1)+' percentage points '+(gap>=0?'above':'below')+' '+comparisonLabel()+'. The deepest drawdown was '+pct(m.max_drawdown)+'.';
   next='Open Time Machine to inspect a turning point, or Risk Detective to save its evidence.';
  }else if(route==='risk'){
   const risk=riskShares(a.assetReturns,a.path.weights.at(-1),a.settings.ppy),ranked=risk.shares.map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v)).sort((x,y)=>y.v-x.v),top=ranked[0];
@@ -60,13 +60,20 @@ function analystNote(a,route,equal=null){
   text='The worst observed daily return was '+pct(m.worst_day,2)+'. At '+pct(a.settings.confidence,0)+' confidence, historical one-day VaR is a signed loss of '+pct(m.daily_var,2)+', or '+money(m.daily_var*s.capital,s.currency)+' on the starting value. Negative VaR represents a gain threshold.';
   next='Test a joint shock below. A historical threshold is not a maximum future loss.';
  }
- return text?'<section class="analyst-note" aria-label="Calculated analyst note"><span class="eyebrow">ANALYST’S NOTE · '+esc(a.data.dates.at(-1))+'</span><p>'+esc(text)+'</p><p>'+esc(next)+'</p><small>Calculated from this study · historical reconstruction</small></section>':'';
+ const term=route==='overview'?['Drawdown','the fall from a previous high to a later low: the dip you would have had to sit through.']:route==='risk'?['Risk share','a holding’s contribution to portfolio volatility, including how holdings move together.']:['Value at risk','an empirical signed loss threshold, not a maximum future loss.'];
+ return text?'<section class="analyst-note" aria-label="Calculated analyst note"><span class="eyebrow">ANALYST’S NOTE</span><p class="analyst-read">'+esc(text)+'</p><p class="analyst-next"><span>NEXT</span> '+esc(next)+'</p><p class="analyst-term"><b>'+esc(term[0])+':</b> '+esc(term[1])+'</p><p class="analyst-signature">— The analyst <small>'+a.data.dates[0]+' — '+a.data.dates.at(-1)+'</small></p><p class="analyst-disclosure">Written from your numbers by fixed rules. Not investment advice.</p></section>':'';
+}
+const comparisonLabel=()=>state.study.comparison?state.study.comparison+' (buy and hold)':'Equal weight';
+function overviewMargins(a,equal){
+ const s=state.study,delta=a.metrics.total_return-(equal.wealth.at(-1)-1),risk=riskShares(a.assetReturns,a.path.weights.at(-1),a.settings.ppy),ranked=risk.shares.map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v)).sort((a,b)=>b.v-a.v),top=ranked[0],dip=episodes(a.path.wealth)[0];
+ const note=(label,title,text)=>'<section class="margin-note"><span class="eyebrow">'+esc(label)+'</span><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p></section>';
+ return '<div class="margin-grid">'+note('RETURN COMPARISON',(delta>=0?'+':'−')+num(Math.abs(delta)*100,1)+' percentage points','Total return versus '+comparisonLabel()+' on identical observation dates.')+note('CURRENT RISK DRIVER',top?a.data.columns[top.i]:'No measurable volatility',top?pct(top.v,0)+' of modeled volatility at latest weights, versus '+pct(a.path.weights.at(-1)[top.i],0)+' of capital.':'Risk shares are undefined for an effectively flat portfolio.')+note('DRAWDOWN RECOVERY',dip?'Trough · '+a.data.dates[dip.trough]:'No drawdown in this sample',dip?(dip.recovery===null?'Still below that peak at the end of the sample.':'Recovered on '+a.data.dates[dip.recovery]+'.'):'A smooth historical path does not guarantee low future risk.')+'</div>';
 }
 function overview(a,root){
- const m=a.metrics,s=state.study,equal=path(a.assetReturns,a.data.dates.slice(1),a.weights.map(()=>1/a.weights.length),s.settings.policy,s.settings.fee);
+ const m=a.metrics,s=state.study,selected=s.comparison==null?-1:a.data.columns.indexOf(s.comparison),equal=path(a.assetReturns,a.data.dates.slice(1),selected<0?a.weights.map(()=>1/a.weights.length):a.weights.map((_,i)=>i===selected?1:0),selected<0?s.settings.policy:'Buy and hold',selected<0?s.settings.fee:0);
  root.insertAdjacentHTML('beforeend','<div class="metrics">'+metric('Ending value · '+s.currency,money(a.path.wealth.at(-1)*s.capital,s.currency))+metric('Annualized growth',pct(m.annualized_return))+metric('Annualized volatility',pct(m.annualized_volatility))+metric('Deepest drawdown',pct(m.max_drawdown))+'</div>'+analystNote(a,'overview',equal)+
- panel('What happened to your starting pot?',chart([{name:'Your mix',values:a.path.wealth.map(v=>v*s.capital)},{name:'Equal starting weights',values:equal.wealth.map(v=>v*s.capital)}],a.data.dates)+'<p class="muted">Same assets, dates, policy and costs. Reconstructed history excludes deposits, withdrawals, taxes and initial purchases.</p>')+
- '<div class="grid">'+panel('Follow a turning point','<p>Inspect the daily contributions behind a change.</p><a class="btn quiet" href="#/replay">Open Time Machine</a>')+panel('Ask a better question','<p>Investigate a loss, an interval, or a different starting allocation.</p><a class="btn quiet" href="#/detective">Open a case file</a>')+'</div>');
+ panel('Portfolio value vs. '+comparisonLabel(),'<p class="chart-caption">'+esc(s.currency)+' · '+esc(s.settings.policy.toLowerCase())+' · '+s.settings.fee+' bps per dollar traded</p>'+chart([{name:'Your portfolio',values:a.path.wealth.map(v=>v*s.capital)},{name:comparisonLabel(),dash:true,values:equal.wealth.map(v=>v*s.capital)}],a.data.dates)+'<p class="muted">'+(selected<0?'Same assets, dates, policy and costs.':'The comparison holds only '+esc(s.comparison)+' over the same dates, without rebalancing fees.')+' Reconstructed history excludes deposits, withdrawals, taxes and initial purchases.</p>')+
+ overviewMargins(a,equal)+'<div class="inline-actions research-links"><a class="btn quiet" href="#/replay">Replay this mix</a><a class="btn quiet" href="#/detective">Open a Risk Detective case →</a><a class="btn quiet" href="#/data">Save & export</a></div>');
 }
 function replay(a,root){
  const s=state.study;state.alternative??=a.weights.map(()=>1/a.weights.length);
@@ -261,10 +268,10 @@ function dataView(a,root){
 let activeCleanup=()=>{},renderVersion=0;
 export async function render(route,root,{signal}={}){
  const version=++renderVersion;activeCleanup();activeCleanup=()=>{};
- if(route==='import'){await importer(root);return;}
+ if(route==='import'){root.innerHTML=pageHeader(route);await importer(root);return;}
  await ensureStudy();if(signal?.aborted||version!==renderVersion)return;
- const titles={overview:'Your portfolio. Let’s take a look.',replay:'Two timelines. One history.',detective:'Follow the evidence.',tradeoff:'Change one thing. Notice the tradeoff.',risk:'Where the weight sits.',stress:'A rough day. On paper first.',data:'Keep your workings.'};
- try{const a=analysisFor(state.study);root.innerHTML='<h1>'+esc(titles[route]||'Your notebook')+'</h1>'+toolbar(a);
+
+ try{const a=analysisFor(state.study);root.innerHTML=pageHeader(route)+sourceLine(a);$('#study-controls').innerHTML=studyControls(a);
  if(a.path.returns.length<a.settings.ppy)root.insertAdjacentHTML('beforeend','<p class="muted">Less than one year of observations: annualized figures may be unstable. Small historical tails have limited support.</p>');
  bindToolbar(root,route);const functions={overview,replay,detective,tradeoff,risk,stress,data:dataView};const cleanup=functions[route]?.(a,root)||(()=>{});if(['risk','stress'].includes(route))root.insertAdjacentHTML('beforeend',analystNote(a,route));activeCleanup=cleanup;return cleanup;
  }catch(error){root.insertAdjacentHTML('beforeend','<p class="error">'+esc(error.message)+'</p><a class="btn" href="#/import">Load valid prices</a>');}

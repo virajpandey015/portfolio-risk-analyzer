@@ -1,5 +1,5 @@
 const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page');
-const routeTitles={overview:'Your portfolio. Let’s take a look.',replay:'Two timelines. One history.',detective:'Follow the evidence.',tradeoff:'Change one thing. Notice the tradeoff.',risk:'Where the weight sits.',stress:'A rough day. On paper first.',import:'Bring your portfolio.',data:'Keep your workings.',assistant:'A second pair of questions.',game:'Three cards. Fifteen minutes.'};
+const routeTitles={overview:'Overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Bring your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
 let cleanup=()=>{},ticket=0,controller=null;
 function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
 async function navigate(){
@@ -8,7 +8,10 @@ async function navigate(){
  cleanup();cleanup=()=>{};
  if(!routeTitles[route]){home.hidden=false;app.hidden=true;document.title='Portfolio Lab · The after-hours notebook';return;}
  home.hidden=true;app.hidden=false;
- document.querySelectorAll('aside a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ document.querySelectorAll('.notebook-tabs a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ document.querySelectorAll('[data-desk]').forEach(a=>a.setAttribute('aria-current',a.dataset.desk===(['assistant','game'].includes(route)?route:'research')?'page':'false'));
+ document.querySelector('.notebook-tabs').hidden=['assistant','game'].includes(route);document.querySelector('#study-controls').hidden=['assistant','game','import'].includes(route);
+ document.body.classList.remove('controls-open');document.querySelector('#toggle-controls').setAttribute('aria-expanded','false');
  page.replaceChildren();const heading=document.createElement('h1');heading.textContent=routeTitles[route];page.append(heading);
  document.title=routeTitles[route]+' · Portfolio Lab';
  try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else cleanup=done;}
@@ -35,3 +38,5 @@ if(document.readyState==='complete')scheduleWarmup();else window.addEventListene
 document.querySelector('#rain').onclick=e=>{const raining=document.body.classList.toggle('rainy');e.target.setAttribute('aria-pressed',String(raining));e.target.textContent='Rain at the window · '+(raining?'On':'Off');};
 
 document.querySelector('#notes').onclick=e=>{const hidden=document.body.classList.toggle('hide-notes');e.currentTarget.textContent=hidden?'Show analyst notes':'Hide analyst notes';e.currentTarget.setAttribute('aria-pressed',String(hidden));};
+
+document.querySelector('#toggle-controls').onclick=e=>{const open=document.body.classList.toggle('controls-open');e.currentTarget.setAttribute('aria-expanded',String(open));};
