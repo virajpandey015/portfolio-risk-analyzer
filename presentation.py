@@ -96,8 +96,6 @@ _DARK_WIDGETS = r'''
 :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"],[data-testid="stBaseButton-minimal"]) {background:var(--surface-2)!important;color:var(--ink)!important;border-color:var(--line-strong)!important;}
 :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"]):hover {border-color:var(--accent)!important;color:var(--accent)!important;}
 [data-testid="stBaseButton-primary"],[data-testid="stBaseButton-primaryFormSubmit"] {background:var(--primary-strong)!important;border-color:var(--primary-strong)!important;color:var(--on-primary)!important;}
-[data-testid="stAlert"] {background:var(--surface)!important;border:1px solid var(--line);}
-[data-testid="stAlert"] * {color:var(--ink)!important;}
 [data-testid="stForm"] {border-color:var(--line)!important;}
 [data-testid="stToolbar"] :is(button,span,svg),[data-testid="stHeader"] :is(button,svg) {color:var(--ink)!important;}
 [data-testid="stMain"] [data-testid="stDataFrame"] {background:#F3EEE2;border:1px solid var(--accent)!important;padding:6px;}
@@ -159,6 +157,15 @@ def theme(motion=True, mode=None):
     [data-testid="stMetric"]:hover {transform:translateY(-2px);}
     [data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p {color:var(--muted)!important;font-size:.82rem;}
     [data-testid="stMetricValue"] {color:var(--ink-strong);font-size:1.95rem;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
+    /* Alerts: a paper note with a colored left rule. Info ink, success primary + check, error rust. */
+    .stApp [data-testid="stAlertContainer"] {background:var(--surface)!important;border:1px solid var(--line);border-left:2px solid var(--ink-strong);border-radius:4px!important;}
+    .stApp [data-testid="stAlertContainer"] * {color:var(--ink)!important;}
+    .stApp [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) {border-left-color:var(--primary);}
+    [data-testid="stAlertContentSuccess"] p::before {content:"✓";margin-right:8px;font-weight:700;color:var(--primary);}
+    .stApp [data-testid="stAlertContainer"]:has(:is([data-testid="stAlertContentError"],[data-testid="stAlertContentWarning"])) {background:color-mix(in srgb,var(--rust) 8%,var(--surface))!important;border-left-color:var(--rust);}
+    [data-testid="stSidebar"] [data-testid="stAlertContainer"] {background:transparent!important;border:0;border-left:2px solid var(--sidebar-edge);}
+    [data-testid="stSidebar"] [data-testid="stAlertContainer"] * {color:var(--sidebar-ink)!important;}
+    [data-testid="stSidebar"] [data-testid="stAlertContainer"]:has(:is([data-testid="stAlertContentError"],[data-testid="stAlertContentWarning"])) {background:transparent!important;border-left-color:#E09A73;}
     /* One card: paper fill, hairline border, 4px corners, no shadow. */
     [data-testid="stMain"] [class*="st-key-card_"] {background:var(--surface);border:1px solid var(--line)!important;border-radius:4px;}
     .stApp :is([data-testid="stExpander"] details,[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"],[data-testid="stFileUploaderDropzone"],button) {border-radius:4px!important;}
