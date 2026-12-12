@@ -50,12 +50,13 @@ with st.container(key="workspace"):
 
 
     with st.sidebar:
-        st.markdown('<div class="brand"><span class="brand-mark">⌁</span> Portfolio Lab</div>', unsafe_allow_html=True)
+        st.button("Portfolio Lab", key="back_home", on_click=lambda: st.session_state.update(notebook_open=False), help="Back to the window. Your work is kept.")
         st.markdown('<div class="brand-small">THE AFTER-HOURS NOTEBOOK</div>', unsafe_allow_html=True)
-        st.button("← Window view", key="back_home", on_click=lambda: st.session_state.update(notebook_open=False), help="Return to the window without clearing your work.")
-        st.toggle("Scene motion", value=True, key="scene_motion", help="Pause interface transitions. Your system’s reduced-motion setting is also respected.")
-        st.toggle("Focus mode", value=False, key="focus_mode", help="Hide the analyst's notes. All calculations and controls stay.")
-        st.toggle("Dark mode", value=False, key="dark_mode", help="Switch the notebook to the dark green-and-gold palette. Data tables keep a light paper card.")
+        # Created here so it survives an early st.stop(); CSS order moves it to the sidebar's end.
+        with st.container(key="display_prefs"), st.expander("Display"):
+            st.toggle("Scene motion", value=True, key="scene_motion", help="Pause interface transitions. Your system’s reduced-motion setting is also respected.")
+            st.toggle("Focus mode", value=False, key="focus_mode", help="Hide the analyst's notes. All calculations and controls stay.")
+            st.toggle("Dark mode", value=False, key="dark_mode", help="Switch the notebook to the dark green-and-gold palette. Data tables keep a light paper card.")
         st.divider()
         st.subheader("01  ·  Start with prices")
         mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio"], key="source")
