@@ -128,7 +128,7 @@ def render_time_machine(result, weights, value, settings, context_id):
         for col, (label, position) in zip(cols, marks.items()):
             col.button(label, key="mark_"+signature+label, on_click=jump, args=(position,))
         date = a.index[cursor]
-        st.markdown(f"### {date:%d %B %Y} · observation {cursor:,} of {len(a)-1:,}")
+        st.markdown(f'<div class="note-label">{date:%d %B %Y} · observation {cursor:,} of {len(a)-1:,}</div>', unsafe_allow_html=True)
         st.caption("Scene tint illustrates the selected timeline's drawdown only. It is not a forecast, safety rating, or a statement about real weather.")
         cards = []
         for label, frame in [("A · Your mix", a), ("B · Your alternative", b)]:
@@ -147,7 +147,7 @@ def render_time_machine(result, weights, value, settings, context_id):
         plot(fig, height=330, key="replay_chart_"+signature)
         gap = float(b.Value.iloc[cursor]-a.Value.iloc[cursor])
         st.write(f"At this point B is {abs(gap):,.2f} {settings['currency']} {'ahead of' if gap >= 0 else 'behind'} A. The chart reveals only history up to the selected date.")
-        st.subheader("What moved the money?")
+        st.subheader("What moved the money?", anchor=False)
         if cursor == 0:
             st.info("Starting capital: no market return or trading cost has occurred yet.")
         else:

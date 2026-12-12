@@ -36,7 +36,7 @@ with st.container(key="workspace"):
 
 
     def section(title, subtitle=None):
-        st.subheader(title)
+        st.subheader(title, anchor=False)
         if subtitle:
             st.caption(subtitle)
 
@@ -58,7 +58,7 @@ with st.container(key="workspace"):
             st.toggle("Focus mode", value=False, key="focus_mode", help="Hide the analyst's notes. All calculations and controls stay.")
             st.toggle("Dark mode", value=False, key="dark_mode", help="Switch the notebook to the dark green-and-gold palette. Data tables keep a light paper card.")
         st.divider()
-        st.subheader("01  ·  Start with prices")
+        st.subheader("01  ·  Start with prices", anchor=False)
         mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio"], key="source")
         calendar = st.selectbox("Market calendar", ["Weekday markets · 252", "Every-day markets · 365"], key="calendar",
                                 help="Use 252 for daily weekday securities. Use 365 for every-day markets. A label does not convert or fill prices.")
@@ -128,7 +128,7 @@ with st.container(key="workspace"):
     identity = dataset_id(prices)
     with st.sidebar:
         st.divider()
-        st.subheader("02  ·  Your mix")
+        st.subheader("02  ·  Your mix", anchor=False)
         mixes = {"Balanced example": [.4, .2, .3, .1], "Growth example": [.4, .4, .1, .1],
                  "Defensive example": [.2, .1, .5, .2]} if mode == "Demo data" else {}
         preset = st.selectbox("Starting mix", (["Imported mix"] if imported else list(mixes)) + ["Equal weight"], key=f"preset_{identity}")
@@ -164,7 +164,7 @@ with st.container(key="workspace"):
             value = float(sum(entries))
             st.caption(f"Starting portfolio value: {symbol}{value:,.2f}")
         st.divider()
-        st.subheader("03  ·  Costs & assumptions")
+        st.subheader("03  ·  Costs & assumptions", anchor=False)
         rebalance = st.selectbox("Rebalancing", ["Buy and hold", "Monthly", "Daily"], key="rebalance")
         fee_bps = st.number_input("Cost per dollar traded (basis points)", min_value=0., max_value=100., value=0., step=1.,
                                   help="10 bps = 0.10% on each dollar bought or sold at rebalancing. Initial purchases are excluded.")
@@ -173,7 +173,7 @@ with st.container(key="workspace"):
             confidence = st.select_slider("Historical loss confidence", options=[.90, .95, .99], value=.95,
                                            format_func=lambda x: f"{x:.0%}")
         st.divider()
-        st.subheader("04  ·  Period & comparison")
+        st.subheader("04  ·  Period & comparison", anchor=False)
         date_shortcuts(clean.index, f"range_{identity}")
         chosen = st.date_input("Analysis date range", value=(clean.index[0].date(), clean.index[-1].date()),
                                min_value=clean.index[0].date(), max_value=clean.index[-1].date(), key=f"range_{identity}")
@@ -262,7 +262,7 @@ with st.container(key="workspace"):
                 recovery = "Still below that peak at the end of the sample." if ep["recovery"] is None else f"Recovered on {date_label(ep['recovery'])}."
                 note(f"Trough · {date_label(ep['trough'])}", recovery, "DRAWDOWN RECOVERY")
         st.write("")
-        st.subheader("Compare another allocation")
+        st.subheader("Compare another allocation", anchor=False)
         pin_id = f"pinned_{context_id}"
         if st.button("Pin this allocation for comparison", key="pin", help="Kept only for this browser session and this dataset/date range."):
             st.session_state[pin_id] = {"weights": weights.tolist(), "policy": rebalance, "fee": fee_bps}
