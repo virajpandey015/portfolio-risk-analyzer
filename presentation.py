@@ -75,7 +75,7 @@ def band_fill(mode=None):
 _DARK_WIDGETS = r'''
 .stApp, [data-testid="stMain"] {color:var(--ink);}
 [data-testid="stMain"] :is(p,li,label,[data-testid="stMarkdownContainer"],[data-testid="stWidgetLabel"]) {color:var(--ink);}
-[data-testid="stMain"] [data-testid="stCaptionContainer"] * {color:var(--muted);}
+[data-testid="stMain"] [data-testid="stCaptionContainer"] * {color:color-mix(in srgb, var(--muted) 70%, var(--ink));}
 [data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="textarea"],[data-baseweb="select"]>div,[data-testid="stTextInputRootElement"],[data-testid="stNumberInputContainer"],[data-testid="stSelectbox"] [role="group"],[data-testid="stDateInputField"] {color:var(--field-ink)!important;background:var(--field-bg)!important;border-color:var(--line)!important;}
 [data-baseweb="input"] input,[data-baseweb="textarea"] textarea,[data-baseweb="select"] *,[data-testid="stNumberInput"] input,[data-testid="stSelectbox"] input,[data-testid="stTextInputRootElement"] input {color:var(--field-ink)!important;-webkit-text-fill-color:var(--field-ink);}
 [data-testid="stNumberInput"] button {background:var(--surface-2)!important;color:var(--ink)!important;border-color:var(--line)!important;}
@@ -117,7 +117,7 @@ def theme(motion=True, mode=None):
     h2 {font-size:1.55rem!important;} h3 {font-size:1.1rem!important;font-weight:600!important;letter-spacing:0;}
     hr {margin:.75rem 0!important;border-color:var(--line)!important;}
     [data-testid="stVerticalBlock"] {gap:.7rem;}
-    [data-testid="stCaptionContainer"] {color:var(--muted);line-height:1.6;}
+    [data-testid="stCaptionContainer"] {color:var(--muted);line-height:1.6;font-size:.9rem;}
     [data-testid="stSidebar"] {background:var(--sidebar-bg);border-right:1px solid var(--sidebar-edge);}
     [data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top:.7rem;}
     [data-testid="stSidebar"] :is(h1,h2,h3,p,label,[data-testid="stCaptionContainer"]) {color:var(--sidebar-ink)!important;}
@@ -205,14 +205,14 @@ def theme(motion=True, mode=None):
     .analyst-term b {color:var(--ink);font-weight:600;}
     .analyst-signature {font:italic 1rem Georgia,serif;color:var(--ink-strong);margin-top:10px!important;}
     .analyst-signature span {font-style:normal;font-family:"Source Sans","Source Sans Pro",sans-serif;font-size:.75rem;color:var(--muted);margin-left:12px;}
-    .analyst-disclosure {font-size:.75rem;color:var(--muted);}
+    .analyst-disclosure {font-size:.82rem;color:var(--muted);}
     .st-key-hide_notes {margin-top:2px;}
     .st-key-hide_notes button {min-height:0;padding:0;font-size:.8rem;color:var(--muted)!important;}
     .note-card {border-top:1px solid var(--accent);padding:14px 2px 7px;}
     .note-label {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;font-variant-numeric:tabular-nums;}
     .note-title {font-size:1.1rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-strong);margin-bottom:7px;}
     .note-body {font-size:.86rem;color:var(--muted);line-height:1.65;}
-    .footer-note {border-top:1px dashed var(--line-strong);padding-top:15px;margin-top:25px;color:var(--muted);font-size:.73rem;}
+    .footer-note {border-top:1px dashed var(--line-strong);padding-top:15px;margin-top:25px;color:var(--muted);font-size:.82rem;}
     @keyframes lamp-glow {0%,100% {opacity:.45;}50% {opacity:1;}}
     @keyframes firefly-drift {0%,100% {opacity:0;transform:translate(0,0);}35% {opacity:.75;}65% {opacity:.45;transform:translate(10px,-24px);}}
     @keyframes steam-rise {0% {opacity:0;transform:translate(0,5px) scale(.8);}25% {opacity:.6;}100% {opacity:0;transform:translate(-10px,-40px) scale(1.3);}}
@@ -324,20 +324,27 @@ def _recolor(fig, series):
             shape.line.color = swap(shape.line.color)
 
 
-def plot(fig, percent=False, height=350, key=None):
+def plot(fig, percent=False, height=360, key=None):
+    """height: 360 for full-width charts, 280 for charts that sit beside something else."""
     mode = current_mode()
     p, series = palette(mode), chart_colors(mode)
     _recolor(fig, series)
     fig.update_layout(template="plotly_dark" if mode == "dark" else "plotly_white", paper_bgcolor="rgba(0,0,0,0)",
                       plot_bgcolor="rgba(0,0,0,0)", font=dict(family='"Source Sans", "Source Sans Pro", sans-serif', color=p["muted"], size=12),
-                      height=height, margin=dict(l=10, r=15, t=35, b=15),
-                      colorway=series, legend=dict(orientation="h", y=1.14, x=0),
+                      height=height, margin=dict(l=10, r=15, t=35 if fig.layout.yaxis.title.text else 12, b=15),
+                      colorway=series, legend=dict(orientation="h", yanchor="top", y=-0.22 if fig.layout.xaxis.title.text else -0.12, x=0, title_text=""),  # clear the x title
                       hoverlabel=dict(bgcolor=p["surface"], font_color=p["ink-strong"], bordercolor=p["accent"]),
                       hovermode=fig.layout.hovermode or "x unified")
     fig.update_xaxes(showgrid=False, zeroline=False, linecolor=p["line"])
     fig.update_yaxes(gridcolor=_rgba(p["line-strong"], .35), zeroline=False)
     if percent:
         fig.update_yaxes(tickformat=".0%")
+    # The y-axis title reads horizontally above the axis instead of rotated beside it.
+    ytitle = fig.layout.yaxis.title.text
+    if ytitle:
+        fig.update_yaxes(title=None)
+        fig.add_annotation(text=ytitle, xref="paper", yref="paper", x=0, y=1, xanchor="left", yanchor="bottom", yshift=6,
+                           showarrow=False, font=dict(size=12, color=p["muted"]))
     # theme=None: Streamlit's chart theme would otherwise override this palette and the legend text color.
     st.plotly_chart(fig, width="stretch", key=key, theme=None,
                     config={"displayModeBar": False, "scrollZoom": False})

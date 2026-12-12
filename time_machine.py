@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from risk import portfolio_path, normalize_weights
-from presentation import plot, chart_colors, money, updown, SYMBOLS
+from presentation import plot, chart_colors, money, updown, pct, SYMBOLS
 from reporting import safe_csv
 
 
@@ -61,24 +61,22 @@ def discovery_record(a, b, impacts, cursor, weights_a, weights_b, settings, anno
 
 
 def render_time_machine(result, weights, value, settings, context_id):
-    st.caption("This is a historical reconstruction. Synthetic demo prices remain invented. Landmarks are identified retrospectively; no future outcomes were knowable at the selected date.")
     identity = sha256((context_id + repr(list(result.prices.columns))).encode()).hexdigest()[:12]
     b_key = "timeline_b_" + identity
     with st.expander("Build timeline B", expanded=b_key not in st.session_state):
-        st.caption("Timeline A follows your sidebar mix. Timeline B uses your chosen allocation with the same starting value, dates, rebalancing, and costs.")
+        st.caption("Timeline A is your sidebar mix. Timeline B shares its value, dates, rebalancing and costs.")
         with st.form("fork_" + identity):
             choices = []
             cols = st.columns(min(3, len(weights)))
             previous = st.session_state.get(b_key, np.repeat(1/len(weights), len(weights)))
             for i, asset in enumerate(result.prices.columns):
                 choices.append(cols[i % len(cols)].number_input(str(asset)+" · B (%)", 0., 100., float(previous[i]*100), step=1., key=f"fork_input_{identity}_{i}"))
-            apply = st.form_submit_button("Apply timeline B", type="primary")
+            apply = st.form_submit_button("Apply timeline B", type="primary", help="Entries are scaled to sum to 100%. A rejected edit keeps the last valid timeline.")
         if apply:
             try:
                 st.session_state[b_key] = normalize_weights(choices).tolist()
             except ValueError as exc:
                 st.error(str(exc))
-        st.caption("Entries are normalized to 100%. A rejected edit leaves the last valid timeline in place. No allocation is recommended or optimized.")
     symbol = SYMBOLS.get(settings["currency"], "")
     b_weights = st.session_state.get(b_key, np.repeat(1/len(weights), len(weights)))
     spec = {**settings, "weights_a": list(map(float, weights)), "weights_b": list(map(float, b_weights))}
@@ -128,7 +126,8 @@ def render_time_machine(result, weights, value, settings, context_id):
             st.session_state[playing_key] = False
         jumps = st.container(horizontal=True, gap="small", key="replay_landmarks")
         for label, position in sorted(marks.items(), key=lambda m: m[1]):
-            jumps.button(label, key="mark_"+signature+label, type="tertiary", on_click=jump, args=(position,))
+            jumps.button(label, key="mark_"+signature+label, type="tertiary", on_click=jump, args=(position,),
+                         help="Found with hindsight across the whole sample; it was not knowable on that date.")
         date = a.index[cursor]
         st.markdown(f'<div class="note-label">{date:%d %B %Y} · observation {cursor:,} of {len(a)-1:,}</div>', unsafe_allow_html=True)
         worst = min(a.Drawdown.min(), b.Drawdown.min()) or -1  # bar is full at the deeper of the two timelines' worst dips
@@ -149,8 +148,8 @@ def render_time_machine(result, weights, value, settings, context_id):
         pad = (hi - lo) * .05 or abs(hi) * .01 or 1  # fixed frame: real ticks at observation 0, no rescaling during playback
         fig.update_xaxes(range=[a.index[0], a.index[-1]])
         fig.update_yaxes(range=[lo - pad, hi + pad], tickformat=",.0f")
-        fig.update_layout(yaxis_title="Portfolio value · "+settings["currency"], uirevision=signature)
-        plot(fig, height=330, key="replay_chart_"+signature)
+        fig.update_layout(yaxis_title=f"Portfolio value ({settings['currency']})", uirevision=signature)
+        plot(fig, key="replay_chart_"+signature)
         gap = float(b.Value.iloc[cursor]-a.Value.iloc[cursor])
         st.write(f"At this point B is {money(abs(gap), symbol, 2)} {'ahead of' if gap >= 0 else 'behind'} A. The line shows only history up to the selected date; the axis spans the full sample so it stays still during playback.")
         st.subheader("What moved the money?", anchor=False)
@@ -162,7 +161,8 @@ def render_time_machine(result, weights, value, settings, context_id):
                 daily = impacts.iloc[cursor]
                 driver = daily.iloc[:-1].abs().idxmax()
                 col.write(f"**{label}:** {driver} had the largest absolute market impact: {money(daily[driver], symbol, 2, True)}.")
-                col.dataframe(daily.rename("Value change").to_frame().style.format(lambda x: money(x, symbol, 2, True)).map(updown), width="stretch")
+                col.dataframe(daily.rename("Value change").rename_axis("Source").reset_index().style.format(lambda x: money(x, symbol, 2, True), subset=["Value change"])
+                              .map(updown, subset=["Value change"]), width="stretch", hide_index=True)
                 col.caption(f"Impacts including trading costs sum to {money(frame.Value.iloc[cursor]-frame.Value.iloc[cursor-1], symbol, 2, True)}. This explains arithmetic contributions, not news or economic causes.")
         with st.expander("Capture this discovery"):
             if st.session_state[playing_key]:
@@ -175,7 +175,6 @@ def render_time_machine(result, weights, value, settings, context_id):
                 st.session_state["_replay_discoveries"] = saved[-12:]
                 st.success("Saved this date, both allocations, and your annotation. Download before refreshing.")
             st.download_button("Download this discovery · JSON", json.dumps(record, indent=2, allow_nan=False), "portfolio_discovery.json", "application/json", on_click="ignore", key="download_discovery_"+signature, disabled=st.session_state[playing_key])
-        st.caption("Keyboard-accessible slider and landmark buttons work without playback. Playback is opt-in and advances only while this page is open.")
     player()
     with st.expander("Where did the timelines diverge most?"):
         gap = b.Value-a.Value
@@ -185,10 +184,11 @@ def render_time_machine(result, weights, value, settings, context_id):
         for label, frame in [("Timeline A", a), ("Timeline B", b)]:
             points = landmarks(frame)
             recovery = frame.index[points["Recovery"]].strftime("%d %b %Y") if "Recovery" in points else ("No drawdown" if frame.Drawdown.min() == 0 else "Not recovered in this sample")
-            rows[label] = {"Total return": f"{frame.Value.iloc[-1]/value-1:.1%}",
-                           "Deepest drawdown": f"{frame.Drawdown.min():.1%}",
+            rows[label] = {"Total return": frame.Value.iloc[-1]/value-1,
+                           "Deepest drawdown": frame.Drawdown.min(),
                            "Recovery from deepest dip": recovery}
-        st.dataframe(pd.DataFrame(rows), width="stretch")
+        summary_table = pd.DataFrame(rows).T.astype({"Total return": float, "Deepest drawdown": float}).rename_axis("Timeline").reset_index()
+        st.dataframe(summary_table.style.format(pct, subset=["Total return", "Deepest drawdown"]), width="stretch", hide_index=True)
         st.caption("Retrospective comparison across the entire selected sample. Choosing a mix after seeing this result introduces hindsight; it is not evidence of future outperformance.")
         st.download_button("Download both complete timelines", safe_csv(pd.concat({"A": a, "B": b}, axis=1)), "two_timelines.csv", "text/csv", on_click="ignore")
     discoveries = st.session_state.get("_replay_discoveries", [])
