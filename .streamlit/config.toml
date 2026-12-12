@@ -10,5 +10,8 @@ font = "sans serif"
 enableStaticServing = true
 maxUploadSize = 5
 
+[client]
+toolbarMode = "minimal"
+
 [browser]
 gatherUsageStats = false

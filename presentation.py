@@ -111,6 +111,7 @@ def theme(motion=True, mode=None):
     .stApp {background-color:var(--bg);background-image:radial-gradient(var(--bg-dot) .7px,transparent .7px);background-size:5px 5px;}
     .block-container {max-width:1480px;padding-top:3.5rem;padding-bottom:2rem;}
     [data-testid="stHeader"] {background:var(--header-bg);}
+    [data-testid="stMainMenu"] {display:none;}
     h1,h2,h3 {color:var(--ink);}
     h1,h2 {font-family:Georgia,'Times New Roman',serif!important;font-weight:500!important;letter-spacing:-.6px;}
     h2 {font-size:1.55rem!important;} h3 {font-size:1.1rem!important;font-weight:600!important;letter-spacing:0;}
@@ -339,7 +340,7 @@ def plot(fig, percent=False, height=350, key=None):
         fig.update_yaxes(tickformat=".0%")
     # theme=None: Streamlit's chart theme would otherwise override this palette and the legend text color.
     st.plotly_chart(fig, width="stretch", key=key, theme=None,
-                    config={"displaylogo": False, "scrollZoom": False})
+                    config={"displayModeBar": False, "scrollZoom": False})
 
 
 def growth_chart(result, comparison, value, label):
