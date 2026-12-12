@@ -24,7 +24,7 @@ def homepage():
     .landing-copy [data-testid="stHeaderActionElements"] {display:none!important;}
     .landing-copy p {color:#E8E2D4;font-size:1.05rem;line-height:1.7;max-width:365px;}
     .st-key-homepage [data-testid="stElementContainer"] {position:relative;z-index:1;}
-    .st-key-open_notebook button {background:#F2E5C5!important;color:#203E36!important;border:1px solid #D6BB80!important;padding:14px 25px!important;border-radius:3px!important;min-height:54px;box-shadow:0 5px 24px #081B2D40;}
+    .st-key-open_notebook button {background:#F2E5C5!important;color:#203E36!important;border:1px solid #D6BB80!important;padding:14px 25px!important;border-radius:4px!important;min-height:54px;box-shadow:0 5px 24px #081B2D40;}
     .st-key-open_notebook button:hover {background:#FFF3D8!important;box-shadow:0 6px 28px #E0BA6333;}
     .st-key-landing_import button {background:#193C35!important;color:#F2E5C5!important;border:1px solid #A89464!important;}
     .st-key-landing_pause button {background:transparent!important;color:#E8DDC5!important;border:0!important;padding:8px 0!important;font-size:.8rem;}

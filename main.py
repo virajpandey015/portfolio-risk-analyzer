@@ -112,7 +112,7 @@ with st.container(key="workspace"):
 
     if prices is None:
         st.info("Upload a holdings CSV above, review its mapping, and apply it to begin." if mode == "Import portfolio" else "Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
-        with st.container(border=True):
+        with st.container(border=True, key="card_start"):
             section("Start with a question", "A research workflow, from data to evidence.")
             st.write("1. Load adjusted prices and enter your allocation.\n2. Compare performance, drawdowns, and risk concentration.\n3. Stress the latest holdings and download the observations behind the results.")
         st.stop()
@@ -246,7 +246,7 @@ with st.container(key="workspace"):
         cols[2].metric("Annualized volatility", pct(m["annualized_volatility"]), help="Sample daily standard deviation scaled by the square root of observations per year.")
         cols[3].metric("Deepest drawdown", pct(m["max_drawdown"]), help="Largest decline from a previous peak, including initial capital.")
         analyst_note(page, result, cm, compare_label, confidence, symbol, value)
-        with st.container(border=True):
+        with st.container(border=True, key="card_growth"):
             section(f"Portfolio value vs. {compare_label}", f"{currency} · {rebalance.lower()} · {fee_bps:g} bps per dollar traded")
             fig, wealth = growth_chart(result, comparison, value, compare_label)
             plot(fig, height=370)
@@ -268,6 +268,7 @@ with st.container(key="workspace"):
             else:
                 recovery = "Still below that peak at the end of the sample." if ep["recovery"] is None else f"Recovered on {date_label(ep['recovery'])}."
                 note(f"Trough · {date_label(ep['trough'])}", recovery, "DRAWDOWN RECOVERY")
+        st.write("")
         st.subheader("Compare another allocation")
         pin_id = f"pinned_{context_id}"
         if st.button("Pin this allocation for comparison", key="pin", help="Kept only for this browser session and this dataset/date range."):
@@ -299,13 +300,13 @@ with st.container(key="workspace"):
 
     elif page == "Risk & allocation":
         left, right = st.columns([1, 1.25])
-        with left, st.container(border=True):
+        with left, st.container(border=True, key="card_capital"):
             section("Share of capital vs. share of risk", "Latest weights estimated at the end of your historical sample.")
             table = result.current_contributions.copy()
             compare_weights = table[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
             plot(px.bar(compare_weights, barmode="group", labels={"value": "Share", "index": "Asset", "variable": ""}), percent=True, height=330)
             st.caption("Risk shares use the sample covariance at latest weights. A hedge can contribute negative risk; zero-volatility risk shares are undefined.")
-        with right, st.container(border=True):
+        with right, st.container(border=True, key="card_correlation"):
             section("Correlation of daily returns", "Correlation of aligned daily asset returns. Undefined cells are blank.")
             correlation = result.asset_returns.corr()
             if correlation.notna().any().any():
