@@ -104,17 +104,18 @@ def render_time_machine(result, weights, value, settings, context_id):
             if st.session_state[cursor_key] == len(a)-1:
                 st.session_state[playing_key] = False
                 st.rerun()
-        left, middle, right = st.columns([1, 1, 2])
-        if left.button("Pause replay" if st.session_state[playing_key] else "Play replay", key="play_"+signature):
+        toolbar = st.container(horizontal=True, vertical_alignment="center", key="replay_toolbar")
+        if toolbar.button("Pause replay" if st.session_state[playing_key] else "Play replay", key="play_"+signature):
             if st.session_state[cursor_key] >= len(a)-1:
                 st.session_state[cursor_key] = 0
             st.session_state[playing_key] = not st.session_state[playing_key]
             st.rerun()
-        if middle.button("Restart", key="restart_"+signature):
+        if toolbar.button("Restart", key="restart_"+signature):
             st.session_state[cursor_key] = 0
             st.session_state[playing_key] = False
             st.rerun()
-        right.selectbox("Observations per step", [1, 5, 21], index=1, key="replay_stride_"+signature)
+        toolbar.radio("Observations per step", [1, 5, 21], index=1, horizontal=True, label_visibility="collapsed",
+                      format_func=lambda n: f"{n} per step", key="replay_stride_"+signature)
         def pause():
             st.session_state[playing_key] = False
         cursor = st.slider("Replay date", 0, len(a)-1, key=cursor_key, format="%d", on_change=pause,
@@ -124,29 +125,33 @@ def render_time_machine(result, weights, value, settings, context_id):
         def jump(position):
             st.session_state[cursor_key] = position
             st.session_state[playing_key] = False
-        cols = st.columns(len(marks))
-        for col, (label, position) in zip(cols, marks.items()):
-            col.button(label, key="mark_"+signature+label, on_click=jump, args=(position,))
+        jumps = st.container(horizontal=True, gap="small", key="replay_landmarks")
+        for label, position in sorted(marks.items(), key=lambda m: m[1]):
+            jumps.button(label, key="mark_"+signature+label, type="tertiary", on_click=jump, args=(position,))
         date = a.index[cursor]
         st.markdown(f'<div class="note-label">{date:%d %B %Y} · observation {cursor:,} of {len(a)-1:,}</div>', unsafe_allow_html=True)
-        st.caption("Scene tint illustrates the selected timeline's drawdown only. It is not a forecast, safety rating, or a statement about real weather.")
+        worst = min(a.Drawdown.min(), b.Drawdown.min()) or -1  # bar is full at the deeper of the two timelines' worst dips
         cards = []
         for label, frame in [("A · Your mix", a), ("B · Your alternative", b)]:
             dd = float(frame.Drawdown.iloc[cursor])
-            shade = min(.65, .12+abs(dd)*1.5)
-            cards.append(f'<article class="timeline-window" style="--shade:{shade:.3f}"><div class="timeline-glass"></div><div class="timeline-copy"><small>{label}</small><strong>{frame.Value.iloc[cursor]:,.2f}</strong><span>{escape(settings["currency"])} · {dd:.1%} below running peak</span><span>{frame["Daily return"].iloc[cursor]:+.2%} on this observation</span></div></article>')
-        st.markdown('<style>.timeline-windows{display:grid;grid-template-columns:1fr 1fr;gap:14px}.timeline-window{position:relative;overflow:hidden;min-height:235px;border:2px solid #A88B55;border-radius:4px;background:#122A35 url("app/static/art/after-hours-study.png") 65% 50%/cover}.timeline-glass{position:absolute;inset:0;background:linear-gradient(0deg,#091B2DF0,transparent),rgba(15,28,48,var(--shade));transition:background 1s}.timeline-copy{position:relative;display:flex;flex-direction:column;padding:26px;color:#FFF2D3;gap:9px}.timeline-copy strong{font-weight:600;font-variant-numeric:tabular-nums;font-size:clamp(1.8rem,4vw,3rem)}.timeline-copy small{letter-spacing:2px}.timeline-copy span{font-size:.85rem}@media(max-width:650px){.timeline-windows{grid-template-columns:1fr}.timeline-window{min-height:175px}}@media(prefers-reduced-motion:reduce){.timeline-glass{transition:none}}</style><div class="timeline-windows">'+"".join(cards)+'</div>', unsafe_allow_html=True)
+            cards.append(f'<article class="replay-card"><div class="note-label">{label}</div><div class="replay-value">{frame.Value.iloc[cursor]:,.2f}</div>'
+                         f'<div class="replay-bar" aria-hidden="true"><span style="width:{dd/worst:.1%}"></span></div>'
+                         f'<div class="note-body">{escape(settings["currency"])} · {abs(dd):.1%} below running peak<br>{frame["Daily return"].iloc[cursor]:+.2%} on this observation</div></article>')
+        st.markdown('<style>.replay-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}.replay-card{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:18px 20px}.replay-value{font-size:clamp(1.6rem,3vw,2.3rem);font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-strong);line-height:1.1}.replay-bar{height:3px;background:var(--line);margin:12px 0 10px}.replay-bar span{display:block;height:100%;background:var(--rust)}.st-key-replay_landmarks>[data-testid="stElementContainer"]{display:flex;align-items:center;gap:.5rem}.st-key-replay_landmarks>[data-testid="stElementContainer"]+[data-testid="stElementContainer"]::before{content:"·";color:var(--muted)}@media(max-width:650px){.replay-cards{grid-template-columns:1fr}}</style><div class="replay-cards">'+"".join(cards)+'</div>', unsafe_allow_html=True)
         st.caption(f"Starting value {value:,.2f} {settings['currency']} each · {settings['rebalance']} · {settings['cost_bps_per_dollar_traded']:g} bps per dollar traded.")
         fig = go.Figure()
         for label, frame, color in [("Timeline A", a, chart_colors()[0]), ("Timeline B", b, chart_colors()[1])]:
             prefix = frame.iloc[:cursor+1]
             fig.add_trace(go.Scatter(x=prefix.index, y=prefix.Value, name=label, mode="lines", line=dict(color=color, width=3)))
             fig.add_trace(go.Scatter(x=[date], y=[frame.Value.iloc[cursor]], mode="markers", marker=dict(color=color, size=10), showlegend=False))
+        lo, hi = min(a.Value.min(), b.Value.min()), max(a.Value.max(), b.Value.max())
+        pad = (hi - lo) * .05 or abs(hi) * .01 or 1  # fixed frame: real ticks at observation 0, no rescaling during playback
         fig.update_xaxes(range=[a.index[0], a.index[-1]])
+        fig.update_yaxes(range=[lo - pad, hi + pad], tickformat=",.0f")
         fig.update_layout(yaxis_title="Portfolio value · "+settings["currency"], uirevision=signature)
         plot(fig, height=330, key="replay_chart_"+signature)
         gap = float(b.Value.iloc[cursor]-a.Value.iloc[cursor])
-        st.write(f"At this point B is {abs(gap):,.2f} {settings['currency']} {'ahead of' if gap >= 0 else 'behind'} A. The chart reveals only history up to the selected date.")
+        st.write(f"At this point B is {abs(gap):,.2f} {settings['currency']} {'ahead of' if gap >= 0 else 'behind'} A. The line shows only history up to the selected date; the axis spans the full sample so it stays still during playback.")
         st.subheader("What moved the money?", anchor=False)
         if cursor == 0:
             st.info("Starting capital: no market return or trading cost has occurred yet.")
