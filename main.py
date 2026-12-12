@@ -148,7 +148,8 @@ with st.container(key="workspace"):
                 with cols[i % 2]:
                     entries.append(st.number_input(str(asset), min_value=0., max_value=1e12,
                                                     value=float(initial[i] * scale), step=1. if scale == 100 else 100.,
-                                                    key=f"holding_{identity}_{preset}_{units}_{i}_{imported['token'] if imported else 'manual'}", format="%.2f"))
+                                                    key=f"holding_{identity}_{preset}_{units}_{i}_{imported['token'] if imported else 'manual'}",
+                                                    format="%g" if scale == 100 else "%.0f"))
         try:
             weights = normalize_weights(entries)
             st.caption(f"Entered total: {sum(entries):,.2f}{'%' if units == 'Percentages' else ' ' + currency}")

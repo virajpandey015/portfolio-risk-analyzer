@@ -26,8 +26,16 @@ def homepage():
     .st-key-homepage [data-testid="stElementContainer"] {position:relative;z-index:1;}
     .st-key-open_notebook button {background:#F2E5C5!important;color:#203E36!important;border:1px solid #D6BB80!important;padding:14px 25px!important;border-radius:4px!important;min-height:54px;box-shadow:0 5px 24px #081B2D40;}
     .st-key-open_notebook button:hover {background:#FFF3D8!important;box-shadow:0 6px 28px #E0BA6333;}
-    .st-key-landing_import button {background:#193C35!important;color:#F2E5C5!important;border:1px solid #A89464!important;}
-    .st-key-landing_pause button {background:transparent!important;color:#E8DDC5!important;border:0!important;padding:8px 0!important;font-size:.8rem;}
+    .st-key-landing_actions {gap:28px!important;}
+    .st-key-landing_import button {background:transparent!important;border:0!important;padding:4px 0!important;min-height:0;}
+    .st-key-landing_import button p {color:#F2E5C5!important;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:#F2E5C566;}
+    .st-key-landing_import button:hover p {text-decoration-color:#F2E5C5;}
+    .st-key-homepage .st-key-landing_pause {position:fixed;right:clamp(16px,3vw,32px);bottom:clamp(16px,3vw,32px);z-index:2;width:auto!important;}
+    .st-key-landing_pause button {width:38px;height:38px;min-height:0;padding:0!important;border-radius:50%!important;background:#0A1B2E80!important;color:#E8DDC5!important;border:1px solid #E8DDC555!important;}
+    .st-key-landing_pause button:hover {border-color:#E8DDC5!important;}
+    .st-key-landing_pause button::before {content:"❚❚" / "";font-size:.7rem;letter-spacing:-1px;}
+    /* Glyph only on screen; the label stays for screen readers. */
+    .st-key-landing_pause [data-testid="stMarkdownContainer"] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
     .landing-foot {position:relative;color:#CABFA8;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin-top:10px;}
     @keyframes window-drift {from {transform:scale(1);}to {transform:scale(1.035) translateX(-.4%);}}
     @keyframes cloud-pass {from {transform:translateX(-5%);}to {transform:translateX(30%);}}
@@ -35,12 +43,14 @@ def homepage():
     @media(prefers-reduced-motion:reduce){.window-scene *{animation:none!important;}}
     </style>''', unsafe_allow_html=True)
     if paused:
-        st.markdown('<style>.window-scene *{animation:none!important;}</style>', unsafe_allow_html=True)
+        st.markdown('<style>.window-scene *{animation:none!important;}.st-key-landing_pause button::before{content:"▶" / "";letter-spacing:0;}</style>', unsafe_allow_html=True)
     with st.container(key="homepage"):
         st.markdown('''<div class="window-scene" aria-hidden="true"><div class="window-art"></div><div class="window-veil"></div><div class="window-cloud"></div><div class="window-glow"></div><span class="firefly one"></span><span class="firefly two"></span><span class="steam"></span><span class="steam second"></span></div><div class="landing-copy"><div class="landing-overline">A LITTLE ROOM TO THINK</div><h1>Portfolio Lab.</h1><p>Your portfolio, a notebook, and a view.<br>Take a closer look at the numbers.</p></div>''', unsafe_allow_html=True)
-        st.button("Open your notebook →", key="open_notebook", on_click=lambda: st.session_state.update(notebook_open=True))
-        st.button("Bring your portfolio", key="landing_import", on_click=lambda: st.session_state.update(notebook_open=True, source="Import portfolio"))
-        st.button("Resume scene motion" if paused else "Pause scene motion", key="landing_pause", on_click=lambda: st.session_state.update(landing_paused=not paused))
+        actions = st.container(horizontal=True, vertical_alignment="center", key="landing_actions")
+        actions.button("Open your notebook →", key="open_notebook", on_click=lambda: st.session_state.update(notebook_open=True))
+        actions.button("Bring your portfolio", key="landing_import", type="tertiary", on_click=lambda: st.session_state.update(notebook_open=True, source="Import portfolio"))
+        st.button("Resume scene motion" if paused else "Pause scene motion", key="landing_pause",
+                  help="Resume scene motion" if paused else "Pause scene motion", on_click=lambda: st.session_state.update(landing_paused=not paused))
         st.markdown('<div class="landing-foot">PORTFOLIO RESEARCH · AFTER HOURS</div>', unsafe_allow_html=True)
 
 
