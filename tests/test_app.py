@@ -28,7 +28,7 @@ def test_overview_renders_and_simulation_does_not_run_implicitly():
     a = app()
     assert_clean(a)
     assert len(a.metric) == 4
-    assert any("invented assets" in c.value for c in a.caption)
+    assert any("source-line" in m.value and "invented assets" in m.value and "Not actual investment performance" in m.value for m in a.markdown)
     assert not any(k.startswith("simulation_") for k in a.session_state.filtered_state)
 
 

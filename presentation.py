@@ -111,6 +111,7 @@ def theme(motion=True, mode=None):
     .stApp {background-color:var(--bg);background-image:radial-gradient(var(--bg-dot) .7px,transparent .7px);background-size:5px 5px;}
     .block-container {max-width:1480px;padding-top:3.5rem;padding-bottom:2rem;}
     [data-testid="stHeader"] {background:var(--header-bg);}
+    [data-testid="stMainMenu"] {display:none;}
     h1,h2,h3 {color:var(--ink);}
     h1,h2 {font-family:Georgia,'Times New Roman',serif!important;font-weight:500!important;letter-spacing:-.6px;}
     h2 {font-size:1.55rem!important;} h3 {font-size:1.1rem!important;font-weight:600!important;letter-spacing:0;}
@@ -192,7 +193,7 @@ def theme(motion=True, mode=None):
     .steam.second {right:17%;animation-delay:-2.7s;}
     .source-line {display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;color:var(--muted);font-size:.78rem;}
     .source-chip {padding:5px 9px;background:var(--chip-bg);color:var(--ink-strong);border:1px solid var(--chip-line);border-radius:4px;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
-    .page-head {border-bottom:1px solid var(--line-strong);padding:4px 0 16px;margin-bottom:6px;}
+    .page-head {border-bottom:1px solid var(--line-strong);padding:4px 0 16px;margin-bottom:-10px;}
     .page-head h1 {font-family:Georgia,serif!important;font-weight:500!important;font-size:2.8rem!important;line-height:1.05!important;letter-spacing:-1px;color:var(--ink-strong);margin:0 0 10px!important;padding:0!important;}
     .page-head p {color:var(--muted);font-size:1.05rem;margin:0;max-width:640px;}
     .st-key-analyst_note {border-left:1px solid var(--accent);padding:2px 0 2px 18px;margin:6px 0 10px;gap:0!important;}
@@ -208,7 +209,7 @@ def theme(motion=True, mode=None):
     .st-key-hide_notes {margin-top:2px;}
     .st-key-hide_notes button {min-height:0;padding:0;font-size:.8rem;color:var(--muted)!important;}
     .note-card {border-top:1px solid var(--accent);padding:14px 2px 7px;}
-    .note-label {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+    .note-label {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;font-variant-numeric:tabular-nums;}
     .note-title {font-size:1.1rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-strong);margin-bottom:7px;}
     .note-body {font-size:.86rem;color:var(--muted);line-height:1.65;}
     .footer-note {border-top:1px dashed var(--line-strong);padding-top:15px;margin-top:25px;color:var(--muted);font-size:.73rem;}
@@ -238,7 +239,7 @@ def page_header(page="Overview"):
               "Stress lab": "Historical losses, custom shocks, and resampled paths.",
               "Data & report": "The prices, settings, and results behind this analysis."}
     page = page if page in titles else "Overview"
-    st.markdown(f'<header class="page-head"><h1>{escape(page)}</h1><p>{titles[page]}</p></header>', unsafe_allow_html=True)
+    st.html(f'<header class="page-head"><h1>{escape(page)}</h1><p>{titles[page]}</p></header>')  # st.html: no heading anchor
 
 
 def _analyst_lines(page, result, cm, compare_label, confidence, symbol, value):
@@ -339,7 +340,7 @@ def plot(fig, percent=False, height=350, key=None):
         fig.update_yaxes(tickformat=".0%")
     # theme=None: Streamlit's chart theme would otherwise override this palette and the legend text color.
     st.plotly_chart(fig, width="stretch", key=key, theme=None,
-                    config={"displaylogo": False, "scrollZoom": False})
+                    config={"displayModeBar": False, "scrollZoom": False})
 
 
 def growth_chart(result, comparison, value, label):
