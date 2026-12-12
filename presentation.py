@@ -149,8 +149,8 @@ def theme(motion=True, mode=None):
     [data-testid="stLayoutWrapper"]:has(> .st-key-display_prefs) {order:99;}
     .brand-small {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D5C7A5;margin:6px 0 12px 47px;}
     [data-testid="stRadio"] [role="radiogroup"] {gap:.45rem;flex-wrap:wrap;}
-    [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:4px;transition:background .18s,transform .18s;}
-    [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--surface-2);transform:translateY(-1px);}
+    [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:4px;transition:background .15s;}
+    [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--surface-2);}
     [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background:var(--primary-strong);border-color:var(--primary-strong);}
     [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p {color:var(--on-primary)!important;}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label {border-color:var(--sidebar-line);}
@@ -165,8 +165,7 @@ def theme(motion=True, mode=None):
     .st-key-view [role="radiogroup"] label:hover p {color:var(--ink-strong)!important;}
     .st-key-view [role="radiogroup"] label:has(input:checked) {border-bottom-color:var(--primary);}
     .st-key-view [role="radiogroup"] label:has(input:checked) p {color:var(--ink-strong)!important;font-weight:600;}
-    [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:16px 17px 12px;min-height:114px;animation:page-arrive .4s both;transition:transform .2s;}
-    [data-testid="stMetric"]:hover {transform:translateY(-2px);}
+    [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:16px 17px 12px;min-height:114px;}
     [data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p {color:var(--muted)!important;font-size:.82rem;}
     [data-testid="stMetricValue"] {color:var(--ink-strong);font-size:1.95rem;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
     /* Alerts: a paper note with a colored left rule. Info ink, success primary + check, error rust. */
@@ -182,10 +181,12 @@ def theme(motion=True, mode=None):
     [data-testid="stMain"] [class*="st-key-card_"] {background:var(--surface);border:1px solid var(--line)!important;border-radius:4px;}
     .stApp :is([data-testid="stExpander"] details,[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"],[data-testid="stFileUploaderDropzone"],button) {border-radius:4px!important;}
     [data-testid="stMain"] [data-testid="stDataFrame"] {background:var(--surface);border:1px solid var(--line);border-radius:4px;overflow:hidden;}
-    [data-testid="stMain"] [data-testid="stPlotlyChart"] {animation:page-arrive .45s both;}
     div[data-testid="stHorizontalBlock"] {gap:1.05rem;}
-    button {transition:transform .18s,box-shadow .18s!important;}
-    button:hover {transform:translateY(-1px);}
+    /* Hover changes colour only; press gives the feedback. */
+    button {transition:transform .1s ease-out,background-color .15s,border-color .15s,color .15s,box-shadow .15s!important;}
+    button:active:not(:disabled) {transform:scale(.97);}
+    /* Allocation fields are typed, not nudged: hide their −/+ steppers. */
+    :is([class*="st-key-holding_"],[class*="st-key-fork_input_"]) :is([data-testid="stNumberInputStepDown"],[data-testid="stNumberInputStepUp"]) {display:none;}
     button:focus-visible,a:focus-visible {outline:3px solid var(--rust)!important;outline-offset:3px;}
     .firefly {position:absolute;background:#FFE0A2;width:3px;height:3px;border-radius:50%;box-shadow:0 0 9px #FFE0A2;opacity:0;animation:firefly-drift 8s infinite ease-in-out;pointer-events:none;}
     .firefly.one {left:61%;top:44%;animation-delay:-1s;}.firefly.two {left:79%;top:21%;animation-delay:-4s;}.firefly.three {left:53%;top:68%;animation-delay:-6s;}
@@ -216,7 +217,6 @@ def theme(motion=True, mode=None):
     @keyframes lamp-glow {0%,100% {opacity:.45;}50% {opacity:1;}}
     @keyframes firefly-drift {0%,100% {opacity:0;transform:translate(0,0);}35% {opacity:.75;}65% {opacity:.45;transform:translate(10px,-24px);}}
     @keyframes steam-rise {0% {opacity:0;transform:translate(0,5px) scale(.8);}25% {opacity:.6;}100% {opacity:0;transform:translate(-10px,-40px) scale(1.3);}}
-    @keyframes page-arrive {from {opacity:.3;transform:translateY(6px);}to {opacity:1;transform:translateY(0);}}
     @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}[data-testid="stMetricValue"] {font-size:1.7rem;}.page-head h1 {font-size:2.1rem!important;}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
     '''

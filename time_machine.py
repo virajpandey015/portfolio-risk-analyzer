@@ -70,7 +70,7 @@ def render_time_machine(result, weights, value, settings, context_id):
             cols = st.columns(min(3, len(weights)))
             previous = st.session_state.get(b_key, np.repeat(1/len(weights), len(weights)))
             for i, asset in enumerate(result.prices.columns):
-                choices.append(cols[i % len(cols)].number_input(str(asset)+" · B (%)", 0., 100., float(previous[i]*100), step=1., key=f"fork_input_{identity}_{i}"))
+                choices.append(cols[i % len(cols)].number_input(str(asset)+" · B (%)", 0., 100., float(previous[i]*100), step=1., format="%g", key=f"fork_input_{identity}_{i}"))
             apply = st.form_submit_button("Apply timeline B", type="primary", help="Entries are scaled to sum to 100%. A rejected edit keeps the last valid timeline.")
         if apply:
             try:
