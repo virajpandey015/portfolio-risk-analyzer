@@ -10,7 +10,7 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import theme, chart_colors, heatmap_scale, band_fill, page_header, analyst_note, folio, plot, note, growth_chart, pct, ratio
+from presentation import theme, chart_colors, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
@@ -171,22 +171,20 @@ with st.container(key="workspace"):
             risk_free = st.number_input("Annual risk-free rate (%)", min_value=-5., max_value=30., value=4., step=.25) / 100
             confidence = st.select_slider("Historical loss confidence", options=[.90, .95, .99], value=.95,
                                            format_func=lambda x: f"{x:.0%}")
+        st.divider()
+        st.subheader("04  ·  Period & comparison")
+        date_shortcuts(clean.index, f"range_{identity}")
+        chosen = st.date_input("Analysis date range", value=(clean.index[0].date(), clean.index[-1].date()),
+                               min_value=clean.index[0].date(), max_value=clean.index[-1].date(), key=f"range_{identity}")
+        compare_asset = st.selectbox("Compare against", [None] + list(clean.columns),
+                                     format_func=lambda c: "Equal weight · same assets" if c is None else f"{c} · single asset",
+                                     help="Equal weight uses the same assets, rebalancing, and cost assumptions. A single-asset comparison is buy and hold with no rebalancing costs.")
         glossary()
 
     if weights_error:
         st.error(weights_error)
         st.stop()
 
-    with st.expander("Analysis period & comparison", expanded=False):
-        left, right = st.columns([2, 1])
-        with left:
-            date_shortcuts(clean.index, f"range_{identity}")
-            chosen = st.date_input("Analysis date range", value=(clean.index[0].date(), clean.index[-1].date()),
-                                   min_value=clean.index[0].date(), max_value=clean.index[-1].date(), key=f"range_{identity}")
-        with right:
-            compare_asset = st.selectbox("Compare against", [None] + list(clean.columns),
-                                         format_func=lambda c: "Equal weight · same assets" if c is None else f"{c} · single asset")
-        st.caption("Equal weight uses the same assets, rebalancing, and cost assumptions. A single-asset comparison is buy and hold with no rebalancing costs.")
     if len(chosen) != 2:
         st.info("Choose both a start and an end date.")
         st.stop()
@@ -231,11 +229,6 @@ with st.container(key="workspace"):
 
     if (page != "Time Machine" or not notebook_open) and st.session_state.get("_active_replay"):
         st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
-    visited = set(st.session_state.get("notebook_pages", []))
-    if st.session_state.get("notebook_open", False):
-        visited.add(page)
-    st.session_state["notebook_pages"] = sorted(visited)
-    folio(page, visited)
 
     if page == "Overview":
         cols = st.columns(4)
@@ -498,4 +491,4 @@ with st.container(key="workspace"):
             """)
             st.markdown("References: [pandas return calculation](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pct_change.html) · [circular block bootstrap](https://arch.readthedocs.io/en/latest/bootstrap/generated/arch.bootstrap.CircularBlockBootstrap.html) · [GARP risk examples](https://www.garp.org/hubfs/Whitepapers/a1Z1W0000054xEpUAI.pdf)")
 
-    st.markdown('<div class="footer-note">Portfolio Lab is a research tool. Historical results and simulated paths are not investment recommendations. Page marks and comparisons last for this browser session.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="footer-note">Portfolio Lab is a research tool. Historical results and simulated paths are not investment recommendations. Pinned comparisons last for this browser session.</div>', unsafe_allow_html=True)
