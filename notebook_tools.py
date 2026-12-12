@@ -28,7 +28,7 @@ def date_shortcuts(index, key):
     def choose(years):
         st.session_state[key] = period_bounds(index, years)
     cols = st.columns(3)
-    for col, label, years in zip(cols, ['Last year', 'Last 3 years', 'All history'], [1, 3, None]):
+    for col, label, years in zip(cols, ['1Y', '3Y', 'All'], [1, 3, None]):
         col.button(label, key=f'{key}_quick_{years}', on_click=choose, args=(years,), width='stretch')
 
 

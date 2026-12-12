@@ -51,7 +51,7 @@ def test_glossary_date_shortcuts_clear_pin_and_notes_survive_navigation():
     a = app()
     a.text_input(key='glossary_search').set_value('drawdown').run()
     assert any('A fall from an earlier' in x.value for x in a.markdown)
-    next(x for x in a.button if x.label == 'Last year').click().run()
+    next(x for x in a.button if x.label == '1Y').click().run()
     assert not a.exception
     a.button(key='pin').click().run()
     assert a.button(key='clear_pin')
