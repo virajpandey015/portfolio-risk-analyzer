@@ -204,3 +204,16 @@ def test_analyst_notes_cover_edge_cases():
     assert "fell to $95" in _analyst_lines("Overview", *args)[0] and "behind Equal weight" in _analyst_lines("Overview", *args)[0]
     assert "can't be measured" in _analyst_lines("Risk & allocation", *args)[0]
     assert "were not losses" in _analyst_lines("Stress lab", *args)[0]
+
+
+def test_money_puts_a_true_minus_before_the_symbol():
+    from presentation import money
+    assert money(-1312.4, "$") == "−\u2060$1,312"
+    assert money(1312, "$", signed=True) == "+\u2060$1,312"
+    assert money(-0.4, "$", signed=True) == "$0"
+    assert money(float("nan"), "€") == "—"
+    assert money(-12.345, "", 2) == "−\u206012.35"
+    from presentation import pct
+    assert pct(-0.194) == "−19.4%"
+    assert pct(-0.0004) == "0.0%"
+    assert pct(0.07) == "7.0%"

@@ -10,7 +10,7 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import theme, chart_colors, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio
+from presentation import theme, chart_colors, palette, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio, money, updown, SYMBOLS
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
@@ -138,7 +138,7 @@ with st.container(key="workspace"):
             st.caption("Starting mix comes from your last applied import. You can adjust it below.")
         units = st.radio("Enter allocation as", ["Percentages", "Position values"], horizontal=True)
         currency = st.selectbox("Display currency", ["USD", "EUR", "GBP", "INR", "Units"])
-        symbol = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹", "Units": ""}[currency]
+        symbol = SYMBOLS[currency]
         st.caption("All prices must already use the same currency. This setting changes labels, not exchange rates.")
         entries = []
         with st.expander("Edit asset allocations", expanded=True):
@@ -233,7 +233,7 @@ with st.container(key="workspace"):
 
     if page == "Overview":
         cols = st.columns(4)
-        cols[0].metric("Ending value", f"{symbol}{value * (1 + m['total_return']):,.0f}",
+        cols[0].metric("Ending value", money(value * (1 + m['total_return']), symbol),
                        f"{m['total_return']:+.1%} over sample", help="Starting value compounded through the selected daily portfolio returns, after selected rebalancing costs.")
         cols[1].metric("Annualized growth", pct(m["annualized_return"]), help=f"Geometric growth scaled using {ppy} daily observations per year. Not a prediction.")
         cols[2].metric("Annualized volatility", pct(m["annualized_volatility"]), help="Sample daily standard deviation scaled by the square root of observations per year.")
@@ -284,9 +284,9 @@ with st.container(key="workspace"):
             worst, best = day_extremes(result.portfolio, value)
             a, b = st.columns(2)
             a.markdown("**Worst days**")
-            a.dataframe(worst.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
+            a.dataframe(worst.style.format({"Daily return": "{:.2%}", "Change on starting value": lambda x: money(x, symbol, 2, True)}).map(updown), width="stretch")
             b.markdown("**Best days**")
-            b.dataframe(best.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
+            b.dataframe(best.style.format({"Daily return": "{:.2%}", "Change on starting value": lambda x: money(x, symbol, 2, True)}).map(updown), width="stretch")
 
     elif page == "Time Machine":
         render_time_machine(result, weights, value, settings, context_id)
@@ -340,8 +340,8 @@ with st.container(key="workspace"):
     elif page == "Stress lab":
         section("Historical daily losses", "Estimated from the selected history.")
         cols = st.columns(3)
-        cols[0].metric(f"Historical 1-day VaR · {confidence:.0%}", f"{symbol}{value * m['daily_var']:,.0f}")
-        cols[1].metric("Historical expected shortfall", f"{symbol}{value * m['daily_expected_shortfall']:,.0f}")
+        cols[0].metric(f"Historical 1-day VaR · {confidence:.0%}", money(value * m['daily_var'], symbol))
+        cols[1].metric("Historical expected shortfall", money(value * m['daily_expected_shortfall'], symbol))
         cols[2].metric("Worst observed portfolio day", pct(m["worst_day"], 2))
         st.caption("Dollar estimates above use STARTING value and the historical portfolio return series. VaR is a loss threshold, not a maximum loss. Negative loss estimates mean a gain in that sample tail.")
         analyst_note(page, result, cm, compare_label, confidence, symbol, value)
@@ -367,10 +367,12 @@ with st.container(key="workspace"):
             stressed = stress_test(sw, shock_values)
             a, b, c = st.columns(3)
             a.metric("Hypothetical return", pct(stressed, 2))
-            b.metric("Hypothetical value change", f"{symbol}{base_value * stressed:+,.0f}")
+            b.metric("Hypothetical value change", money(base_value * stressed, symbol, signed=True))
             c.metric("Value after shock", f"{symbol}{base_value * (1 + stressed):,.0f}")
             impact = pd.DataFrame({"Asset": prices.columns, "Contribution": sw * shock_values})
-            plot(px.bar(impact, x="Asset", y="Contribution"), percent=True, height=250)
+            bars = px.bar(impact, x="Asset", y="Contribution")
+            bars.update_traces(marker_color=[palette()["rust"] if v < 0 else palette()["primary"] for v in impact["Contribution"]])
+            plot(bars, percent=True, height=250)
             st.session_state[f"stress_{context_id}"] = {"table": pd.DataFrame({"Weight": sw, "Shock": shock_values, "Return contribution": sw * shock_values}, index=prices.columns),
                                                         "basis": basis, "base_value": base_value, "return": stressed}
         except (ValueError, TypeError) as exc:

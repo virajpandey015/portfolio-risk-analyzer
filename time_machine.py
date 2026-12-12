@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from risk import portfolio_path, normalize_weights
-from presentation import plot, chart_colors
+from presentation import plot, chart_colors, money, updown, SYMBOLS
 from reporting import safe_csv
 
 
@@ -79,6 +79,7 @@ def render_time_machine(result, weights, value, settings, context_id):
             except ValueError as exc:
                 st.error(str(exc))
         st.caption("Entries are normalized to 100%. A rejected edit leaves the last valid timeline in place. No allocation is recommended or optimized.")
+    symbol = SYMBOLS.get(settings["currency"], "")
     b_weights = st.session_state.get(b_key, np.repeat(1/len(weights), len(weights)))
     spec = {**settings, "weights_a": list(map(float, weights)), "weights_b": list(map(float, b_weights))}
     signature = sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:16]
@@ -134,11 +135,11 @@ def render_time_machine(result, weights, value, settings, context_id):
         cards = []
         for label, frame in [("A · Your mix", a), ("B · Your alternative", b)]:
             dd = float(frame.Drawdown.iloc[cursor])
-            cards.append(f'<article class="replay-card"><div class="note-label">{label}</div><div class="replay-value">{frame.Value.iloc[cursor]:,.2f}</div>'
+            cards.append(f'<article class="replay-card"><div class="note-label">{label}</div><div class="replay-value">{money(frame.Value.iloc[cursor], symbol, 2)}</div>'
                          f'<div class="replay-bar" aria-hidden="true"><span style="width:{dd/worst:.1%}"></span></div>'
                          f'<div class="note-body">{escape(settings["currency"])} · {abs(dd):.1%} below running peak<br>{frame["Daily return"].iloc[cursor]:+.2%} on this observation</div></article>')
         st.markdown('<style>.replay-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}.replay-card{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:18px 20px}.replay-value{font-size:clamp(1.6rem,3vw,2.3rem);font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-strong);line-height:1.1}.replay-bar{height:3px;background:var(--line);margin:12px 0 10px}.replay-bar span{display:block;height:100%;background:var(--rust)}.st-key-replay_landmarks>[data-testid="stElementContainer"]{display:flex;align-items:center;gap:.5rem}.st-key-replay_landmarks>[data-testid="stElementContainer"]+[data-testid="stElementContainer"]::before{content:"·";color:var(--muted)}@media(max-width:650px){.replay-cards{grid-template-columns:1fr}}</style><div class="replay-cards">'+"".join(cards)+'</div>', unsafe_allow_html=True)
-        st.caption(f"Starting value {value:,.2f} {settings['currency']} each · {settings['rebalance']} · {settings['cost_bps_per_dollar_traded']:g} bps per dollar traded.")
+        st.caption(f"Starting value {money(value, symbol, 2)} each · {settings['rebalance']} · {settings['cost_bps_per_dollar_traded']:g} bps per dollar traded.")
         fig = go.Figure()
         for label, frame, color in [("Timeline A", a, chart_colors()[0]), ("Timeline B", b, chart_colors()[1])]:
             prefix = frame.iloc[:cursor+1]
@@ -151,7 +152,7 @@ def render_time_machine(result, weights, value, settings, context_id):
         fig.update_layout(yaxis_title="Portfolio value · "+settings["currency"], uirevision=signature)
         plot(fig, height=330, key="replay_chart_"+signature)
         gap = float(b.Value.iloc[cursor]-a.Value.iloc[cursor])
-        st.write(f"At this point B is {abs(gap):,.2f} {settings['currency']} {'ahead of' if gap >= 0 else 'behind'} A. The line shows only history up to the selected date; the axis spans the full sample so it stays still during playback.")
+        st.write(f"At this point B is {money(abs(gap), symbol, 2)} {'ahead of' if gap >= 0 else 'behind'} A. The line shows only history up to the selected date; the axis spans the full sample so it stays still during playback.")
         st.subheader("What moved the money?", anchor=False)
         if cursor == 0:
             st.info("Starting capital: no market return or trading cost has occurred yet.")
@@ -160,9 +161,9 @@ def render_time_machine(result, weights, value, settings, context_id):
             for col, label, impacts, frame in [(cols[0], "Timeline A", impacts_a, a), (cols[1], "Timeline B", impacts_b, b)]:
                 daily = impacts.iloc[cursor]
                 driver = daily.iloc[:-1].abs().idxmax()
-                col.write(f"**{label}:** {driver} had the largest absolute market impact: {daily[driver]:+,.2f} {settings['currency']}.")
-                col.dataframe(daily.rename("Value change").to_frame().style.format("{:+,.2f}"), width="stretch")
-                col.caption(f"Impacts including trading costs sum to {frame.Value.iloc[cursor]-frame.Value.iloc[cursor-1]:+,.2f}. This explains arithmetic contributions, not news or economic causes.")
+                col.write(f"**{label}:** {driver} had the largest absolute market impact: {money(daily[driver], symbol, 2, True)}.")
+                col.dataframe(daily.rename("Value change").to_frame().style.format(lambda x: money(x, symbol, 2, True)).map(updown), width="stretch")
+                col.caption(f"Impacts including trading costs sum to {money(frame.Value.iloc[cursor]-frame.Value.iloc[cursor-1], symbol, 2, True)}. This explains arithmetic contributions, not news or economic causes.")
         with st.expander("Capture this discovery"):
             if st.session_state[playing_key]:
                 st.info("Pause replay before writing or saving a discovery.")
@@ -179,7 +180,7 @@ def render_time_machine(result, weights, value, settings, context_id):
     with st.expander("Where did the timelines diverge most?"):
         gap = b.Value-a.Value
         date = gap.abs().idxmax()
-        st.write(f"The largest absolute value difference in this full sample occurred on {date:%d %b %Y}: {gap.loc[date]:+,.2f} {settings['currency']} for B minus A.")
+        st.write(f"The largest absolute value difference in this full sample occurred on {date:%d %b %Y}: {money(gap.loc[date], symbol, 2, True)} for B minus A.")
         rows = {}
         for label, frame in [("Timeline A", a), ("Timeline B", b)]:
             points = landmarks(frame)
@@ -194,7 +195,7 @@ def render_time_machine(result, weights, value, settings, context_id):
     if discoveries:
         with st.expander("Research notebook · saved discoveries"):
             for i, item in enumerate(discoveries):
-                st.write(f"**{i+1}. {item['date']}** · B minus A: {item['difference_b_minus_a']:+,.2f} {item['settings']['currency']}")
+                st.write(f"**{i+1}. {item['date']}** · B minus A: {money(item['difference_b_minus_a'], SYMBOLS.get(item['settings']['currency'], ''), 2, True)}")
                 st.text(item["annotation"] or "No annotation")
                 st.caption(f"{item['settings']['source']} · {item['settings']['analysis_start']} to {item['settings']['analysis_end']}")
             st.download_button("Download all saved discoveries", json.dumps(discoveries, indent=2, allow_nan=False), "research_discoveries.json", "application/json", on_click="ignore")

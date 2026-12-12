@@ -356,8 +356,29 @@ def growth_chart(result, comparison, value, label):
     return fig, wealth
 
 
+SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹", "Units": ""}
+
+
+def money(value, symbol, decimals=0, signed=False):
+    """−$1,312 / +$1,312: sign before the symbol, a true minus, plus only when signed."""
+    if value is None or pd.isna(value):
+        return "—"
+    shown = round(float(value), decimals)  # sign follows what is displayed, so −0.4 reads "$0", not "−$0"
+    sign = "−" if shown < 0 else "+" if signed and shown > 0 else ""
+    return f"{sign}\u2060{symbol}{abs(shown):,.{decimals}f}" if sign else f"{symbol}{abs(shown):,.{decimals}f}"  # word joiner: no line break between sign and symbol
+
+
+def updown(value):
+    """Table text color: palette green for gains, rust for losses."""
+    p = palette("light")  # tables keep a light paper card in dark mode too
+    return "" if pd.isna(value) or value == 0 else f"color:{p['rust'] if value < 0 else p['primary']}"
+
+
 def pct(value, decimals=1):
-    return "—" if value is None or pd.isna(value) else f"{value:.{decimals}%}"
+    if value is None or pd.isna(value):
+        return "—"
+    text = f"{value:.{decimals}%}"
+    return text.lstrip("-") if float(text[:-1]) == 0 else text.replace("-", "−")  # true minus; no "−0.0%"
 
 
 def ratio(value):
