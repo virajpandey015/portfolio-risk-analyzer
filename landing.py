@@ -18,7 +18,7 @@ def homepage():
     .window-scene .steam {right:14%;bottom:9%;height:65px;}
     .window-scene .steam.second {right:15%;}
     .landing-copy {position:relative;max-width:520px;color:#FAF0DB;padding-top:18svh;}
-    .landing-overline {font:11px ui-monospace,monospace;letter-spacing:3px;color:#DEC99C;margin-bottom:20px;}
+    .landing-overline {font-family:inherit;font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#DEC99C;margin-bottom:20px;}
     .landing-copy h1 {font:clamp(3rem,7vw,6rem)/1.02 Georgia,serif!important;color:#FFF3DB!important;letter-spacing:-2px;margin:0 0 18px!important;}
     .landing-copy h1 {padding:0!important;}
     .landing-copy [data-testid="stHeaderActionElements"] {display:none!important;}
@@ -28,7 +28,7 @@ def homepage():
     .st-key-open_notebook button:hover {background:#FFF3D8!important;box-shadow:0 6px 28px #E0BA6333;}
     .st-key-landing_import button {background:#193C35!important;color:#F2E5C5!important;border:1px solid #A89464!important;}
     .st-key-landing_pause button {background:transparent!important;color:#E8DDC5!important;border:0!important;padding:8px 0!important;font-size:.8rem;}
-    .landing-foot {position:relative;color:#CABFA8;font:10px ui-monospace,monospace;letter-spacing:1px;margin-top:10px;}
+    .landing-foot {position:relative;color:#CABFA8;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin-top:10px;}
     @keyframes window-drift {from {transform:scale(1);}to {transform:scale(1.035) translateX(-.4%);}}
     @keyframes cloud-pass {from {transform:translateX(-5%);}to {transform:translateX(30%);}}
     @media(max-width:700px){.st-key-homepage {padding:32px 25px!important;min-height:100svh;}.window-art {background-position:64% 45%;}.window-veil {background:linear-gradient(0deg,#091A2AF0, #0A1D2C25 95%);}.landing-copy {padding-top:25svh;}.landing-copy h1 {font-size:3.6rem!important;}.landing-copy p {font-size:.95rem;max-width:290px;}.landing-overline {font-size:9px;letter-spacing:2px;}}

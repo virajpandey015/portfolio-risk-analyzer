@@ -116,14 +116,14 @@ def theme(motion=True, mode=None):
     [data-testid="stHeader"] {background:var(--header-bg);}
     h1,h2,h3 {color:var(--ink);}
     h1,h2 {font-family:Georgia,'Times New Roman',serif!important;font-weight:500!important;letter-spacing:-.6px;}
-    h2 {font-size:1.55rem!important;} h3 {font-size:1.15rem!important;letter-spacing:-.25px;}
+    h2 {font-size:1.55rem!important;} h3 {font-size:1.1rem!important;font-weight:600!important;letter-spacing:0;}
     hr {margin:.75rem 0!important;border-color:var(--line)!important;}
     [data-testid="stVerticalBlock"] {gap:.7rem;}
     [data-testid="stCaptionContainer"] {color:var(--muted);line-height:1.6;}
     [data-testid="stSidebar"] {background:var(--sidebar-bg);border-right:4px solid var(--sidebar-edge);}
     [data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top:.7rem;}
     [data-testid="stSidebar"] :is(h1,h2,h3,p,label,[data-testid="stCaptionContainer"]) {color:var(--sidebar-ink)!important;}
-    [data-testid="stSidebar"] h3 {font-family:Georgia,serif;font-weight:400;font-size:1.13rem!important;}
+    [data-testid="stSidebar"] h3 {font-family:Georgia,serif;font-weight:400!important;font-size:1.13rem!important;}
     [data-testid="stSidebar"] hr {border-color:var(--sidebar-line)!important;}
     [data-testid="stSidebar"] :is([data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"],[data-testid="stTextInputRootElement"],[data-testid="stNumberInputContainer"],[data-testid="stSelectbox"] [role="group"],[data-testid="stDateInputField"]) {background:var(--sidebar-field-bg)!important;}
     [data-testid="stSidebar"] :is(input,textarea) {color:var(--field-ink)!important;-webkit-text-fill-color:var(--field-ink);}
@@ -146,7 +146,7 @@ def theme(motion=True, mode=None):
     [data-testid="stSidebar"] [data-testid="stDownloadButton"] button :is(p,span) {color:var(--sidebar-ink)!important;}
     .brand {display:flex;align-items:center;gap:10px;color:#F4EBD6;font:1.55rem Georgia,serif;}
     .brand-mark {font:1.65rem Georgia,serif;color:#DBBE78;border:1px solid #AD9869;border-radius:50%;width:37px;height:37px;display:grid;place-items:center;}
-    .brand-small {font:10px ui-monospace,monospace;letter-spacing:2.1px;color:#D5C7A5;margin:6px 0 12px 47px;}
+    .brand-small {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D5C7A5;margin:6px 0 12px 47px;}
     [data-testid="stRadio"] [role="radiogroup"] {gap:.45rem;flex-wrap:wrap;}
     [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:3px;transition:background .18s,transform .18s;}
     [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--surface-2);transform:translateY(-1px);}
@@ -158,7 +158,7 @@ def theme(motion=True, mode=None):
     [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--primary);border-radius:3px;padding:16px 17px 12px;min-height:114px;box-shadow:2px 3px 0 var(--shadow);animation:page-arrive .4s both;transition:transform .2s,box-shadow .2s;}
     [data-testid="stMetric"]:hover {transform:translateY(-2px);box-shadow:2px 5px 0 var(--shadow);}
     [data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p {color:var(--muted)!important;font-size:.82rem;}
-    [data-testid="stMetricValue"] {font-family:Georgia,serif;color:var(--ink-strong);font-size:1.95rem;letter-spacing:-.6px;}
+    [data-testid="stMetricValue"] {color:var(--ink-strong);font-size:1.95rem;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
     [data-testid="stVerticalBlockBorderWrapper"] {border-radius:4px;}
     [data-testid="stMain"] [data-testid="stDataFrame"] {border:1px solid var(--line);border-radius:3px;}
     [data-testid="stMain"] [data-testid="stPlotlyChart"] {animation:page-arrive .45s both;}
@@ -171,8 +171,8 @@ def theme(motion=True, mode=None):
     .steam {position:absolute;right:16%;bottom:8%;width:8px;height:50px;border-left:1px solid #EEE5C64D;border-radius:60%;animation:steam-rise 5s linear infinite;pointer-events:none;}
     .steam.second {right:17%;animation-delay:-2.7s;}
     .source-line {display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;color:var(--muted);font-size:.78rem;}
-    .source-chip {padding:5px 9px;background:var(--chip-bg);color:var(--ink-strong);border:1px solid var(--chip-line);border-radius:2px;font:10px ui-monospace,monospace;letter-spacing:.7px;}
-    .folio {display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px dashed var(--line-strong);border-bottom:1px dashed var(--line-strong);padding:10px 0;margin:10px 0;color:var(--muted);font:11px ui-monospace,monospace;}
+    .source-chip {padding:5px 9px;background:var(--chip-bg);color:var(--ink-strong);border:1px solid var(--chip-line);border-radius:2px;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
+    .folio {display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px dashed var(--line-strong);border-bottom:1px dashed var(--line-strong);padding:10px 0;margin:10px 0;color:var(--muted);font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
     .folio-pages {display:flex;gap:7px;align-items:center;}
     .folio-stamp {display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line-strong);border-radius:50%;color:var(--muted);}
     .folio-stamp.opened {border-color:var(--primary);color:var(--primary);background:var(--stamp-open-bg);transform:rotate(-9deg);}
@@ -188,13 +188,13 @@ def theme(motion=True, mode=None):
     .analyst-term {font-size:.85rem;color:var(--muted);}
     .analyst-term b {color:var(--ink);font-weight:600;}
     .analyst-signature {font:italic 1rem Georgia,serif;color:var(--ink-strong);margin-top:10px!important;}
-    .analyst-signature span {font:normal .75rem system-ui,sans-serif;color:var(--muted);margin-left:12px;}
+    .analyst-signature span {font-style:normal;font-family:"Source Sans","Source Sans Pro",sans-serif;font-size:.75rem;color:var(--muted);margin-left:12px;}
     .analyst-disclosure {font-size:.75rem;color:var(--muted);}
     .st-key-hide_notes {margin-top:2px;}
     .st-key-hide_notes button {min-height:0;padding:0;font-size:.8rem;color:var(--muted)!important;}
     .note-card {border-top:1px solid var(--line-strong);padding:14px 2px 7px;}
-    .note-label {font:10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:8px;}
-    .note-title {font:1.1rem Georgia,serif;color:var(--ink-strong);margin-bottom:7px;}
+    .note-label {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+    .note-title {font-size:1.1rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-strong);margin-bottom:7px;}
     .note-body {font-size:.86rem;color:var(--muted);line-height:1.65;}
     .footer-note {border-top:1px dashed var(--line-strong);padding-top:15px;margin-top:25px;color:var(--muted);font-size:.73rem;}
     @keyframes lamp-glow {0%,100% {opacity:.45;}50% {opacity:1;}}
@@ -318,7 +318,7 @@ def plot(fig, percent=False, height=350, key=None):
     p, series = palette(mode), chart_colors(mode)
     _recolor(fig, series)
     fig.update_layout(template="plotly_dark" if mode == "dark" else "plotly_white", paper_bgcolor="rgba(0,0,0,0)",
-                      plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Georgia, serif", color=p["muted"], size=12),
+                      plot_bgcolor="rgba(0,0,0,0)", font=dict(family='"Source Sans", "Source Sans Pro", sans-serif', color=p["muted"], size=12),
                       height=height, margin=dict(l=10, r=15, t=35, b=15),
                       colorway=series, legend=dict(orientation="h", y=1.14, x=0),
                       hoverlabel=dict(bgcolor=p["surface"], font_color=p["ink-strong"], bordercolor=p["accent"]),
