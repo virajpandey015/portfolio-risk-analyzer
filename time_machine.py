@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from risk import portfolio_path, normalize_weights
-from presentation import plot, chart_colors, money, updown, pct, SYMBOLS
+from presentation import plot, chart_colors, money, updown, pct, table, SYMBOLS
 from reporting import safe_csv
 
 
@@ -161,8 +161,8 @@ def render_time_machine(result, weights, value, settings, context_id):
                 daily = impacts.iloc[cursor]
                 driver = daily.iloc[:-1].abs().idxmax()
                 col.write(f"**{label}:** {driver} had the largest absolute market impact: {money(daily[driver], symbol, 2, True)}.")
-                col.dataframe(daily.rename("Value change").rename_axis("Source").reset_index().style.format(lambda x: money(x, symbol, 2, True), subset=["Value change"])
-                              .map(updown, subset=["Value change"]), width="stretch", hide_index=True)
+                table(daily.rename("Value change").rename_axis("Source").reset_index().style.format(lambda x: money(x, symbol, 2, True), subset=["Value change"])
+                      .map(updown, subset=["Value change"]), col)
                 col.caption(f"Impacts including trading costs sum to {money(frame.Value.iloc[cursor]-frame.Value.iloc[cursor-1], symbol, 2, True)}. This explains arithmetic contributions, not news or economic causes.")
         with st.expander("Capture this discovery"):
             if st.session_state[playing_key]:
@@ -188,7 +188,7 @@ def render_time_machine(result, weights, value, settings, context_id):
                            "Deepest drawdown": frame.Drawdown.min(),
                            "Recovery from deepest dip": recovery}
         summary_table = pd.DataFrame(rows).T.astype({"Total return": float, "Deepest drawdown": float}).rename_axis("Timeline").reset_index()
-        st.dataframe(summary_table.style.format(pct, subset=["Total return", "Deepest drawdown"]), width="stretch", hide_index=True)
+        table(summary_table.style.format(pct, subset=["Total return", "Deepest drawdown"]))
         st.caption("Retrospective comparison across the entire selected sample. Choosing a mix after seeing this result introduces hindsight; it is not evidence of future outperformance.")
         st.download_button("Download both complete timelines", safe_csv(pd.concat({"A": a, "B": b}, axis=1)), "two_timelines.csv", "text/csv", on_click="ignore")
     discoveries = st.session_state.get("_replay_discoveries", [])

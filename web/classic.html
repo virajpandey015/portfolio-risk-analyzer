@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#273f38">
+  <title>Portfolio Lab · Full Python notebook</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.13.0/build/stlite.css">
+  <style>
+    html, body, #root { margin: 0; height: 100%; }
+    body { background: #f3eee2; color: #273f38; }
+    #loading { padding: 2rem; font: 1.1rem system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="root"><p id="loading" role="status">Opening the full Python notebook… This optional view downloads its Python runtime and packages. <a href="/">Return to the fast workspace</a></p></div>
+  <script type="module">
+    const root = document.getElementById("root");
+    try {
+      const [{ mount }, response] = await Promise.all([
+        import("https://cdn.jsdelivr.net/npm/@stlite/browser@1.13.0/build/stlite.js"),
+        fetch("/notebook.json"),
+      ]);
+      if (!response.ok) throw new Error("Notebook files are unavailable.");
+      const { modules, config } = await response.json();
+      const files = Object.fromEntries(modules.map(name => [
+        name, { url: new URL("/notebook/" + name, location.origin).href }
+      ]));
+      files["browser_config.py"] = "PRICE_ENDPOINT = " + JSON.stringify(location.origin + "/api/prices");
+      mount({
+        entrypoint: "main.py",
+        files,
+        requirements: ["numpy", "pandas", "plotly==5.24.1", "jinja2"],
+        streamlitConfig: config,
+      }, root);
+    } catch (error) {
+      root.textContent = "Portfolio Lab could not load. Check your connection and reload the page.";
+      console.error(error);
+    }
+  </script>
+</body>
+</html>

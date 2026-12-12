@@ -126,7 +126,7 @@ def test_saved_comparison_survives_holdings_edit():
     control(a.number_input, "Equity").set_value(60).run()
     assert_clean(a)
     assert any("Pinned mix" in x.value for x in a.caption)
-    assert len(a.dataframe) >= 1
+    assert len(a.table) >= 1
 
 
 def test_365_calendar_rejects_weekday_demo_with_clear_message():
@@ -185,6 +185,11 @@ def test_homepage_entry_and_return_preserve_the_working_notebook():
     assert_clean(a)
     assert not a.session_state["notebook_open"]
     a.button(key="landing_pause").click().run()
+    assert a.session_state["landing_paused"] is True
+    a.button(key="landing_light").click().run()
+    a.button(key="landing_light").click().run()
+    assert_clean(a)
+    assert a.button(key="landing_light").label == "Room light · Moonlit"
     assert a.session_state["landing_paused"] is True
     a.button(key="open_notebook").click().run()
     assert_clean(a)

@@ -1,6 +1,7 @@
 """An illustrated night desk around the portfolio notebook. No calculation logic."""
 from html import escape
 import pandas as pd
+from pandas.io.formats.style import Styler
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
@@ -99,6 +100,10 @@ _DARK_WIDGETS = r'''
 [data-testid="stToolbar"] :is(button,span,svg),[data-testid="stHeader"] :is(button,svg) {color:var(--ink)!important;}
 [data-testid="stMain"] [data-testid="stDataFrame"] {background:#F3EEE2;border:1px solid var(--accent)!important;padding:6px;}
 [data-testid="stCode"] pre,code {background:var(--surface-2)!important;color:var(--ink)!important;}
+:is([data-testid="stSelectbox"],[data-testid="stMultiSelect"],[data-testid="stDateInput"]) svg {color:var(--field-ink)!important;}
+:is([data-baseweb="input"],[data-baseweb="select"]>div,[data-testid="stNumberInputContainer"]) {border:1px solid var(--line-strong)!important;}
+[data-testid="stTooltipHoverTarget"] button {background:transparent!important;border:0!important;color:var(--muted)!important;}
+[data-testid="stTooltipHoverTarget"] svg {stroke:var(--muted)!important;}
 '''
 
 
@@ -181,6 +186,11 @@ def theme(motion=True, mode=None):
     [data-testid="stMain"] [class*="st-key-card_"] {background:var(--surface);border:1px solid var(--line)!important;border-radius:4px;}
     .stApp :is([data-testid="stExpander"] details,[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"],[data-testid="stFileUploaderDropzone"],button) {border-radius:4px!important;}
     [data-testid="stMain"] [data-testid="stDataFrame"] {background:var(--surface);border:1px solid var(--line);border-radius:4px;overflow:hidden;}
+    [data-testid="stTable"] table {width:100%;background:var(--surface);border:1px solid var(--line)!important;border-collapse:collapse;font-size:.88rem;font-variant-numeric:tabular-nums;}
+    [data-testid="stTable"] :is(th,td) {border:0!important;border-bottom:1px solid var(--line)!important;padding:8px 12px!important;color:var(--ink);text-align:right!important;}
+    [data-testid="stTable"] :is(th,td):first-child {text-align:left!important;}
+    [data-testid="stTable"] tr:last-child td {border-bottom:0!important;}
+    [data-testid="stTable"] th, [data-testid="stTable"] th p {color:var(--muted)!important;font-size:.78rem;font-weight:600;}
     div[data-testid="stHorizontalBlock"] {gap:1.05rem;}
     /* Hover changes colour only; press gives the feedback. */
     button {transition:transform .1s ease-out,background-color .15s,border-color .15s,color .15s,box-shadow .15s!important;}
@@ -217,7 +227,15 @@ def theme(motion=True, mode=None):
     @keyframes lamp-glow {0%,100% {opacity:.45;}50% {opacity:1;}}
     @keyframes firefly-drift {0%,100% {opacity:0;transform:translate(0,0);}35% {opacity:.75;}65% {opacity:.45;transform:translate(10px,-24px);}}
     @keyframes steam-rise {0% {opacity:0;transform:translate(0,5px) scale(.8);}25% {opacity:.6;}100% {opacity:0;transform:translate(-10px,-40px) scale(1.3);}}
-    @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}[data-testid="stMetricValue"] {font-size:1.7rem;}.page-head h1 {font-size:2.1rem!important;}}
+    @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}.page-head h1 {font-size:2.1rem!important;}
+      /* Metric rows: two compact cards per line instead of one tall card each. */
+      [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {flex-flow:row wrap!important;gap:.6rem!important;}
+      [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {flex:1 1 calc(50% - .3rem)!important;min-width:calc(50% - .3rem)!important;}
+      [data-testid="stMetric"] {min-height:0;padding:11px 12px 9px;}
+      [data-testid="stMetricValue"] {font-size:1.35rem;}
+      /* Page tabs: one line that scrolls sideways, fading at the right edge. */
+      .st-key-view [role="radiogroup"] {flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;mask-image:linear-gradient(90deg,#000 82%,transparent);}
+      .st-key-view [role="radiogroup"] label {flex:0 0 auto;white-space:nowrap;}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
     '''
     # shortcut: nested CSS needs Chrome 120 / Safari 17.2+; older browsers lose the dark widget styles, prefix each rule if that matters.
@@ -233,7 +251,10 @@ def theme(motion=True, mode=None):
 
 
 def page_header(page="Overview"):
-    titles = {"Overview": "How your portfolio has performed over the selected period.",
+    titles = {"Risk Detective": "Inspect a drawdown, test a hypothesis, and keep the evidence.",
+              "AI studio": "Explore research questions with your chosen teaching character.",
+              "Portfolio game": "Three company cards, fifteen minutes, and a written investment plan.",
+              "Overview": "How your portfolio has performed over the selected period.",
               "Time Machine": "Replay two allocations through the same history, one day at a time.",
               "Risk & allocation": "Where your money sits, and where your risk actually comes from.",
               "Stress lab": "Historical losses, custom shocks, and resampled paths.",
@@ -377,8 +398,13 @@ def money(value, symbol, decimals=0, signed=False):
 
 def updown(value):
     """Table text color: palette green for gains, rust for losses."""
-    p = palette("light")  # tables keep a light paper card in dark mode too
+    p = palette()
     return "" if pd.isna(value) or value == 0 else f"color:{p['rust'] if value < 0 else p['primary']}"
+
+
+def table(data, where=st):
+    """Small tables render as HTML so CSS can theme them in both modes; st.dataframe's canvas cannot be restyled."""
+    where.table((data if isinstance(data, Styler) else data.style).hide(axis="index"))
 
 
 def pct(value, decimals=1):

@@ -1,0 +1,43 @@
+# Fast Vercel edition
+
+The normal entry page and workspace are native HTML/CSS/JavaScript. They do not import Stlite, download a Python interpreter, install Python packages, or request market data during homepage startup. Source modules are intentionally dependency-free; charts are SVG. No hosted fonts, analytics scripts or third-party UI bundles are needed.
+
+The homepage content is present in the initial HTML and remains readable with JavaScript disabled. Room controls use a small deferred module. Research and learning code load on demand, with same-origin prewarming on intentional hover/focus. The initial study uses a small fixed invented-price example packaged at build time. API calls happen only when a user requests market prices or AI functionality.
+
+## Build and hosting
+
+Install requirements-build.txt, then run python web/build.py. The build converts the original room PNG to desktop/mobile WebP, hashes module/CSS/image filenames, rewrites related imports, and writes dist/performance-manifest.json with transfer-size evidence. Vercel serves dist as static content and runs only the Node price and AI endpoints. HTML revalidates; content-versioned assets have long-lived immutable caching. No Python function is on the homepage request path.
+
+The source branch remains codex-deployments. A Git push alone does not prove which deployment or production alias is serving it. Verify exact commit and hostname after a deployment. The Vercel project originally served vercel-notebook-hosting; the collaborator's branch is not modified by this work.
+
+## Research behavior
+
+Overview, replay, case files, monthly/rolling diagnostics, chronological allocation trials, transfer experiments, current risk contributions/correlations, one-period shocks, joint block resampling, daily-price/holdings imports, strict research-workspace restore, evidence and report exports run in native code. Expensive resampling runs in a worker so it does not block page input.
+
+The engine follows the Python reference for daily simple returns, self-financing trading fees on buys and sells, rebalance timing, sample volatility, geometric growth, daily risk-free conversion, signed empirical loss quantiles, fractional-tail expected shortfall and drawdown including starting capital. A cross-language regression checks 12 combinations of fees, policies and calendars. Native inputs reject missing price cells explicitly; the Python notebook can trim incomplete edges before validation. Price-provider loading trims edge dates to common complete history and rejects interior missing values.
+
+Workspace JSON uses the original version-1 format and recomputes results. It rejects duplicate JSON keys and invalid/nonfinite inputs. ZIP exports are verified with Python's ZIP reader. Raw user text is escaped in HTML exports and displayed as text in chat. Company cards contain broad teaching labels, not current security research. Game timing is browser-reported and is not competitive anti-cheating.
+
+The separate /classic/ route retains the original full Python notebook and additional original workflow details, including its familiar presentation and controls. It is explicitly opt-in and still has a heavy runtime startup. No normal homepage or workspace navigation loads that route. Native and Python session states are separate; use a research-workspace download to move inputs between them. Native AI uses the server endpoint; never put an API key into browser Python.
+
+## AI configuration
+
+Set OPENAI_API_KEY and optionally OPENAI_MODEL in the Vercel project's server environment variables and redeploy. The default model is gpt-4.1-mini. These are not NEXT_PUBLIC variables and are never built into native assets. Streamlit secrets files do not configure the native Vercel endpoint.
+
+The endpoint exposes only an enabled flag on GET. POST requires explicit consent and validates the character, input size and game allocation. It uses server-owned instructions, no tools, store=false, bounded output, timeout, no redirects, sanitized errors, per-session/process request counters and concurrency limits. Those counters are process-local and reset on restart; they are not durable authentication or a spending guarantee. Provider policies and project spending controls still apply. There are no fake live replies when disconnected.
+
+## Performance verification
+
+The browser workflow builds with Pillow, runs native unit tests and Playwright Chromium, checks desktop/mobile layouts, verifies a JavaScript-disabled homepage, exercises research/chat/game workflows, and rejects runtime/Wasm/package/CDN requests in normal navigation. Budgets cap initial CSS+shell gzip bytes and desktop/mobile image sizes. The full Python regression suite still runs separately, including cross-language arithmetic.
+
+These tests demonstrate architecture and local browser behavior; localhost timing is not a promise about an arbitrary user's device or network. Network travel, uncached images, requested market data and AI generation take real time. Device-level visual review and real public-network measurements must be distinguished from the automated checks.
+
+Resampling starts from the selected starting/latest allocation, restores the original target under rebalancing, and approximates future months with fixed 21-observation (252 calendar) or 30-observation (365 calendar) intervals. Native dark mode preserves a separate appearance preference; research data are not persisted in browser storage.
+
+Before the optional idle-warmup refinement, the measured build payload was: initial homepage HTML + CSS + shell total 7,240 gzip bytes; desktop room art 88,922 bytes and mobile room art 27,622 bytes. Local Chromium checks confirmed a readable JavaScript-disabled homepage, no runtime/package/CDN requests in normal navigation, responsive mobile layout and functional research/chat/game flows. The user chose codex-deployments as the intended public source after a concurrent main deployment replaced the initial native release, but production branch tracking was not verified. The tested initial native build was manually promoted; later idle-warmup source changes remain a separate branch update until their deployment is verified. Public-browser verification is triggered by explicit updates to web/live-check.json, rather than polling production on every unrelated change.
+
+After the homepage load, an idle task warms same-origin research modules and the local invented demo so the first notebook opening avoids extra download trips. It skips hidden tabs, Save-Data mode and reported 2G connections. It does not fetch markets, contact AI or block the initial homepage. A late demo response cannot replace an uploaded/restored study.
+
+Current handoff: the user asked to stop hosting/performance setup changes and push the completed branch work. No automatic domain-assignment setting was changed. The initial native release passed an anonymous public-browser check (352 ms first contentful paint in one GitHub-runner session); later branch builds pass offline/native browser checks but should not be assumed published. The public check intentionally fails a build-revision mismatch if its requested branch build is not the live release.
+
+Workspace quality-of-life update: research annotation drafts stay with their study/date/experiment in the current tab, including when changing views. Replay adds date jumping (first observation on/after a requested date), previous/next controls, pace selection, a deepest-drawdown shortcut, and aligned timeline export; note focus pauses playback. Evidence adds persistent filters, filtered JSON/index downloads, readable note previews and one-step undo of removal without exceeding the 12-record limit. No new runtime dependency or page is added. Refresh still clears session data.

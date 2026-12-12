@@ -10,15 +10,19 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import theme, chart_colors, palette, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio, money, updown, SYMBOLS
+from presentation import theme, chart_colors, palette, table, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio, money, updown, SYMBOLS
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
 from time_machine import render_time_machine
-from notebook_tools import glossary, date_shortcuts, day_extremes, research_notes
+from risk_detective import render_detective
+from research_workspace import restore_panel, save_panel
+from ai_studio import render_studio, portfolio_context
+from portfolio_game import render_game
+from notebook_tools import glossary, source_shortcuts, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")  # auto: open on desktop, closed on phones
 notebook_open = st.session_state.get("notebook_open", False)
 theme(motion=(st.session_state.get("scene_motion", True) and not st.session_state.get("focus_mode", False))
       if notebook_open else not st.session_state.get("landing_paused", False))
@@ -52,14 +56,37 @@ with st.container(key="workspace"):
     with st.sidebar:
         st.button("Portfolio Lab", key="back_home", on_click=lambda: st.session_state.update(notebook_open=False), help="Back to the window. Your work is kept.")
         st.markdown('<div class="brand-small">THE AFTER-HOURS NOTEBOOK</div>', unsafe_allow_html=True)
-        # Created here so it survives an early st.stop(); CSS order moves it to the sidebar's end.
         with st.container(key="display_prefs"), st.expander("Display"):
-            st.toggle("Scene motion", value=True, key="scene_motion", help="Pause interface transitions. Your system’s reduced-motion setting is also respected.")
-            st.toggle("Focus mode", value=False, key="focus_mode", help="Hide the analyst's notes. All calculations and controls stay.")
-            st.toggle("Dark mode", value=False, key="dark_mode", help="Switch the notebook to the dark green-and-gold palette. Data tables keep a light paper card.")
+            st.toggle("Scene motion", value=True, key="scene_motion", help="Pause interface transitions and respect reduced-motion preferences.")
+            st.toggle("Focus mode", value=False, key="focus_mode", help="Hide analyst notes while keeping calculations and controls.")
+            st.toggle("Dark mode", value=False, key="dark_mode")
+        desk_mode = st.radio("Desk mode",["Research notebook","AI studio","Portfolio game"],key="desk_mode")
+    for character_key in ("studio_character","game_character"):
+        if character_key in st.session_state:
+            st.session_state[character_key] = st.session_state[character_key]
+    if desk_mode != "Research notebook":
+        # Keep research controls when their widgets are temporarily off-screen.
+        keep = {"source","calendar","allocation_units","currency_label","starting_capital","rebalance",
+                "fee_bps","risk_free_percent","loss_confidence","comparison_asset","view","stress_basis",
+                "studio_character","game_character"}
+        prefixes = ("preset_","holding_","capital_","range_","fork_input_","timeline_b_","replay_cursor_",
+                    "lens_window_","lens_budget_","lens_selected_","window_note_",
+                    "transfer_from_","transfer_to_","transfer_amount_","transfer_note_","transfer_checkpoint_")
+        for stored_key in list(st.session_state):
+            if stored_key in keep or stored_key.startswith(prefixes):
+                st.session_state[stored_key] = st.session_state[stored_key]
+        if st.session_state.get("_active_replay"):
+            st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
+        page_header(desk_mode)
+        if desk_mode == "AI studio":
+            render_studio(st.session_state.get("_assistant_context"))
+        else:
+            render_game()
+        st.stop()
+    with st.sidebar:
         st.divider()
-        st.subheader("01  ·  Start with prices", anchor=False)
-        mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio"], key="source")
+        st.subheader("01  ·  Start with prices")
+        mode = st.selectbox("Price source", ["Demo data", "Market data", "Upload CSV", "Import portfolio", "Saved workspace"], key="source")
         calendar = st.selectbox("Market calendar", ["Weekday markets · 252", "Every-day markets · 365"], key="calendar",
                                 help="Use 252 for daily weekday securities. Use 365 for every-day markets. A label does not convert or fill prices.")
         ppy = 252 if calendar.endswith("252") else 365
@@ -75,8 +102,25 @@ with st.container(key="workspace"):
                 try:
                     prices = load_csv(upload.getvalue(), ppy)
                     source = "Uploaded CSV · " + upload.name
+                    st.session_state["_retained_price_csv"] = {"data":upload.getvalue(),"name":upload.name}
                 except ValueError as exc:
                     st.error(str(exc))
+            elif st.session_state.get("_retained_price_csv"):
+                retained = st.session_state["_retained_price_csv"]
+                try:
+                    prices = load_csv(retained["data"],ppy)
+                    source = "Uploaded CSV · "+retained["name"]
+                    st.caption("Using your last valid price CSV from this session. Upload a new file to replace it.")
+                    st.button("Forget retained price CSV",key="forget_price_csv",on_click=lambda:st.session_state.pop("_retained_price_csv",None))
+                except ValueError as exc:
+                    st.error(str(exc))
+        elif mode == "Saved workspace":
+            restored_data = st.session_state.get("_restored_workspace")
+            if restored_data and restored_data["settings"]["periods_per_year"] == ppy:
+                prices, source = restored_data["prices"], restored_data["source"]
+                st.caption("Using saved prices. Source labels are supplied by the file; prices are not refreshed from a provider.")
+            elif restored_data:
+                st.info("Restore the workspace again, or choose its original calendar.")
         elif mode == "Market data":
             with st.form("market_request"):
                 tickers_text = st.text_input("Ticker symbols", "SPY, QQQ, IEF, GLD")
@@ -104,17 +148,20 @@ with st.container(key="workspace"):
             elif loaded:
                 st.info("Reload prices for the selected market calendar.")
 
-    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report"],
+    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk Detective", "Risk & allocation", "Stress lab", "Data & report"],
                     horizontal=True, label_visibility="collapsed", key="view")
     page_header(page)
+    source_shortcuts()
+    restore_panel(expanded=mode == "Saved workspace" and prices is None)
+    restored = st.session_state.get("_restored_workspace") if mode == "Saved workspace" else None
 
     imported = render_import(market_data, ppy) if mode == "Import portfolio" else None
     if imported:
         prices, source, fetched_at = imported["prices"], imported["source"], imported["fetched"]
 
     if prices is None:
-        st.info("Upload a holdings CSV above, review its mapping, and apply it to begin." if mode == "Import portfolio" else "Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
-        with st.container(border=True, key="card_start"):
+        st.info("Upload a holdings CSV above, review its mapping, and apply it to begin." if mode == "Import portfolio" else "Open a research workspace in Save & resume research above." if mode == "Saved workspace" else "Load historical prices or upload a daily-price CSV to begin. The demo is available at any time.")
+        with st.container(border=True):
             section("Start with a question", "A research workflow, from data to evidence.")
             st.write("1. Load adjusted prices and enter your allocation.\n2. Compare performance, drawdowns, and risk concentration.\n3. Stress the latest holdings and download the observations behind the results.")
         st.stop()
@@ -131,14 +178,18 @@ with st.container(key="workspace"):
         st.subheader("02  ·  Your mix", anchor=False)
         mixes = {"Balanced example": [.4, .2, .3, .1], "Growth example": [.4, .4, .1, .1],
                  "Defensive example": [.2, .1, .5, .2]} if mode == "Demo data" else {}
-        preset = st.selectbox("Starting mix", (["Imported mix"] if imported else list(mixes)) + ["Equal weight"], key=f"preset_{identity}")
+        preset = st.selectbox("Starting mix", (["Imported mix"] if imported else ["Restored mix"] if restored else list(mixes)) + ["Equal weight"], key=f"preset_{identity}")
         initial = np.asarray(mixes.get(preset, np.repeat(1 / prices.shape[1], prices.shape[1])))
         if imported and preset == "Imported mix":
             initial = (imported["values"] / imported["values"].sum()).to_numpy()
             st.caption("Starting mix comes from your last applied import. You can adjust it below.")
-        units = st.radio("Enter allocation as", ["Percentages", "Position values"], horizontal=True)
-        currency = st.selectbox("Display currency", ["USD", "EUR", "GBP", "INR", "Units"], help="Changes labels only, not exchange rates. All prices must already share one currency.")
-        symbol = SYMBOLS[currency]
+        if restored and preset == "Restored mix":
+            initial = np.asarray(restored["weights"])
+            st.caption("Starting weights come from the opened workspace. You can edit them below.")
+        units = st.radio("Enter allocation as", ["Percentages", "Position values"], horizontal=True, key="allocation_units")
+        currency = st.selectbox("Display currency", ["USD", "EUR", "GBP", "INR", "Units"], key="currency_label")
+        symbol = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹", "Units": ""}[currency]
+        st.caption("All prices must already use the same currency. This setting changes labels, not exchange rates.")
         entries = []
         with st.expander("Edit asset allocations", expanded=True):
             cols = st.columns(2)
@@ -166,26 +217,29 @@ with st.container(key="workspace"):
         st.divider()
         st.subheader("03  ·  Costs & assumptions", anchor=False)
         rebalance = st.selectbox("Rebalancing", ["Buy and hold", "Monthly", "Daily"], key="rebalance")
-        fee_bps = st.number_input("Cost per dollar traded (basis points)", min_value=0., max_value=100., value=0., step=1.,
+        fee_bps = st.number_input("Cost per dollar traded (basis points)", min_value=0., max_value=100., value=0., step=1., key="fee_bps",
                                   help="10 bps = 0.10% on each dollar bought or sold at rebalancing. Initial purchases are excluded.")
         with st.expander("Risk assumptions"):
-            risk_free = st.number_input("Annual risk-free rate (%)", min_value=-5., max_value=30., value=4., step=.25) / 100
+            risk_free = st.number_input("Annual risk-free rate (%)", min_value=-5., max_value=30., value=4., step=.25, key="risk_free_percent") / 100
             confidence = st.select_slider("Historical loss confidence", options=[.90, .95, .99], value=.95,
-                                           format_func=lambda x: f"{x:.0%}")
-        st.divider()
-        st.subheader("04  ·  Period & comparison", anchor=False)
-        date_shortcuts(clean.index, f"range_{identity}")
-        chosen = st.date_input("Analysis date range", value=(clean.index[0].date(), clean.index[-1].date()),
-                               min_value=clean.index[0].date(), max_value=clean.index[-1].date(), key=f"range_{identity}")
-        compare_asset = st.selectbox("Compare against", [None] + list(clean.columns),
-                                     format_func=lambda c: "Equal weight · same assets" if c is None else f"{c} · single asset",
-                                     help="Equal weight uses the same assets, rebalancing, and cost assumptions. A single-asset comparison is buy and hold with no rebalancing costs.")
-        glossary()
+                                           format_func=lambda x: f"{x:.0%}", key="loss_confidence")
+        st.caption("No trades here. Just a place to check your thinking.")
 
     if weights_error:
         st.error(weights_error)
         st.stop()
 
+    with st.sidebar:
+        st.subheader("04  ·  Period & comparison", anchor=False)
+        left, right = st.columns([2, 1])
+        with left:
+            date_shortcuts(clean.index, f"range_{identity}")
+            chosen = st.date_input("Analysis date range", value=(clean.index[0].date(), clean.index[-1].date()),
+                                   min_value=clean.index[0].date(), max_value=clean.index[-1].date(), key=f"range_{identity}")
+        with right:
+            compare_asset = st.selectbox("Compare against", [None] + list(clean.columns),
+                                         format_func=lambda c: "Equal weight · same assets" if c is None else f"{c} · single asset", key="comparison_asset")
+        glossary()
     if len(chosen) != 2:
         st.info("Choose both a start and an end date.")
         st.stop()
@@ -210,6 +264,7 @@ with st.container(key="workspace"):
                 "loss_confidence": confidence, "periods_per_year": ppy,
                 "analysis_start": str(chosen[0]), "analysis_end": str(chosen[1]),
                 "research_notes": st.session_state.get("_research_notes", "")}
+    st.session_state["_assistant_context"] = portfolio_context(result,weights,settings)
 
     notices = []
     if mode == "Demo data":
@@ -224,14 +279,17 @@ with st.container(key="workspace"):
         notices.append("One or more asset moves exceed 50% in a day. Check splits, adjustments, or data errors before interpreting risk.")
     if fetched_at and (datetime.now(timezone.utc) - datetime.fromisoformat(fetched_at)).days > 0:
         notices.append("These prices were fetched more than a day ago. Reload market data for a fresh provider response.")
-    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "MARKET HISTORY")}</span>'
+    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "SAVED WORKSPACE" if mode == "Saved workspace" else "MARKET HISTORY")}</span>'
                 f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span>'
                 + ''.join(f'<span>· {escape(n)}</span>' for n in notices) + '</div>', unsafe_allow_html=True)
 
     if (page != "Time Machine" or not notebook_open) and st.session_state.get("_active_replay"):
         st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
-
     if page == "Overview":
+        replay_link, detective_link, save_link = st.columns(3)
+        replay_link.button("Replay this mix", key="overview_replay", on_click=lambda: st.session_state.update(view="Time Machine"), width="stretch")
+        detective_link.button("Open a Risk Detective case →", key="open_detective", on_click=lambda: st.session_state.update(view="Risk Detective"), help="Investigate drawdowns and test an allocation hypothesis on a later time period.", width="stretch")
+        save_link.button("Save & export", key="overview_save", on_click=lambda: st.session_state.update(view="Data & report"), width="stretch")
         cols = st.columns(4)
         cols[0].metric("Ending value", money(value * (1 + m['total_return']), symbol),
                        f"{m['total_return']:+.1%} over sample", help="Starting value compounded through the selected daily portfolio returns, after selected rebalancing costs.")
@@ -246,7 +304,7 @@ with st.container(key="workspace"):
         left, middle, right = st.columns(3)
         with left:
             delta = m["total_return"] - cm["total_return"]
-            note(f"{delta * 100:+.1f} percentage points", f"Total return versus {compare_label} on identical observation dates.", "RETURN COMPARISON")
+            note(f"{delta * 100:+.1f} percentage points".replace("-", "−"), f"Total return versus {compare_label} on identical observation dates.", "RETURN COMPARISON")
         with middle:
             share = result.current_contributions["Risk share"]
             if share.notna().any():
@@ -274,7 +332,7 @@ with st.container(key="workspace"):
             frame = pd.DataFrame({"Current": [m["total_return"], m["annualized_volatility"], m["max_drawdown"]],
                                   "Pinned": [baseline_m["total_return"], baseline_m["annualized_volatility"], baseline_m["max_drawdown"]]},
                                  index=["Total return", "Annualized volatility", "Maximum drawdown"])
-            st.dataframe(frame.rename_axis("Measure").reset_index().style.format("{:.1%}", subset=["Current", "Pinned"]), width="stretch", hide_index=True)
+            table(frame.rename_axis("Measure").reset_index().style.format("{:.1%}", subset=["Current", "Pinned"]))
             st.button("Clear pinned comparison", key="clear_pin", on_click=lambda: st.session_state.pop(pin_id, None))
 
         with st.expander("Five best and worst days"):
@@ -285,18 +343,21 @@ with st.container(key="workspace"):
             b.markdown("**Best days**")
             for col, days in [(a, worst), (b, best)]:
                 days = days.set_axis(days.index.strftime("%d %b %Y")).rename_axis("Date").reset_index()
-                col.dataframe(days.style.format({"Daily return": "{:.2%}", "Change on starting value": lambda x: money(x, symbol, 2, True)})
-                              .map(updown, subset=["Daily return", "Change on starting value"]), width="stretch", hide_index=True)
+                table(days.style.format({"Daily return": lambda x: pct(x, 2), "Change on starting value": lambda x: money(x, symbol, 2, True)})
+                      .map(updown, subset=["Daily return", "Change on starting value"]), col)
 
     elif page == "Time Machine":
         render_time_machine(result, weights, value, settings, context_id)
+
+    elif page == "Risk Detective":
+        render_detective(result, weights, value, settings, context_id)
 
     elif page == "Risk & allocation":
         left, right = st.columns([1, 1.25])
         with left, st.container(border=True, key="card_capital"):
             section("Share of capital vs. share of risk", "Latest weights estimated at the end of your historical sample.")
-            table = result.current_contributions.copy()
-            compare_weights = table[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
+            contributions = result.current_contributions.copy()
+            compare_weights = contributions[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
             plot(px.bar(compare_weights, barmode="group", labels={"value": "Share", "index": "", "variable": ""}), percent=True, height=280)
         with right, st.container(border=True, key="card_correlation"):
             section("Correlation of daily returns", "Correlation of aligned daily asset returns. Undefined cells are blank.")
@@ -310,8 +371,8 @@ with st.container(key="workspace"):
         analyst_note(page, result, cm, compare_label, confidence, symbol, value)
         section("Weight, risk share, and value by holding")
         holdings = pd.DataFrame({"Starting weight": weights, "Latest weight": current_weights,
-                                 "Risk share": table["Risk share"], "Latest value": value * (1 + m["total_return"]) * current_weights}, index=result.prices.columns)
-        st.dataframe(holdings.rename_axis("Asset").reset_index().style.format({"Starting weight": "{:.1%}", "Latest weight": "{:.1%}", "Risk share": "{:.1%}", "Latest value": lambda x: money(x, symbol, 2)}, na_rep="Undefined"), width="stretch", hide_index=True)
+                                 "Risk share": contributions["Risk share"], "Latest value": value * (1 + m["total_return"]) * current_weights}, index=result.prices.columns)
+        table(holdings.rename_axis("Asset").reset_index().style.format({"Starting weight": "{:.1%}", "Latest weight": "{:.1%}", "Risk share": "{:.1%}", "Latest value": lambda x: money(x, symbol, 2)}, na_rep="Undefined"))
         section(f"Rolling volatility vs. {compare_label}", "Trailing estimates use only data up to each plotted date.")
         window = st.selectbox("Rolling window (observations)", [x for x in [21, 63, 126, 252] if x <= len(result.portfolio)])
         rolling = pd.concat([rolling_volatility(result.portfolio, window, ppy).rename("Your portfolio"),
@@ -328,10 +389,10 @@ with st.container(key="workspace"):
             display = pd.DataFrame({"Measure": ["Total return", "Annualized volatility", "Drawdown", "Sharpe ratio", "Sortino ratio"],
                                     "Your portfolio": [m[k] for k in keys], compare_label: [cm[k] for k in keys]})
             cols = ["Your portfolio", compare_label]  # numbers stay numeric so they right-align; rows 0-2 are percents, 3-4 ratios
-            st.dataframe(display.style.format(pct, subset=(slice(0, 2), cols)).format(ratio, subset=(slice(3, 4), cols)), width="stretch", hide_index=True)
+            table(display.style.format(pct, subset=(slice(0, 2), cols)).format(ratio, subset=(slice(3, 4), cols)))
             st.caption(f"Ratios use a {risk_free:.2%} annual risk-free rate; — means undefined.")
         with st.expander("Standalone asset performance"):
-            st.dataframe(assets.reset_index().style.format("{:.1%}", subset=list(assets.columns)), width="stretch", hide_index=True)
+            table(assets.reset_index().style.format("{:.1%}", subset=list(assets.columns)))
             scatter = px.scatter(assets.reset_index(), x="Annualized volatility", y="Annualized return", text="Asset")
             scatter.update_traces(marker=dict(size=12), textposition="top center")
             scatter.update_xaxes(tickformat=".0%")
@@ -442,9 +503,10 @@ with st.container(key="workspace"):
         source_table = pd.DataFrame({"Detail": [source, fetched_at or "Not fetched from a provider", currency, rebalance,
                                                f"{fee_bps:g} bps per dollar traded", f"{risk_free:.2%}", f"{confidence:.0%}", str(result.dropped_dates)]},
                                     index=["Source", "Fetched at (UTC)", "Currency label", "Rebalancing", "Rebalancing costs", "Annual risk-free rate", "Historical confidence", "Incomplete edge rows trimmed"])
-        st.dataframe(source_table.rename_axis("Setting").reset_index(), width="stretch", hide_index=True)
+        table(source_table.rename_axis("Setting").reset_index())
         research_notes()
-        section("Download the research pack")
+        save_panel(clean, result, weights, settings, compare_asset)
+        section("Download your research pack")
         extra, sim_metadata = {}, None
         saved = st.session_state.get(f"simulation_{context_id}")
         if saved:
@@ -462,6 +524,8 @@ with st.container(key="workspace"):
                 extra["stress_scenario.csv"] = saved_stress["table"]
         settings["replay_discoveries"] = [item for item in st.session_state.get("_replay_discoveries", [])
                                             if item["settings"]["dataset_id"] == identity]
+        settings["detective_cases"] = [item for item in st.session_state.get("_detective_cases", [])
+                                      if item["settings"]["dataset_id"] == identity]
         archive, report_json, report_html = report_bundle(result, settings, weights, comparison, compare_label, extra, sim_metadata)
         download("Download complete research pack (.zip)", archive, "portfolio_research.zip", "application/zip")
         st.caption("Includes the offline report, settings, prices, daily results and saved scenarios. Uploaded price data is included: review before sharing.")

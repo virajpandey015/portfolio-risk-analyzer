@@ -1,12 +1,14 @@
+> **Vercel edition:** The fast homepage and everyday workspace now use native HTML/CSS/JavaScript, with on-demand research and AI/game modules. The full Python notebook is retained at /classic/ as an optional compatibility view. See [NATIVE_WEB.md](NATIVE_WEB.md) for build, feature scope, performance checks and Vercel AI setup.
+
 # Portfolio Lab
 
 A small, auditable portfolio research app. Load adjusted daily prices, enter holdings, compare historical outcomes, investigate current risk, stress the allocation, and download the evidence behind the analysis.
 
-**Public app:** : https://portfolio-notebook-lab.vercel.app/
+**Public app:** https://portfolio-notebook-lab.vercel.app/
 
 ## Run
 
-Use Python 3.11 or 3.12. The hosted app uses Python 3.12. 
+Use Python 3.11 or 3.12. The hosted app uses Python 3.12.
 
 ```bash
 git clone https://github.com/virajpandey015/portfolio-risk-analyzer.git
@@ -103,7 +105,7 @@ The regression suite covers independent hand calculations, rebalancing/fee timin
 
 See [AUDIT.md](AUDIT.md) for the audit findings, verification record, and remaining limits.
 
-See [DESIGN.md](DESIGN.md) for visual direction, artwork provenance, and accessibility choices. The illustrated guide uses fixed, analysis-based notes; it is not an AI chat service.
+See [DESIGN.md](DESIGN.md) for visual direction, artwork provenance, and accessibility choices. The illustrated guide uses fixed, analysis-based notes. The separate optional AI studio provides live AI chat only after the owner connects a server-side provider.
 
 ## Structure
 
@@ -129,3 +131,78 @@ Developed with AI assistance. When presenting the project, describe your own wor
 Open **Time Machine** to replay two reconstructed allocations on identical dates and costs. Playback is opt-in, with pause, restart, observation scrubbing, and retrospective landmarks. Each timeline's card shows its value and drawdown at the selected observation; the drawdown bar is scaled to the deeper of the two worst dips and is not a forecast or safety rating. Daily dollar impacts reconcile to each portfolio's change, including trading costs.
 
 Build a normalized alternative allocation, inspect where histories diverged, annotate a selected date, and save up to 12 discoveries in the session notebook. Download one discovery, the complete notebook, or both timelines. Discoveries for the active dataset are included in the research report settings. Refresh clears the session. Imported holdings and synthetic demos retain their existing limitations; replay is not actual account performance.
+
+## Risk Detective
+
+Open **Risk Detective** or use its Overview shortcut. Case files rank disjoint drawdown episodes retrospectively, including unrecovered dips. The waterfall and downloadable evidence reconcile asset and trading-cost contributions from peak to trough. These describe arithmetic contributions, not market news or economic causes. Equal-weight comparison is explicitly rebased at the case peak.
+
+The chronological challenge shows earlier-period asset statistics, locks a normalized user allocation, drawdown budget, and hypothesis, then reveals a later-period comparison. Both later portfolios start fresh at the split with equal capital and their locked target weights. Initial construction is excluded; subsequent rebalancing costs apply. At least 10 observations are required in each period.
+
+This is exploratory, not an independently unseen or certified out-of-sample test: users may already have seen later dates elsewhere and can repeat trials. Historical budget compliance is not a safety rating or future risk limit. There is no optimization or recommended allocation.
+
+Save up to 12 cases/trials in the session evidence notebook. Records retain their own dataset and assumptions, can be downloaded as JSON, and matching-dataset records appear in report settings. Cases and trials can open their comparison in Time Machine. Time Machine starts at the original history date, so its path differs from a fresh-start later-period trial.
+
+## Save and resume a research workspace
+
+In **Data & report**, name the study and download **Save research workspace** to keep validated daily prices, starting allocation/value, currency label, calendar, analysis range, comparison, rebalancing, fees, risk assumptions, and notes. **Download study card** produces a small offline HTML summary with escaped notes and actual reconstructed sample metrics.
+
+Open the JSON through **Save & resume research**, using upload or paste. Restore validates the entire input before changing the session, then recalculates results without a provider request. It rejects malformed files, duplicate JSON keys, unsupported versions, nonfinite/negative prices, invalid allocations, and unusable date ranges. Maximum file size is 5 MB; at most 20,000 dates and 12 assets are accepted.
+
+Workspaces contain portfolio and price data; share deliberately. Source labels in a file do not certify authenticity. Results embedded in arbitrary input files are not used. Cases, trial results, replay bookmarks, and simulations remain separate evidence downloads and are not imported as trusted results. A workspace preserves research inputs and notes, not accounts, credentials, broker access, or unsaved runtime state.
+
+## Review and correct a holdings import
+
+After mapping a CSV, choose **Edit symbols and amounts before applying** to correct positions inside the app. The editable table includes original holding-row numbers and an explicit Include checkbox. Cash, totals, zero positions, and unsupported rows must be excluded deliberately; invalid included rows block application and are reported together.
+
+The Ready to apply preview shows the validated normalized allocation where amounts represent values or weights. Shares remain unweighted until common-date prices are fetched. It reports excluded rows and combined duplicates, and provides a cleaned CSV containing only validated symbols and amounts. Original exports are never modified. Reset table edits discards draft corrections; only **Load prices and apply portfolio** replaces the active import after price and amount checks pass.
+
+## Calm room and notebook appearance
+
+The branch uses softer ivory surfaces, muted green accents, quieter table and chart framing, rounded controls, and more consistent spacing. Metrics and charts do not animate into place on every calculation update. Navigation and focus outlines remain native, and reduced-motion preferences disable decorative animation.
+
+The homepage adds low-intensity starlight and drifting motes to its existing train smoke, tea steam, cloud drift, and lamp glow. Smoke and ambient details remain anchored to the artwork's crop/pan plane. Motion is deliberately slow; nothing blinks rapidly or plays sound. Pause stops the scene, and a session-only room-light button cycles Evening, Warm lamp, and Moonlit artwork grades without changing portfolio data or calculations. Smaller headings and a two-column ambience-control row leave more room on narrow or short screens.
+
+Browser tools were unavailable during this styling pass; GitHub checks can verify application regressions, not final visual alignment or device rendering. The separate branch still needs a configured preview deployment for live visual review.
+
+## Homepage research paths and optional rain
+
+Below the illustrated cover, three native, keyboard-accessible entry cards lead to Time Machine, Risk Detective, and saving/exporting a study. These shortcuts preserve the current data source and allocation. A fresh notebook starts with the explicitly labeled invented demo. Overview also links directly to replay, investigation, and export.
+
+A session-only **Rain at the window** option adds sparse decorative streaks inside the artwork's window region. A faint sky trail appears occasionally, alongside the existing smoke, steam, stars, and drifting motes. Both follow the scene pause control and reduced-motion preference. Rain does not represent live weather or portfolio risk. There are no new audio, external media, or tracking requests.
+
+As with the previous visual pass, branch tests verify behavior and regression checks; browser tools are still unavailable for device-level visual review. The branch preview is not yet connected to hosting.
+
+
+### Consistency Lens
+Inside Risk Detective, the Consistency lens shows a monthly return calendar and rolling-window evidence. Monthly cells compound available daily portfolio returns, including modeled rebalancing costs; missing months remain blank and sample-edge months may be partial. Calendar completeness is not certified.
+
+Rolling windows slice the existing reconstructed path and retain its holdings drift and modeled fees. They do not restart investments. Each window measures return, annualized daily volatility, and drawdown from its own running peak (including its starting value). Choose a window length and a drawdown budget, inspect notable intervals, replay an interval end in Time Machine, and save annotated findings to the evidence notebook or download JSON/CSV evidence. Reports include saved findings for the current dataset.
+
+Intervals overlap and are selected retrospectively. Counts are descriptive sample evidence, not independent trials, probabilities, forecasts, or future loss limits.
+
+
+### Tradeoff Lab and searchable evidence
+Risk Detective's Tradeoff lab moves an explicit fraction of starting capital from one existing asset to another, preserving the other allocations. It reconstructs the experiment over the same dates with the same capital, rebalance policy, fees, risk-free rate, confidence, and calendar. Compare return, drawdown, volatility, ending value, nominal modeled rebalance costs, the wealth path, and the experiment-minus-original value gap. This does not model a live-account trade today or initial purchase costs.
+
+The rough-day diagnostic selects the original path's lowest 5% of daily returns (rounded up, deterministic ties) and inspects the experiment on those same dates. Such dates may be positive in a rising sample. Counts and average daily return differences are retrospective diagnostics, not protection claims or probabilities. No optimized allocation or combined winner score is produced.
+
+Save the allocation experiment with its inputs and findings, replay the two allocations in Time Machine, and download comparison paths, rough-day evidence, or the complete experiment. The evidence notebook now searches complete saved records, filters by finding type or dataset, supports removing individual findings, and exports both filtered JSON and a CSV index. All 12 session findings keep their own assumptions; matching datasets alone does not make records directly comparable.
+
+
+The comparison also shows both drawdown paths, the longest consecutive stretch behind the original (in observations, excluding the shared start), observations ahead, and the lowest relative wealth gap. Relative gap means experiment wealth / original wealth minus one and is distinct from drawdown. Replay checkpoints include the last observation and the lowest/highest nominal wealth-gap dates; these extrema are identified retrospectively.
+
+
+## AI studio and portfolio card game
+
+Use the sidebar's **Desk mode** to open **AI studio** or **Portfolio game**, even without loaded market data. The studio offers eight editable teaching characters with separate conversations, optional previewed research-summary context, and click-to-listen browser speech. Different explanation depths share the same model and accuracy standard.
+
+In the game, reveal three of ten randomly dealt company cards, allocate an imaginary $10,000 including optional cash, and write a plan against a 15-minute countdown. Lock the plan, then ask the selected AI character for strengths, gaps, and a revision task. Overtime is labeled practice. There are no trades, quotes, predicted performance scores, or automatic winners.
+
+Live answers require an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Drafts, chats, customizations, and rounds are session-only; downloads preserve them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.
+
+
+## Shared live website and Varun’s interface improvements
+
+Both collaborators can push directly to `codex-deployments`; successful production builds automatically update https://portfolio-notebook-lab.vercel.app/. Pull the latest branch before starting. Work in `web/` for the fast public interface and `api/` for server endpoints. Python interface changes appear in the optional `/classic/` notebook. Other branches keep preview builds until their changes are integrated here.
+
+Varun’s earlier paper-card design, sans-serif section labels and numbers, calmer button interactions, readable dark-mode controls/tables/charts, true minus and currency formatting, mobile navigation and metric layout, and fixed-frame replay are integrated into the native website. The original Python presentation and replay improvements are retained in the full notebook, alongside the newer research, import, AI and game tools. Analyst notes are calculated from study data; they are not AI responses or advice.
