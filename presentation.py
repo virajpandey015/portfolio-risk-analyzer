@@ -186,7 +186,7 @@ def theme(motion=True, mode=None):
     .folio-stamp {display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line-strong);border-radius:50%;color:var(--muted);}
     .folio-stamp.opened {border-color:var(--primary);color:var(--primary);background:var(--stamp-open-bg);transform:rotate(-9deg);}
     .folio-stamp.current {background:var(--primary-strong);color:var(--on-primary);transform:rotate(6deg);}
-    .page-head {border-bottom:1px solid var(--line-strong);padding:10px 0 22px;margin-bottom:14px;}
+    .page-head {border-bottom:1px solid var(--line-strong);padding:4px 0 16px;margin-bottom:6px;}
     .page-head h1 {font-family:Georgia,serif!important;font-weight:500!important;font-size:2.8rem!important;line-height:1.05!important;letter-spacing:-1px;color:var(--ink-strong);margin:0 0 10px!important;padding:0!important;}
     .page-head p {color:var(--muted);font-size:1.05rem;margin:0;max-width:640px;}
     .st-key-analyst_note {border-left:1px solid var(--accent);padding:2px 0 2px 18px;margin:6px 0 10px;gap:0!important;}
