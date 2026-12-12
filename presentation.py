@@ -96,8 +96,6 @@ _DARK_WIDGETS = r'''
 :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"],[data-testid="stBaseButton-minimal"]) {background:var(--surface-2)!important;color:var(--ink)!important;border-color:var(--line-strong)!important;}
 :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"]):hover {border-color:var(--accent)!important;color:var(--accent)!important;}
 [data-testid="stBaseButton-primary"],[data-testid="stBaseButton-primaryFormSubmit"] {background:var(--primary-strong)!important;border-color:var(--primary-strong)!important;color:var(--on-primary)!important;}
-[data-testid="stAlert"] {background:var(--surface)!important;border:1px solid var(--line);}
-[data-testid="stAlert"] * {color:var(--ink)!important;}
 [data-testid="stForm"] {border-color:var(--line)!important;}
 [data-testid="stToolbar"] :is(button,span,svg),[data-testid="stHeader"] :is(button,svg) {color:var(--ink)!important;}
 [data-testid="stMain"] [data-testid="stDataFrame"] {background:#F3EEE2;border:1px solid var(--accent)!important;padding:6px;}
@@ -159,6 +157,15 @@ def theme(motion=True, mode=None):
     [data-testid="stMetric"]:hover {transform:translateY(-2px);}
     [data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p {color:var(--muted)!important;font-size:.82rem;}
     [data-testid="stMetricValue"] {color:var(--ink-strong);font-size:1.95rem;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
+    /* Alerts: a paper note with a colored left rule. Info ink, success primary + check, error rust. */
+    .stApp [data-testid="stAlertContainer"] {background:var(--surface)!important;border:1px solid var(--line);border-left:2px solid var(--ink-strong);border-radius:4px!important;}
+    .stApp [data-testid="stAlertContainer"] * {color:var(--ink)!important;}
+    .stApp [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) {border-left-color:var(--primary);}
+    [data-testid="stAlertContentSuccess"] p::before {content:"✓";margin-right:8px;font-weight:700;color:var(--primary);}
+    .stApp [data-testid="stAlertContainer"]:has(:is([data-testid="stAlertContentError"],[data-testid="stAlertContentWarning"])) {background:color-mix(in srgb,var(--rust) 8%,var(--surface))!important;border-left-color:var(--rust);}
+    [data-testid="stSidebar"] [data-testid="stAlertContainer"] {background:transparent!important;border:0;border-left:2px solid var(--sidebar-edge);}
+    [data-testid="stSidebar"] [data-testid="stAlertContainer"] * {color:var(--sidebar-ink)!important;}
+    [data-testid="stSidebar"] [data-testid="stAlertContainer"]:has(:is([data-testid="stAlertContentError"],[data-testid="stAlertContentWarning"])) {background:transparent!important;border-left-color:#E09A73;}
     /* One card: paper fill, hairline border, 4px corners, no shadow. */
     [data-testid="stMain"] [class*="st-key-card_"] {background:var(--surface);border:1px solid var(--line)!important;border-radius:4px;}
     .stApp :is([data-testid="stExpander"] details,[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"],[data-testid="stFileUploaderDropzone"],button) {border-radius:4px!important;}
@@ -179,7 +186,7 @@ def theme(motion=True, mode=None):
     .folio-stamp {display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line-strong);border-radius:50%;color:var(--muted);}
     .folio-stamp.opened {border-color:var(--primary);color:var(--primary);background:var(--stamp-open-bg);transform:rotate(-9deg);}
     .folio-stamp.current {background:var(--primary-strong);color:var(--on-primary);transform:rotate(6deg);}
-    .page-head {border-bottom:1px solid var(--line-strong);padding:10px 0 22px;margin-bottom:14px;}
+    .page-head {border-bottom:1px solid var(--line-strong);padding:4px 0 16px;margin-bottom:6px;}
     .page-head h1 {font-family:Georgia,serif!important;font-weight:500!important;font-size:2.8rem!important;line-height:1.05!important;letter-spacing:-1px;color:var(--ink-strong);margin:0 0 10px!important;padding:0!important;}
     .page-head p {color:var(--muted);font-size:1.05rem;margin:0;max-width:640px;}
     .st-key-analyst_note {border-left:1px solid var(--accent);padding:2px 0 2px 18px;margin:6px 0 10px;gap:0!important;}

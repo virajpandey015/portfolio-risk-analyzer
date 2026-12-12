@@ -15,7 +15,7 @@ from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
 from time_machine import render_time_machine
-from notebook_tools import source_shortcuts, date_shortcuts, day_extremes, research_notes
+from notebook_tools import glossary, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
                    initial_sidebar_state="expanded")
@@ -103,8 +103,9 @@ with st.container(key="workspace"):
             elif loaded:
                 st.info("Reload prices for the selected market calendar.")
 
-    page_header(st.session_state.get("view", "Overview"))
-    source_shortcuts()
+    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report"],
+                    horizontal=True, label_visibility="collapsed", key="view")
+    page_header(page)
 
     imported = render_import(market_data, ppy) if mode == "Import portfolio" else None
     if imported:
@@ -170,6 +171,7 @@ with st.container(key="workspace"):
             risk_free = st.number_input("Annual risk-free rate (%)", min_value=-5., max_value=30., value=4., step=.25) / 100
             confidence = st.select_slider("Historical loss confidence", options=[.90, .95, .99], value=.95,
                                            format_func=lambda x: f"{x:.0%}")
+        glossary()
 
     if weights_error:
         st.error(weights_error)
@@ -210,11 +212,9 @@ with st.container(key="workspace"):
                 "analysis_start": str(chosen[0]), "analysis_end": str(chosen[1]),
                 "research_notes": st.session_state.get("_research_notes", "")}
 
-    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "MARKET HISTORY")}</span>'
-                f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span></div>', unsafe_allow_html=True)
     notices = []
     if mode == "Demo data":
-        notices.append("Demo results use invented assets and prices, not actual investment performance.")
+        notices.append("Not actual investment performance.")
     if result.dropped_dates:
         notices.append(f"Trimmed {result.dropped_dates} incomplete dates at the edges to create shared history; interior missing prices are rejected.")
     if len(result.portfolio) < ppy:
@@ -225,11 +225,10 @@ with st.container(key="workspace"):
         notices.append("One or more asset moves exceed 50% in a day. Check splits, adjustments, or data errors before interpreting risk.")
     if fetched_at and (datetime.now(timezone.utc) - datetime.fromisoformat(fetched_at)).days > 0:
         notices.append("These prices were fetched more than a day ago. Reload market data for a fresh provider response.")
-    for message in notices:
-        st.caption("ⓘ " + message)
+    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "MARKET HISTORY")}</span>'
+                f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span>'
+                + ''.join(f'<span>· {escape(n)}</span>' for n in notices) + '</div>', unsafe_allow_html=True)
 
-    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report"],
-                    horizontal=True, label_visibility="collapsed", key="view")
     if (page != "Time Machine" or not notebook_open) and st.session_state.get("_active_replay"):
         st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
     visited = set(st.session_state.get("notebook_pages", []))

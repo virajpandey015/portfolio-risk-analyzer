@@ -32,12 +32,8 @@ def date_shortcuts(index, key):
         col.button(label, key=f'{key}_quick_{years}', on_click=choose, args=(years,), width='stretch')
 
 
-def source_shortcuts():
-    with st.expander('Start here · data & help'):
-        st.write('Bring holdings from another site, load market history, or explore the invented example.')
-        cols = st.columns(3)
-        for col, label, mode in zip(cols, ['Import my portfolio', 'Load market history', 'Try the demo'], ['Import portfolio', 'Market data', 'Demo data']):
-            col.button(label, key=f'go_{mode}', on_click=lambda m=mode: st.session_state.update(source=m), width='stretch')
+def glossary():
+    with st.expander('Glossary'):
         query = st.text_input('Find a term', placeholder='Try drawdown, volatility, or VaR', key='glossary_search').strip().casefold()
         if query:
             matches = [(term, body) for term, body in GLOSSARY.items() if query in (term+' '+body).casefold()]
@@ -46,7 +42,7 @@ def source_shortcuts():
             if not matches:
                 st.caption('No matching term. Try a shorter word.')
         else:
-            st.caption('Search above for plain-language definitions of the measures used here.')
+            st.caption('Plain-language definitions of the measures used here.')
 
 
 def day_extremes(returns, value):
