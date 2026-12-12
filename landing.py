@@ -31,9 +31,10 @@ def homepage():
     .st-key-landing_import button p {color:#F2E5C5!important;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:#F2E5C566;}
     .st-key-landing_import button:hover p {text-decoration-color:#F2E5C5;}
     .st-key-homepage .st-key-landing_pause {position:fixed;right:clamp(16px,3vw,32px);bottom:clamp(16px,3vw,32px);z-index:2;width:auto!important;}
-    .st-key-landing_pause button {width:38px;height:38px;min-height:0;padding:0!important;border-radius:50%!important;background:#0A1B2E80!important;color:#E8DDC5!important;border:1px solid #E8DDC555!important;}
+    .st-key-homepage .st-key-landing_pause button {width:38px;height:38px;min-height:0;padding:0!important;border-radius:50%!important;background:#0A1B2E80!important;color:#E8DDC5!important;border:1px solid #E8DDC555!important;}
     .st-key-landing_pause button:hover {border-color:#E8DDC5!important;}
-    .st-key-landing_pause button::before {content:"❚❚" / "";font-size:.7rem;letter-spacing:-1px;}
+    .st-key-landing_pause button {position:relative;}
+    .st-key-landing_pause button::before {content:"❚❚" / "";position:absolute;inset:0;display:grid;place-items:center;font-size:.6rem;letter-spacing:2px;text-indent:2px;}
     /* Glyph only on screen; the label stays for screen readers. */
     .st-key-landing_pause [data-testid="stMarkdownContainer"] {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
     .landing-foot {position:relative;color:#CABFA8;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin-top:10px;}

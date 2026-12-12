@@ -10,7 +10,7 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import theme, chart_colors, palette, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio, money, updown, SYMBOLS
+from presentation import theme, chart_colors, palette, table, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio, money, updown, SYMBOLS
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
@@ -18,7 +18,7 @@ from time_machine import render_time_machine
 from notebook_tools import glossary, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")  # auto: open on desktop, closed on phones
 notebook_open = st.session_state.get("notebook_open", False)
 theme(motion=(st.session_state.get("scene_motion", True) and not st.session_state.get("focus_mode", False))
       if notebook_open else not st.session_state.get("landing_paused", False))
@@ -246,7 +246,7 @@ with st.container(key="workspace"):
         left, middle, right = st.columns(3)
         with left:
             delta = m["total_return"] - cm["total_return"]
-            note(f"{delta * 100:+.1f} percentage points", f"Total return versus {compare_label} on identical observation dates.", "RETURN COMPARISON")
+            note(f"{delta * 100:+.1f} percentage points".replace("-", "−"), f"Total return versus {compare_label} on identical observation dates.", "RETURN COMPARISON")
         with middle:
             share = result.current_contributions["Risk share"]
             if share.notna().any():
@@ -274,7 +274,7 @@ with st.container(key="workspace"):
             frame = pd.DataFrame({"Current": [m["total_return"], m["annualized_volatility"], m["max_drawdown"]],
                                   "Pinned": [baseline_m["total_return"], baseline_m["annualized_volatility"], baseline_m["max_drawdown"]]},
                                  index=["Total return", "Annualized volatility", "Maximum drawdown"])
-            st.dataframe(frame.rename_axis("Measure").reset_index().style.format("{:.1%}", subset=["Current", "Pinned"]), width="stretch", hide_index=True)
+            table(frame.rename_axis("Measure").reset_index().style.format("{:.1%}", subset=["Current", "Pinned"]))
             st.button("Clear pinned comparison", key="clear_pin", on_click=lambda: st.session_state.pop(pin_id, None))
 
         with st.expander("Five best and worst days"):
@@ -285,8 +285,8 @@ with st.container(key="workspace"):
             b.markdown("**Best days**")
             for col, days in [(a, worst), (b, best)]:
                 days = days.set_axis(days.index.strftime("%d %b %Y")).rename_axis("Date").reset_index()
-                col.dataframe(days.style.format({"Daily return": "{:.2%}", "Change on starting value": lambda x: money(x, symbol, 2, True)})
-                              .map(updown, subset=["Daily return", "Change on starting value"]), width="stretch", hide_index=True)
+                table(days.style.format({"Daily return": lambda x: pct(x, 2), "Change on starting value": lambda x: money(x, symbol, 2, True)})
+                      .map(updown, subset=["Daily return", "Change on starting value"]), col)
 
     elif page == "Time Machine":
         render_time_machine(result, weights, value, settings, context_id)
@@ -295,8 +295,8 @@ with st.container(key="workspace"):
         left, right = st.columns([1, 1.25])
         with left, st.container(border=True, key="card_capital"):
             section("Share of capital vs. share of risk", "Latest weights estimated at the end of your historical sample.")
-            table = result.current_contributions.copy()
-            compare_weights = table[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
+            contributions = result.current_contributions.copy()
+            compare_weights = contributions[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
             plot(px.bar(compare_weights, barmode="group", labels={"value": "Share", "index": "", "variable": ""}), percent=True, height=280)
         with right, st.container(border=True, key="card_correlation"):
             section("Correlation of daily returns", "Correlation of aligned daily asset returns. Undefined cells are blank.")
@@ -310,8 +310,8 @@ with st.container(key="workspace"):
         analyst_note(page, result, cm, compare_label, confidence, symbol, value)
         section("Weight, risk share, and value by holding")
         holdings = pd.DataFrame({"Starting weight": weights, "Latest weight": current_weights,
-                                 "Risk share": table["Risk share"], "Latest value": value * (1 + m["total_return"]) * current_weights}, index=result.prices.columns)
-        st.dataframe(holdings.rename_axis("Asset").reset_index().style.format({"Starting weight": "{:.1%}", "Latest weight": "{:.1%}", "Risk share": "{:.1%}", "Latest value": lambda x: money(x, symbol, 2)}, na_rep="Undefined"), width="stretch", hide_index=True)
+                                 "Risk share": contributions["Risk share"], "Latest value": value * (1 + m["total_return"]) * current_weights}, index=result.prices.columns)
+        table(holdings.rename_axis("Asset").reset_index().style.format({"Starting weight": "{:.1%}", "Latest weight": "{:.1%}", "Risk share": "{:.1%}", "Latest value": lambda x: money(x, symbol, 2)}, na_rep="Undefined"))
         section(f"Rolling volatility vs. {compare_label}", "Trailing estimates use only data up to each plotted date.")
         window = st.selectbox("Rolling window (observations)", [x for x in [21, 63, 126, 252] if x <= len(result.portfolio)])
         rolling = pd.concat([rolling_volatility(result.portfolio, window, ppy).rename("Your portfolio"),
@@ -328,10 +328,10 @@ with st.container(key="workspace"):
             display = pd.DataFrame({"Measure": ["Total return", "Annualized volatility", "Drawdown", "Sharpe ratio", "Sortino ratio"],
                                     "Your portfolio": [m[k] for k in keys], compare_label: [cm[k] for k in keys]})
             cols = ["Your portfolio", compare_label]  # numbers stay numeric so they right-align; rows 0-2 are percents, 3-4 ratios
-            st.dataframe(display.style.format(pct, subset=(slice(0, 2), cols)).format(ratio, subset=(slice(3, 4), cols)), width="stretch", hide_index=True)
+            table(display.style.format(pct, subset=(slice(0, 2), cols)).format(ratio, subset=(slice(3, 4), cols)))
             st.caption(f"Ratios use a {risk_free:.2%} annual risk-free rate; — means undefined.")
         with st.expander("Standalone asset performance"):
-            st.dataframe(assets.reset_index().style.format("{:.1%}", subset=list(assets.columns)), width="stretch", hide_index=True)
+            table(assets.reset_index().style.format("{:.1%}", subset=list(assets.columns)))
             scatter = px.scatter(assets.reset_index(), x="Annualized volatility", y="Annualized return", text="Asset")
             scatter.update_traces(marker=dict(size=12), textposition="top center")
             scatter.update_xaxes(tickformat=".0%")
@@ -442,7 +442,7 @@ with st.container(key="workspace"):
         source_table = pd.DataFrame({"Detail": [source, fetched_at or "Not fetched from a provider", currency, rebalance,
                                                f"{fee_bps:g} bps per dollar traded", f"{risk_free:.2%}", f"{confidence:.0%}", str(result.dropped_dates)]},
                                     index=["Source", "Fetched at (UTC)", "Currency label", "Rebalancing", "Rebalancing costs", "Annual risk-free rate", "Historical confidence", "Incomplete edge rows trimmed"])
-        st.dataframe(source_table.rename_axis("Setting").reset_index(), width="stretch", hide_index=True)
+        table(source_table.rename_axis("Setting").reset_index())
         research_notes()
         section("Download the research pack")
         extra, sim_metadata = {}, None

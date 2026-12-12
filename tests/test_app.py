@@ -126,7 +126,7 @@ def test_saved_comparison_survives_holdings_edit():
     control(a.number_input, "Equity").set_value(60).run()
     assert_clean(a)
     assert any("Pinned mix" in x.value for x in a.caption)
-    assert len(a.dataframe) >= 1
+    assert len(a.table) >= 1
 
 
 def test_365_calendar_rejects_weekday_demo_with_clear_message():
