@@ -6,7 +6,6 @@ import plotly.graph_objects as go
 import streamlit as st
 from risk import drawdown_episode
 
-PAGES = ("Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report")
 
 
 # One palette per mode. Every interface color reads from these tokens, so a new theme is one more entry.
@@ -21,7 +20,7 @@ PALETTES = {
         "sidebar-bg": "#193C35", "sidebar-edge": "#A98B51", "sidebar-ink": "#EEE8D8",
         "sidebar-line": "#52695B", "sidebar-hover": "#35594B", "sidebar-checked": "#42644F",
         "sidebar-field-bg": "#F3EEE2", "shadow": "#D7D0BE55",
-        "stamp-open-bg": "#DDE5D3", "chip-bg": "#E6E8D8", "chip-line": "#ABB89C",
+        "chip-bg": "#E6E8D8", "chip-line": "#ABB89C",
     },
     "dark": {
         "bg": "#121C19", "bg-dot": "#EEE8D80A", "header-bg": "rgba(18,28,25,.94)",
@@ -33,7 +32,7 @@ PALETTES = {
         "sidebar-bg": "#0D1613", "sidebar-edge": "#8F7743", "sidebar-ink": "#EEE8D8",
         "sidebar-line": "#2C3F37", "sidebar-hover": "#1F332B", "sidebar-checked": "#2C4A3C",
         "sidebar-field-bg": "#1A2723", "shadow": "#00000055",
-        "stamp-open-bg": "#1E3027", "chip-bg": "#1E2E27", "chip-line": "#4B6252",
+        "chip-bg": "#1E2E27", "chip-line": "#4B6252",
     },
 }
 # Chart series: first is "your portfolio", second the comparison. Brighter on dark backgrounds.
@@ -153,6 +152,15 @@ def theme(motion=True, mode=None):
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label {border-color:var(--sidebar-line);}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--sidebar-hover);}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background:var(--sidebar-checked);border-color:#D8BE7A;}
+    [data-testid="stRadioOption"] > div > div:not([data-testid]) {display:none;}
+    [data-testid="stRadioOption"]:has(input:focus-visible) {outline:2px solid var(--primary);outline-offset:2px;}
+    .st-key-view, .st-key-view [data-testid="stRadio"] {width:100%!important;}
+    .st-key-view [role="radiogroup"] {gap:1.6rem;width:100%;border-bottom:1px solid var(--line-strong);}
+    .st-key-view [role="radiogroup"] label {padding:6px 0 9px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent!important;transform:none!important;}
+    .st-key-view [role="radiogroup"] label p {color:var(--muted)!important;}
+    .st-key-view [role="radiogroup"] label:hover p {color:var(--ink-strong)!important;}
+    .st-key-view [role="radiogroup"] label:has(input:checked) {border-bottom-color:var(--primary);}
+    .st-key-view [role="radiogroup"] label:has(input:checked) p {color:var(--ink-strong)!important;font-weight:600;}
     [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:16px 17px 12px;min-height:114px;animation:page-arrive .4s both;transition:transform .2s;}
     [data-testid="stMetric"]:hover {transform:translateY(-2px);}
     [data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p {color:var(--muted)!important;font-size:.82rem;}
@@ -181,11 +189,6 @@ def theme(motion=True, mode=None):
     .steam.second {right:17%;animation-delay:-2.7s;}
     .source-line {display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;color:var(--muted);font-size:.78rem;}
     .source-chip {padding:5px 9px;background:var(--chip-bg);color:var(--ink-strong);border:1px solid var(--chip-line);border-radius:4px;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
-    .folio {display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px dashed var(--line-strong);border-bottom:1px dashed var(--line-strong);padding:10px 0;margin:10px 0;color:var(--muted);font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
-    .folio-pages {display:flex;gap:7px;align-items:center;}
-    .folio-stamp {display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line-strong);border-radius:50%;color:var(--muted);}
-    .folio-stamp.opened {border-color:var(--primary);color:var(--primary);background:var(--stamp-open-bg);transform:rotate(-9deg);}
-    .folio-stamp.current {background:var(--primary-strong);color:var(--on-primary);transform:rotate(6deg);}
     .page-head {border-bottom:1px solid var(--line-strong);padding:4px 0 16px;margin-bottom:6px;}
     .page-head h1 {font-family:Georgia,serif!important;font-weight:500!important;font-size:2.8rem!important;line-height:1.05!important;letter-spacing:-1px;color:var(--ink-strong);margin:0 0 10px!important;padding:0!important;}
     .page-head p {color:var(--muted);font-size:1.05rem;margin:0;max-width:640px;}
@@ -210,7 +213,7 @@ def theme(motion=True, mode=None):
     @keyframes firefly-drift {0%,100% {opacity:0;transform:translate(0,0);}35% {opacity:.75;}65% {opacity:.45;transform:translate(10px,-24px);}}
     @keyframes steam-rise {0% {opacity:0;transform:translate(0,5px) scale(.8);}25% {opacity:.6;}100% {opacity:0;transform:translate(-10px,-40px) scale(1.3);}}
     @keyframes page-arrive {from {opacity:.3;transform:translateY(6px);}to {opacity:1;transform:translateY(0);}}
-    @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}[data-testid="stMetricValue"] {font-size:1.7rem;}.page-head h1 {font-size:2.1rem!important;}.folio {font-size:10px;}}
+    @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}[data-testid="stMetricValue"] {font-size:1.7rem;}.page-head h1 {font-size:2.1rem!important;}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
     '''
     # shortcut: nested CSS needs Chrome 120 / Safari 17.2+; older browsers lose the dark widget styles, prefix each rule if that matters.
@@ -233,11 +236,6 @@ def page_header(page="Overview"):
               "Data & report": "The prices, settings, and results behind this analysis."}
     page = page if page in titles else "Overview"
     st.markdown(f'<header class="page-head"><h1>{escape(page)}</h1><p>{titles[page]}</p></header>', unsafe_allow_html=True)
-
-
-def folio(page, visited):
-    stamps = ''.join(f'<span class="folio-stamp {"current" if p == page else "opened" if p in visited else ""}" aria-label="Page {i}, {"opened" if p in visited else "not opened"}">{i:02d}</span>' for i, p in enumerate(PAGES, 1))
-    st.markdown(f'<div class="folio"><span>FIELD NOTEBOOK &nbsp; / &nbsp; {len(visited)} OF {len(PAGES)} PAGES OPENED</span><div class="folio-pages" aria-label="Pages opened in this browser session">{stamps}</div></div>', unsafe_allow_html=True)
 
 
 def _analyst_lines(page, result, cm, compare_label, confidence, symbol, value):

@@ -44,7 +44,6 @@ def test_quiet_controls_preserve_analysis_and_session_navigation():
     a.radio(key="view").set_value("Overview").run()
     assert_clean(a)
     assert [metric.value for metric in a.metric] == original
-    assert a.session_state["notebook_pages"] == ["Overview", "Risk & allocation"]
     assert a.toggle(key="scene_motion").value is False
     assert a.toggle(key="focus_mode").value is True
 
