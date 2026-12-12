@@ -4,9 +4,8 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from risk import drawdown_episode
 
-SCENE_URL = "app/static/art/after-hours-study.png"
-GUIDE_URL = "app/static/art/desk-guide.png"
 PAGES = ("Overview", "Time Machine", "Risk & allocation", "Stress lab", "Data & report")
 
 
@@ -167,23 +166,10 @@ def theme(motion=True, mode=None):
     button {transition:transform .18s,box-shadow .18s!important;}
     button:hover {transform:translateY(-1px);}
     button:focus-visible,a:focus-visible {outline:3px solid var(--rust)!important;outline-offset:3px;}
-    .desk-scene {position:relative;isolation:isolate;overflow:hidden;min-height:330px;border:1px solid #768271;border-bottom:4px solid #AE8D51;border-radius:5px;background:#162C35;margin-bottom:15px;box-shadow:0 6px 18px #233D2517;}
-    .desk-bg {position:absolute;inset:-2%;z-index:-2;background:url("app/static/art/after-hours-study.png") center 53%/cover no-repeat;animation:room-breathe 32s ease-in-out infinite alternate;}
-    .desk-shade {position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0A1D2BE6 0%,#102532A8 42%,#10253211 75%);}
-    .desk-copy {position:relative;z-index:2;max-width:62%;padding:37px 34px 47px;}
-    .desk-kicker {font:10px ui-monospace,monospace;letter-spacing:2.2px;color:#DCC593;margin-bottom:17px;}
-    .desk-scene h1 {font-family:Georgia,serif!important;color:#FBF0D8;font-size:clamp(2rem,3.5vw,3.55rem)!important;line-height:1.05!important;letter-spacing:-1.2px;max-width:580px;margin:0 0 15px!important;}
-    .desk-copy p {font-size:.95rem;color:#EBE4D3;max-width:420px;line-height:1.6;}
-    .desk-tab {display:inline-block;border-top:1px solid #D4B87C70;padding-top:12px;margin-top:7px;color:#E1CCA1;font:11px ui-monospace,monospace;}
-    .desk-character {position:absolute;z-index:1;right:5%;bottom:-5px;width:auto;height:94%;max-width:37%;object-fit:contain;filter:drop-shadow(0 6px 8px #061D2499);animation:guide-breathe 6s ease-in-out infinite;}
-    .art-label {position:absolute;bottom:8px;right:12px;color:#F1DEB6;font:9px ui-monospace,monospace;letter-spacing:.6px;text-shadow:0 1px 4px #17292A;z-index:3;}
-    .lamp-halo {position:absolute;right:16%;top:27%;width:24%;height:50%;border-radius:50%;background:radial-gradient(ellipse,#E8B96F1A,transparent 65%);animation:lamp-glow 7s ease-in-out infinite;pointer-events:none;}
     .firefly {position:absolute;background:#FFE0A2;width:3px;height:3px;border-radius:50%;box-shadow:0 0 9px #FFE0A2;opacity:0;animation:firefly-drift 8s infinite ease-in-out;pointer-events:none;}
     .firefly.one {left:61%;top:44%;animation-delay:-1s;}.firefly.two {left:79%;top:21%;animation-delay:-4s;}.firefly.three {left:53%;top:68%;animation-delay:-6s;}
     .steam {position:absolute;right:16%;bottom:8%;width:8px;height:50px;border-left:1px solid #EEE5C64D;border-radius:60%;animation:steam-rise 5s linear infinite;pointer-events:none;}
     .steam.second {right:17%;animation-delay:-2.7s;}
-    .quiet-heading {border-bottom:2px solid var(--accent);padding:8px 0 14px;margin-bottom:15px;}
-    .quiet-heading h1 {font-size:2rem!important;margin:5px 0;}
     .source-line {display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;color:var(--muted);font-size:.78rem;}
     .source-chip {padding:5px 9px;background:var(--chip-bg);color:var(--ink-strong);border:1px solid var(--chip-line);border-radius:2px;font:10px ui-monospace,monospace;letter-spacing:.7px;}
     .folio {display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px dashed var(--line-strong);border-bottom:1px dashed var(--line-strong);padding:10px 0;margin:10px 0;color:var(--muted);font:11px ui-monospace,monospace;}
@@ -191,23 +177,31 @@ def theme(motion=True, mode=None):
     .folio-stamp {display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line-strong);border-radius:50%;color:var(--muted);}
     .folio-stamp.opened {border-color:var(--primary);color:var(--primary);background:var(--stamp-open-bg);transform:rotate(-9deg);}
     .folio-stamp.current {background:var(--primary-strong);color:var(--on-primary);transform:rotate(6deg);}
-    .guide-note {display:flex;gap:14px;align-items:center;background:var(--tint);border:1px solid var(--tint-line);border-left:4px solid var(--accent-soft);padding:11px 16px 11px 7px;margin:7px 0 18px;animation:page-arrive .45s both;}
-    .guide-portrait {width:74px;height:82px;object-fit:cover;object-position:center 10%;flex:0 0 74px;align-self:flex-end;}
-    .guide-name {font:10px ui-monospace,monospace;letter-spacing:1.2px;color:var(--primary);margin-bottom:5px;}
-    .guide-line {font:1.05rem/1.5 Georgia,serif;color:var(--ink-strong);}
-    .guide-disclosure {font-size:.65rem;color:var(--muted);margin-top:4px;}
+    .page-head {border-bottom:1px solid var(--line-strong);padding:10px 0 22px;margin-bottom:14px;}
+    .page-head h1 {font-family:Georgia,serif!important;font-weight:500!important;font-size:2.8rem!important;line-height:1.05!important;letter-spacing:-1px;color:var(--ink-strong);margin:0 0 10px!important;padding:0!important;}
+    .page-head p {color:var(--muted);font-size:1.05rem;margin:0;max-width:640px;}
+    .st-key-analyst_note {border-left:2px solid var(--accent);padding:2px 0 2px 18px;margin:6px 0 10px;gap:0!important;}
+    .analyst-note p {margin:0 0 6px;max-width:720px;}
+    .analyst-read {font:1.05rem/1.5 Georgia,serif;color:var(--ink-strong);}
+    .analyst-next {font-size:.9rem;color:var(--ink);}
+    .analyst-next span {font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(--primary);margin-right:8px;font-weight:600;}
+    .analyst-term {font-size:.85rem;color:var(--muted);}
+    .analyst-term b {color:var(--ink);font-weight:600;}
+    .analyst-signature {font:italic 1rem Georgia,serif;color:var(--ink-strong);margin-top:10px!important;}
+    .analyst-signature span {font:normal .75rem system-ui,sans-serif;color:var(--muted);margin-left:12px;}
+    .analyst-disclosure {font-size:.75rem;color:var(--muted);}
+    .st-key-hide_notes {margin-top:2px;}
+    .st-key-hide_notes button {min-height:0;padding:0;font-size:.8rem;color:var(--muted)!important;}
     .note-card {border-top:1px solid var(--line-strong);padding:14px 2px 7px;}
     .note-label {font:10px ui-monospace,monospace;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:8px;}
     .note-title {font:1.1rem Georgia,serif;color:var(--ink-strong);margin-bottom:7px;}
     .note-body {font-size:.86rem;color:var(--muted);line-height:1.65;}
     .footer-note {border-top:1px dashed var(--line-strong);padding-top:15px;margin-top:25px;color:var(--muted);font-size:.73rem;}
-    @keyframes room-breathe {from {transform:scale(1) translateX(0);} to {transform:scale(1.025) translateX(-.35%);}}
-    @keyframes guide-breathe {0%,100% {transform:translateY(0);}50% {transform:translateY(3px);}}
     @keyframes lamp-glow {0%,100% {opacity:.45;}50% {opacity:1;}}
     @keyframes firefly-drift {0%,100% {opacity:0;transform:translate(0,0);}35% {opacity:.75;}65% {opacity:.45;transform:translate(10px,-24px);}}
     @keyframes steam-rise {0% {opacity:0;transform:translate(0,5px) scale(.8);}25% {opacity:.6;}100% {opacity:0;transform:translate(-10px,-40px) scale(1.3);}}
     @keyframes page-arrive {from {opacity:.3;transform:translateY(6px);}to {opacity:1;transform:translateY(0);}}
-    @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}.desk-scene {min-height:290px;}.desk-copy {max-width:79%;padding:25px 20px 30px;}.desk-scene h1 {font-size:2.25rem!important;}.desk-copy p {font-size:.85rem;max-width:230px;}.desk-character {height:65%;right:-7%;max-width:45%;opacity:.92;}.desk-shade {background:linear-gradient(90deg,#0A1D2BF0,#102532B5 65%,#10253244);}.desk-kicker {font-size:9px;letter-spacing:1px;}.art-label {font-size:8px;}[data-testid="stMetricValue"] {font-size:1.7rem;}.folio {font-size:10px;}.guide-portrait {width:58px;flex-basis:58px;height:72px;}.guide-line {font-size:.95rem;}}
+    @media(max-width:700px){.block-container {padding:3.6rem .8rem 1.5rem;}[data-testid="stMetricValue"] {font-size:1.7rem;}.page-head h1 {font-size:2.1rem!important;}.folio {font-size:10px;}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
     '''
     # shortcut: nested CSS needs Chrome 120 / Safari 17.2+; older browsers lose the dark widget styles, prefix each rule if that matters.
@@ -222,16 +216,14 @@ def theme(motion=True, mode=None):
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
-def desk_header(page="Overview", focus=False):
-    titles = {"Time Machine": ("Two timelines.<br>One market history.", "Replay your mix. Fork the story. Keep what you discover.", "02 / TIME MACHINE"), "Overview": ("Your portfolio.<br>Let's take a look.", "Settle in. Change the mix, follow the history, and keep the bits that surprise you.", "01 / THE DESK"),
-              "Risk & allocation": ("Where the<br>weight really sits.", "A big holding isn't always your biggest risk. Let's separate the two.", "03 / UNDER THE LAMP"),
-              "Stress lab": ("A rough day.<br>On paper, first.", "Turn the dials. Try a bad day here before drawing conclusions about the next one.", "04 / THE WEATHER ROOM"),
-              "Data & report": ("Keep your<br>workings.", "Prices, assumptions, and results. Everything you need to pick this up again.", "05 / FIELD NOTES")}
-    title, subtitle, chapter = titles.get(page, titles["Overview"])
-    if focus:
-        st.markdown(f'<div class="quiet-heading"><div class="note-label">PORTFOLIO LAB / {escape(chapter)}</div><h1>{title.replace("<br>", " ")}</h1></div>', unsafe_allow_html=True)
-        return
-    st.markdown(f'''<section class="desk-scene" aria-label="Illustrated evening study"><div class="desk-bg" aria-hidden="true"></div><div class="desk-shade" aria-hidden="true"></div><div class="lamp-halo" aria-hidden="true"></div><span class="firefly one" aria-hidden="true"></span><span class="firefly two" aria-hidden="true"></span><span class="firefly three" aria-hidden="true"></span><span class="steam" aria-hidden="true"></span><span class="steam second" aria-hidden="true"></span><div class="desk-copy"><div class="desk-kicker">PORTFOLIO LAB · AFTER HOURS</div><h1>{title}</h1><p>{escape(subtitle)}</p><div class="desk-tab">{escape(chapter)} &nbsp; / &nbsp; NOTEBOOK OPEN</div></div><img class="desk-character" src="{GUIDE_URL}" alt="Rowan, the illustrated notebook guide"><div class="art-label">AN ORIGINAL ILLUSTRATED DESK</div></section>''', unsafe_allow_html=True)
+def page_header(page="Overview"):
+    titles = {"Overview": "How your portfolio has performed over the selected period.",
+              "Time Machine": "Replay two allocations through the same history, one day at a time.",
+              "Risk & allocation": "Where your money sits, and where your risk actually comes from.",
+              "Stress lab": "Historical losses, custom shocks, and resampled paths.",
+              "Data & report": "The prices, settings, and results behind this analysis."}
+    page = page if page in titles else "Overview"
+    st.markdown(f'<header class="page-head"><h1>{escape(page)}</h1><p>{titles[page]}</p></header>', unsafe_allow_html=True)
 
 
 def folio(page, visited):
@@ -239,21 +231,61 @@ def folio(page, visited):
     st.markdown(f'<div class="folio"><span>FIELD NOTEBOOK &nbsp; / &nbsp; {len(visited)} OF {len(PAGES)} PAGES OPENED</span><div class="folio-pages" aria-label="Pages opened in this browser session">{stamps}</div></div>', unsafe_allow_html=True)
 
 
-def guide_note(page, metrics, comparison_label, risk_shares):
+def _analyst_lines(page, result, cm, compare_label, confidence, symbol, value):
+    """Read the result, suggest a next step, and define one term. Fixed rules, no model."""
+    m, dates = result.metrics, result.prices.index
+    span = f"{dates[0]:%d %b %Y} to {dates[-1]:%d %b %Y}"
+    latest = value * (1 + m["total_return"])
     if page == "Overview":
-        outcome = "ahead of" if metrics["total_return"] >= 0 else "behind"
-        line = f"This mix ended {abs(metrics['total_return']):.1%} {outcome} where it started. The next question is how much of a dip you had to sit through."
-    elif page == "Risk & allocation":
-        if risk_shares.notna().any():
-            asset = risk_shares.idxmax()
-            line = f"{asset} accounts for {risk_shares[asset]:.0%} of modeled risk at the latest weights. Compare that with its share of your money. They can be quite different."
-        else:
-            line = "These prices barely moved. Some risk measures won't have a useful value here; a dash is more honest than a made-up score."
-    elif page == "Stress lab":
-        line = "The shocks are yours to choose. The numbers show what they'd do to this mix—not what the market is about to do."
-    else:
-        line = "Take the workings with you. The research pack has the prices, settings, and results, so you don't have to trust a screenshot."
-    st.markdown(f'<aside class="guide-note" aria-label="Notebook guide note"><img class="guide-portrait" src="{GUIDE_URL}" alt=""><div><div class="guide-name">ROWAN / A NOTE IN THE MARGIN</div><div class="guide-line">{escape(line)}</div><div class="guide-disclosure">Illustrated guide · fixed notes tied to this analysis, not a live adviser</div></div></aside>', unsafe_allow_html=True)
+        gap = m["total_return"] - cm["total_return"]
+        trough = drawdown_episode(result.portfolio)["trough"]
+        dip = (f" Its worst stretch fell {abs(m['max_drawdown']):.1%}, bottoming on {trough:%d %b %Y}." if trough is not None
+               else " It never fell below a previous high.")
+        return (f"Your {symbol}{value:,.0f} {'grew' if latest >= value else 'fell'} to {symbol}{latest:,.0f} ({m['total_return']:+.1%}), "
+                f"{abs(gap) * 100:.1f} points {'ahead of' if gap >= 0 else 'behind'} {compare_label}." + dip,
+                f"Open Risk & allocation to see {'why it trailed' if gap < 0 else 'what drove'} that result.",
+                ("Drawdown", "the fall from a previous high to a later low: the dip you would have had to sit through."))
+    if page == "Risk & allocation":
+        table = result.current_contributions
+        share = table["Risk share"]
+        term = ("Risk share", "the part of the portfolio's day-to-day swings that comes from one holding. It depends on size, volatility, and how holdings move together.")
+        if not share.notna().any():
+            return ("These prices barely moved, so risk shares can't be measured here.", "Try another dataset or date range.", term)
+        ranked = share.dropna().sort_values(ascending=False)
+        asset, weight = ranked.index[0], table.loc[ranked.index[0], "Weight"]
+        read = f"{asset} carries {ranked.iloc[0]:.0%} of the portfolio's risk on {weight:.0%} of its money ({symbol}{latest * weight:,.0f})."
+        if len(ranked) > 1:
+            read += f" Next is {ranked.index[1]} at {ranked.iloc[1]:.0%}."
+        step = (f"Lower {asset} below {weight:.0%} in the sidebar and watch its risk share fall." if ranked.iloc[0] > weight + .05
+                else "Try a different mix in the sidebar to see how the risk shares move.")
+        return (read, step, term)
+    if page == "Stress lab":
+        tail, loss = 1 - confidence, value * m["daily_var"]
+        read = (f"On the worst {tail:.0%} of days from {span}, the portfolio lost at least {symbol}{loss:,.0f} on a {symbol}{value:,.0f} start."
+                if loss > 0 else f"Even the worst {tail:.0%} of days from {span} were not losses for this mix.")
+        return (read + f" The single worst day was {m['worst_day']:.2%}.",
+                f"Below, test a sell-off on your latest {symbol}{latest:,.0f} of holdings, or run resampled paths.",
+                ("Value at risk (VaR)", f"a loss level exceeded on only {tail:.0%} of days in the sample. It is not the most you could lose."))
+    names = ", ".join(map(str, result.prices.columns))
+    return (f"{len(dates):,} days of prices for {names}, {span}, with your settings and every result on these pages.",
+            "Add research notes below, then download the research pack. Notes are cleared when you refresh.",
+            ("Adjusted prices", "closing prices corrected for splits and dividends, so returns reflect what a holder earned."))
+
+
+def analyst_note(page, result, cm, compare_label, confidence, symbol, value):
+    if st.session_state.get("focus_mode", False):
+        return
+    read, step, (term, definition) = _analyst_lines(page, result, cm, compare_label, confidence, symbol, value)
+    dates = result.prices.index
+    with st.container(key="analyst_note"):
+        st.markdown(f'''<aside class="analyst-note" aria-label="Analyst's note">
+<div class="note-label">Analyst's note</div><p class="analyst-read">{escape(read)}</p>
+<p class="analyst-next"><span>Next</span>{escape(step)}</p>
+<p class="analyst-term"><b>{escape(term)}</b>: {escape(definition)}</p>
+<p class="analyst-signature">— The analyst<span>{dates[0]:%d %b %Y} – {dates[-1]:%d %b %Y}</span></p>
+<p class="analyst-disclosure">Written from your numbers by fixed rules. Not investment advice.</p></aside>''', unsafe_allow_html=True)
+        st.button("Hide notes", key="hide_notes", type="tertiary", help="Bring them back by turning off Focus mode in the sidebar.",
+                  on_click=lambda: st.session_state.update(focus_mode=True))
 
 
 def note(title, body, label="IN THE MARGIN"):

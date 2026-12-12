@@ -61,8 +61,6 @@ def discovery_record(a, b, impacts, cursor, weights_a, weights_b, settings, anno
 
 
 def render_time_machine(result, weights, value, settings, context_id):
-    st.subheader("Portfolio Time Machine")
-    st.write("Fork the story. Two starting mixes, the same market history. Pause anywhere to inspect what moved your money.")
     st.caption("This is a historical reconstruction. Synthetic demo prices remain invented. Landmarks are identified retrospectively; no future outcomes were knowable at the selected date.")
     identity = sha256((context_id + repr(list(result.prices.columns))).encode()).hexdigest()[:12]
     b_key = "timeline_b_" + identity

@@ -2,7 +2,7 @@
 
 Portfolio Lab now uses a coherent illustrated study, inspired by the sense of place and guide interactions at QuantTrain (https://quanttrain.pages.dev/). Its scenery and character are original; no reference artwork or character was copied.
 
-Warm paper, green ink, brass accents, serif headings, and plain explanations carry through all four pages. Rowan is a fictional illustrated guide. Notes are deterministic and tied to the current analysis, with an explicit disclosure; no live model, chat, or adviser is involved. The page stamps reflect actual views opened in the browser session and reset with that session.
+Warm paper, green ink, brass accents, serif headings, and plain explanations carry through all four pages. The painted study appears on the homepage only; notebook pages open with a plain title and description. An analyst's note (an ink "PL" monogram and a margin note) reads each page's result, suggests a next step, and defines one term. Notes are deterministic and tied to the current analysis, with an explicit disclosure; no live model, chat, or adviser is involved. They can be hidden. The page stamps reflect actual views opened in the browser session and reset with that session.
 
 Motion uses CSS only: slow background movement, a small character breathing movement, lamp glow, fireflies, tea steam, and short page transitions. All decorative motion can be stopped with Scene motion; prefers-reduced-motion disables animations and transitions. Focus mode hides the scene and guide without changing calculations. No remote fonts, scripts, or image services are required at runtime. Streamlit serves the bundled art from static/art.
 
@@ -10,7 +10,6 @@ Artwork was generated with OpenAI's built-in image generation tool, then copied 
 
 Assets:
 - static/art/after-hours-study.png
-- static/art/desk-guide.png (transparent PNG)
 
 ## Scene prompt
 
