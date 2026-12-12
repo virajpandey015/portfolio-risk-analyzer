@@ -117,7 +117,7 @@ def theme(motion=True, mode=None):
     hr {margin:.75rem 0!important;border-color:var(--line)!important;}
     [data-testid="stVerticalBlock"] {gap:.7rem;}
     [data-testid="stCaptionContainer"] {color:var(--muted);line-height:1.6;}
-    [data-testid="stSidebar"] {background:var(--sidebar-bg);border-right:4px solid var(--sidebar-edge);}
+    [data-testid="stSidebar"] {background:var(--sidebar-bg);border-right:1px solid var(--sidebar-edge);}
     [data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top:.7rem;}
     [data-testid="stSidebar"] :is(h1,h2,h3,p,label,[data-testid="stCaptionContainer"]) {color:var(--sidebar-ink)!important;}
     [data-testid="stSidebar"] h3 {font-family:Georgia,serif;font-weight:400!important;font-size:1.13rem!important;}
@@ -141,8 +141,11 @@ def theme(motion=True, mode=None):
     [data-testid="stSidebar"] :is([data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-secondaryFormSubmit"]):hover {background:var(--sidebar-hover)!important;}
     [data-testid="stSidebar"] [data-testid="stNumberInput"] button {background:var(--sidebar-hover)!important;color:var(--sidebar-ink)!important;}
     [data-testid="stSidebar"] [data-testid="stDownloadButton"] button :is(p,span) {color:var(--sidebar-ink)!important;}
-    .brand {display:flex;align-items:center;gap:10px;color:#F4EBD6;font:1.55rem Georgia,serif;}
-    .brand-mark {font:1.65rem Georgia,serif;color:#DBBE78;border:1px solid #AD9869;border-radius:50%;width:37px;height:37px;display:grid;place-items:center;}
+    [data-testid="stSidebar"] .st-key-back_home button {background:transparent!important;border:0!important;padding:0;min-height:0;gap:10px;color:#F4EBD6!important;}
+    .st-key-back_home button::before {content:"⌁";font:1.65rem Georgia,serif;color:#DBBE78;border:1px solid #AD9869;border-radius:50%;width:37px;height:37px;display:grid;place-items:center;}
+    .st-key-back_home button p {font:1.55rem Georgia,serif!important;color:#F4EBD6!important;}
+    .st-key-back_home button:hover p {text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;}
+    [data-testid="stLayoutWrapper"]:has(> .st-key-display_prefs) {order:99;}
     .brand-small {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D5C7A5;margin:6px 0 12px 47px;}
     [data-testid="stRadio"] [role="radiogroup"] {gap:.45rem;flex-wrap:wrap;}
     [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:4px;transition:background .18s,transform .18s;}
