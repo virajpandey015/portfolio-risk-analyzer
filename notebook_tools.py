@@ -41,8 +41,6 @@ def glossary():
                 st.markdown(f'**{term}** — {body}')
             if not matches:
                 st.caption('No matching term. Try a shorter word.')
-        else:
-            st.caption('Plain-language definitions of the measures used here.')
 
 
 def day_extremes(returns, value):
@@ -52,7 +50,7 @@ def day_extremes(returns, value):
 
 def research_notes():
     with st.expander('Your research notes'):
-        st.caption('Write your question, assumptions, and what surprised you. Notes stay in this session and are included in the research pack. Download before refreshing.')
         def keep():
             st.session_state['_research_notes'] = st.session_state['notes_editor']
-        st.text_area('Notes for this notebook', value=st.session_state.get('_research_notes', ''), max_chars=4000, height=140, key='notes_editor', on_change=keep)
+        st.text_area('Notes for this notebook', value=st.session_state.get('_research_notes', ''), max_chars=4000, height=140, key='notes_editor', on_change=keep,
+                     placeholder='Your question, assumptions, and what surprised you.', help='Notes last for this browser session and go into the research pack.')
