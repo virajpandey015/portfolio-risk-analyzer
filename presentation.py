@@ -148,19 +148,21 @@ def theme(motion=True, mode=None):
     .brand-mark {font:1.65rem Georgia,serif;color:#DBBE78;border:1px solid #AD9869;border-radius:50%;width:37px;height:37px;display:grid;place-items:center;}
     .brand-small {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D5C7A5;margin:6px 0 12px 47px;}
     [data-testid="stRadio"] [role="radiogroup"] {gap:.45rem;flex-wrap:wrap;}
-    [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:3px;transition:background .18s,transform .18s;}
+    [data-testid="stRadio"] [role="radiogroup"] label {padding:8px 14px;border:1px solid var(--line-strong);border-radius:4px;transition:background .18s,transform .18s;}
     [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--surface-2);transform:translateY(-1px);}
     [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background:var(--primary-strong);border-color:var(--primary-strong);}
     [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p {color:var(--on-primary)!important;}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label {border-color:var(--sidebar-line);}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:hover {background:var(--sidebar-hover);}
     [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background:var(--sidebar-checked);border-color:#D8BE7A;}
-    [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--primary);border-radius:3px;padding:16px 17px 12px;min-height:114px;box-shadow:2px 3px 0 var(--shadow);animation:page-arrive .4s both;transition:transform .2s,box-shadow .2s;}
-    [data-testid="stMetric"]:hover {transform:translateY(-2px);box-shadow:2px 5px 0 var(--shadow);}
+    [data-testid="stMetric"] {background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:16px 17px 12px;min-height:114px;animation:page-arrive .4s both;transition:transform .2s;}
+    [data-testid="stMetric"]:hover {transform:translateY(-2px);}
     [data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p {color:var(--muted)!important;font-size:.82rem;}
     [data-testid="stMetricValue"] {color:var(--ink-strong);font-size:1.95rem;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;}
-    [data-testid="stVerticalBlockBorderWrapper"] {border-radius:4px;}
-    [data-testid="stMain"] [data-testid="stDataFrame"] {border:1px solid var(--line);border-radius:3px;}
+    /* One card: paper fill, hairline border, 4px corners, no shadow. */
+    [data-testid="stMain"] [class*="st-key-card_"] {background:var(--surface);border:1px solid var(--line)!important;border-radius:4px;}
+    .stApp :is([data-testid="stExpander"] details,[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="select"]>div,[data-baseweb="textarea"],[data-testid="stFileUploaderDropzone"],button) {border-radius:4px!important;}
+    [data-testid="stMain"] [data-testid="stDataFrame"] {background:var(--surface);border:1px solid var(--line);border-radius:4px;overflow:hidden;}
     [data-testid="stMain"] [data-testid="stPlotlyChart"] {animation:page-arrive .45s both;}
     div[data-testid="stHorizontalBlock"] {gap:1.05rem;}
     button {transition:transform .18s,box-shadow .18s!important;}
@@ -171,7 +173,7 @@ def theme(motion=True, mode=None):
     .steam {position:absolute;right:16%;bottom:8%;width:8px;height:50px;border-left:1px solid #EEE5C64D;border-radius:60%;animation:steam-rise 5s linear infinite;pointer-events:none;}
     .steam.second {right:17%;animation-delay:-2.7s;}
     .source-line {display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:6px 0 8px;color:var(--muted);font-size:.78rem;}
-    .source-chip {padding:5px 9px;background:var(--chip-bg);color:var(--ink-strong);border:1px solid var(--chip-line);border-radius:2px;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
+    .source-chip {padding:5px 9px;background:var(--chip-bg);color:var(--ink-strong);border:1px solid var(--chip-line);border-radius:4px;font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
     .folio {display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px dashed var(--line-strong);border-bottom:1px dashed var(--line-strong);padding:10px 0;margin:10px 0;color:var(--muted);font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
     .folio-pages {display:flex;gap:7px;align-items:center;}
     .folio-stamp {display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line-strong);border-radius:50%;color:var(--muted);}
@@ -180,7 +182,7 @@ def theme(motion=True, mode=None):
     .page-head {border-bottom:1px solid var(--line-strong);padding:10px 0 22px;margin-bottom:14px;}
     .page-head h1 {font-family:Georgia,serif!important;font-weight:500!important;font-size:2.8rem!important;line-height:1.05!important;letter-spacing:-1px;color:var(--ink-strong);margin:0 0 10px!important;padding:0!important;}
     .page-head p {color:var(--muted);font-size:1.05rem;margin:0;max-width:640px;}
-    .st-key-analyst_note {border-left:2px solid var(--accent);padding:2px 0 2px 18px;margin:6px 0 10px;gap:0!important;}
+    .st-key-analyst_note {border-left:1px solid var(--accent);padding:2px 0 2px 18px;margin:6px 0 10px;gap:0!important;}
     .analyst-note p {margin:0 0 6px;max-width:720px;}
     .analyst-read {font:1.05rem/1.5 Georgia,serif;color:var(--ink-strong);}
     .analyst-next {font-size:.9rem;color:var(--ink);}
@@ -192,7 +194,7 @@ def theme(motion=True, mode=None):
     .analyst-disclosure {font-size:.75rem;color:var(--muted);}
     .st-key-hide_notes {margin-top:2px;}
     .st-key-hide_notes button {min-height:0;padding:0;font-size:.8rem;color:var(--muted)!important;}
-    .note-card {border-top:1px solid var(--line-strong);padding:14px 2px 7px;}
+    .note-card {border-top:1px solid var(--accent);padding:14px 2px 7px;}
     .note-label {font-family:inherit;font-size:.7rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
     .note-title {font-size:1.1rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-strong);margin-bottom:7px;}
     .note-body {font-size:.86rem;color:var(--muted);line-height:1.65;}
