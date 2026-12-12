@@ -28,7 +28,7 @@ def test_overview_renders_and_simulation_does_not_run_implicitly():
     a = app()
     assert_clean(a)
     assert len(a.metric) == 4
-    assert any("invented assets" in c.value for c in a.caption)
+    assert any("source-line" in m.value and "invented assets" in m.value and "Not actual investment performance" in m.value for m in a.markdown)
     assert not any(k.startswith("simulation_") for k in a.session_state.filtered_state)
 
 
@@ -39,12 +39,11 @@ def test_quiet_controls_preserve_analysis_and_session_navigation():
     a.toggle(key="focus_mode").set_value(True).run()
     assert_clean(a)
     assert [metric.value for metric in a.metric] == original
-    assert not any('class="desk-scene"' in item.value or 'class="guide-note"' in item.value for item in a.markdown)
+    assert not any('class="analyst-note"' in item.value for item in a.markdown)
     a.radio(key="view").set_value("Risk & allocation").run()
     a.radio(key="view").set_value("Overview").run()
     assert_clean(a)
     assert [metric.value for metric in a.metric] == original
-    assert a.session_state["notebook_pages"] == ["Overview", "Risk & allocation"]
     assert a.toggle(key="scene_motion").value is False
     assert a.toggle(key="focus_mode").value is True
 
@@ -127,7 +126,7 @@ def test_saved_comparison_survives_holdings_edit():
     control(a.number_input, "Equity").set_value(60).run()
     assert_clean(a)
     assert any("Pinned mix" in x.value for x in a.caption)
-    assert len(a.dataframe) >= 1
+    assert len(a.table) >= 1
 
 
 def test_365_calendar_rejects_weekday_demo_with_clear_message():
@@ -196,3 +195,30 @@ def test_homepage_entry_and_return_preserve_the_working_notebook():
     assert_clean(a)
     assert a.radio(key="view").value == "Stress lab"
     assert control(a.number_input, "Starting portfolio value").value == 23000
+
+
+def test_analyst_notes_cover_edge_cases():
+    from types import SimpleNamespace
+    from presentation import _analyst_lines
+    days = pd.bdate_range("2024-01-01", periods=3)
+    flat = SimpleNamespace(metrics={"total_return": -.05, "max_drawdown": -.05, "daily_var": -.01, "worst_day": -.03},
+                           prices=pd.DataFrame({"A": [1., 1, 1], "B": [1., 1, 1]}, index=days),
+                           portfolio=pd.Series([0., -.03, -.02], index=days),
+                           current_contributions=pd.DataFrame({"Weight": [.5, .5], "Risk share": [np.nan, np.nan]}, index=["A", "B"]))
+    args = (flat, {"total_return": .01}, "Equal weight", .95, "$", 100)
+    assert "fell to $95" in _analyst_lines("Overview", *args)[0] and "behind Equal weight" in _analyst_lines("Overview", *args)[0]
+    assert "can't be measured" in _analyst_lines("Risk & allocation", *args)[0]
+    assert "were not losses" in _analyst_lines("Stress lab", *args)[0]
+
+
+def test_money_puts_a_true_minus_before_the_symbol():
+    from presentation import money
+    assert money(-1312.4, "$") == "−\u2060$1,312"
+    assert money(1312, "$", signed=True) == "+\u2060$1,312"
+    assert money(-0.4, "$", signed=True) == "$0"
+    assert money(float("nan"), "€") == "—"
+    assert money(-12.345, "", 2) == "−\u206012.35"
+    from presentation import pct
+    assert pct(-0.194) == "−19.4%"
+    assert pct(-0.0004) == "0.0%"
+    assert pct(0.07) == "7.0%"

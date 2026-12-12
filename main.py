@@ -10,7 +10,7 @@ import streamlit as st
 from data import demo_prices, load_csv, fetch_prices, parse_tickers, dataset_id
 from risk import (analyze, asset_statistics, drawdown, drawdown_episode, normalize_weights,
                   portfolio_returns, rolling_volatility, simulate_assets, stress_test, summary, validate_prices)
-from presentation import COLORS, theme, desk_header, guide_note, folio, plot, note, growth_chart, pct, ratio
+from presentation import theme, chart_colors, palette, table, heatmap_scale, band_fill, page_header, analyst_note, plot, note, growth_chart, pct, ratio, money, updown, SYMBOLS
 from reporting import native, report_bundle, safe_csv
 from landing import homepage
 from holdings_import import render_import
@@ -19,10 +19,10 @@ from risk_detective import render_detective
 from research_workspace import restore_panel, save_panel
 from ai_studio import render_studio, portfolio_context
 from portfolio_game import render_game
-from notebook_tools import source_shortcuts, date_shortcuts, day_extremes, research_notes
+from notebook_tools import glossary, source_shortcuts, date_shortcuts, day_extremes, research_notes
 
 st.set_page_config(page_title="Portfolio Lab · Risk research", page_icon="◈", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")  # auto: open on desktop, closed on phones
 notebook_open = st.session_state.get("notebook_open", False)
 theme(motion=(st.session_state.get("scene_motion", True) and not st.session_state.get("focus_mode", False))
       if notebook_open else not st.session_state.get("landing_paused", False))
@@ -40,7 +40,7 @@ with st.container(key="workspace"):
 
 
     def section(title, subtitle=None):
-        st.subheader(title)
+        st.subheader(title, anchor=False)
         if subtitle:
             st.caption(subtitle)
 
@@ -54,11 +54,12 @@ with st.container(key="workspace"):
 
 
     with st.sidebar:
-        st.markdown('<div class="brand"><span class="brand-mark">⌁</span> Portfolio Lab</div>', unsafe_allow_html=True)
+        st.button("Portfolio Lab", key="back_home", on_click=lambda: st.session_state.update(notebook_open=False), help="Back to the window. Your work is kept.")
         st.markdown('<div class="brand-small">THE AFTER-HOURS NOTEBOOK</div>', unsafe_allow_html=True)
-        st.button("← Window view", key="back_home", on_click=lambda: st.session_state.update(notebook_open=False), help="Return to the window without clearing your work.")
-        st.toggle("Scene motion", value=True, key="scene_motion", help="Pause the illustrated scene and interface transitions. Your system’s reduced-motion setting is also respected.")
-        st.toggle("Focus mode", value=False, key="focus_mode", help="Put away the artwork and guide notes. Keep all calculations and controls.")
+        with st.container(key="display_prefs"), st.expander("Display"):
+            st.toggle("Scene motion", value=True, key="scene_motion", help="Pause interface transitions and respect reduced-motion preferences.")
+            st.toggle("Focus mode", value=False, key="focus_mode", help="Hide analyst notes while keeping calculations and controls.")
+            st.toggle("Dark mode", value=False, key="dark_mode")
         desk_mode = st.radio("Desk mode",["Research notebook","AI studio","Portfolio game"],key="desk_mode")
     for character_key in ("studio_character","game_character"):
         if character_key in st.session_state:
@@ -76,7 +77,7 @@ with st.container(key="workspace"):
                 st.session_state[stored_key] = st.session_state[stored_key]
         if st.session_state.get("_active_replay"):
             st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
-        desk_header(desk_mode,focus=st.session_state.get("focus_mode",False))
+        page_header(desk_mode)
         if desk_mode == "AI studio":
             render_studio(st.session_state.get("_assistant_context"))
         else:
@@ -147,7 +148,9 @@ with st.container(key="workspace"):
             elif loaded:
                 st.info("Reload prices for the selected market calendar.")
 
-    desk_header(st.session_state.get("view", "Overview"), focus=st.session_state.get("focus_mode", False))
+    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk Detective", "Risk & allocation", "Stress lab", "Data & report"],
+                    horizontal=True, label_visibility="collapsed", key="view")
+    page_header(page)
     source_shortcuts()
     restore_panel(expanded=mode == "Saved workspace" and prices is None)
     restored = st.session_state.get("_restored_workspace") if mode == "Saved workspace" else None
@@ -172,7 +175,7 @@ with st.container(key="workspace"):
     identity = dataset_id(prices)
     with st.sidebar:
         st.divider()
-        st.subheader("02  ·  Your mix")
+        st.subheader("02  ·  Your mix", anchor=False)
         mixes = {"Balanced example": [.4, .2, .3, .1], "Growth example": [.4, .4, .1, .1],
                  "Defensive example": [.2, .1, .5, .2]} if mode == "Demo data" else {}
         preset = st.selectbox("Starting mix", (["Imported mix"] if imported else ["Restored mix"] if restored else list(mixes)) + ["Equal weight"], key=f"preset_{identity}")
@@ -196,7 +199,8 @@ with st.container(key="workspace"):
                 with cols[i % 2]:
                     entries.append(st.number_input(str(asset), min_value=0., max_value=1e12,
                                                     value=float(initial[i] * scale), step=1. if scale == 100 else 100.,
-                                                    key=f"holding_{identity}_{preset}_{units}_{i}_{imported['token'] if imported else 'manual'}", format="%.2f"))
+                                                    key=f"holding_{identity}_{preset}_{units}_{i}_{imported['token'] if imported else 'manual'}",
+                                                    format="%g" if scale == 100 else "%.0f"))
         try:
             weights = normalize_weights(entries)
             st.caption(f"Entered total: {sum(entries):,.2f}{'%' if units == 'Percentages' else ' ' + currency}")
@@ -211,7 +215,7 @@ with st.container(key="workspace"):
             value = float(sum(entries))
             st.caption(f"Starting portfolio value: {symbol}{value:,.2f}")
         st.divider()
-        st.subheader("03  ·  The small print")
+        st.subheader("03  ·  Costs & assumptions", anchor=False)
         rebalance = st.selectbox("Rebalancing", ["Buy and hold", "Monthly", "Daily"], key="rebalance")
         fee_bps = st.number_input("Cost per dollar traded (basis points)", min_value=0., max_value=100., value=0., step=1., key="fee_bps",
                                   help="10 bps = 0.10% on each dollar bought or sold at rebalancing. Initial purchases are excluded.")
@@ -225,7 +229,8 @@ with st.container(key="workspace"):
         st.error(weights_error)
         st.stop()
 
-    with st.expander("Analysis period & comparison", expanded=False):
+    with st.sidebar:
+        st.subheader("04  ·  Period & comparison", anchor=False)
         left, right = st.columns([2, 1])
         with left:
             date_shortcuts(clean.index, f"range_{identity}")
@@ -234,7 +239,7 @@ with st.container(key="workspace"):
         with right:
             compare_asset = st.selectbox("Compare against", [None] + list(clean.columns),
                                          format_func=lambda c: "Equal weight · same assets" if c is None else f"{c} · single asset", key="comparison_asset")
-        st.caption("Equal weight uses the same assets, rebalancing, and cost assumptions. A single-asset comparison is buy and hold with no rebalancing costs.")
+        glossary()
     if len(chosen) != 2:
         st.info("Choose both a start and an end date.")
         st.stop()
@@ -261,11 +266,9 @@ with st.container(key="workspace"):
                 "research_notes": st.session_state.get("_research_notes", "")}
     st.session_state["_assistant_context"] = portfolio_context(result,weights,settings)
 
-    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "SAVED WORKSPACE" if mode == "Saved workspace" else "MARKET HISTORY")}</span>'
-                f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span></div>', unsafe_allow_html=True)
     notices = []
     if mode == "Demo data":
-        notices.append("Demo results use invented assets and prices, not actual investment performance.")
+        notices.append("Not actual investment performance.")
     if result.dropped_dates:
         notices.append(f"Trimmed {result.dropped_dates} incomplete dates at the edges to create shared history; interior missing prices are rejected.")
     if len(result.portfolio) < ppy:
@@ -276,40 +279,32 @@ with st.container(key="workspace"):
         notices.append("One or more asset moves exceed 50% in a day. Check splits, adjustments, or data errors before interpreting risk.")
     if fetched_at and (datetime.now(timezone.utc) - datetime.fromisoformat(fetched_at)).days > 0:
         notices.append("These prices were fetched more than a day ago. Reload market data for a fresh provider response.")
-    for message in notices:
-        st.caption("ⓘ " + message)
+    st.markdown(f'<div class="source-line"><span class="source-chip">{escape("SYNTHETIC DEMO" if mode == "Demo data" else "UPLOADED PRICES" if mode == "Upload CSV" else "IMPORTED HOLDINGS" if mode == "Import portfolio" else "SAVED WORKSPACE" if mode == "Saved workspace" else "MARKET HISTORY")}</span>'
+                f'<span>{escape(source)} · {result.prices.index[0]:%d %b %Y} — {result.prices.index[-1]:%d %b %Y} · {len(result.portfolio):,} observations</span>'
+                + ''.join(f'<span>· {escape(n)}</span>' for n in notices) + '</div>', unsafe_allow_html=True)
 
-    page = st.radio("Workspace view", ["Overview", "Time Machine", "Risk Detective", "Risk & allocation", "Stress lab", "Data & report"],
-                    horizontal=True, label_visibility="collapsed", key="view")
     if (page != "Time Machine" or not notebook_open) and st.session_state.get("_active_replay"):
         st.session_state["replay_play_"+st.session_state["_active_replay"]] = False
-    visited = set(st.session_state.get("notebook_pages", []))
-    if st.session_state.get("notebook_open", False):
-        visited.add(page)
-    st.session_state["notebook_pages"] = sorted(visited)
-    folio(page, visited)
-    if page not in ("Time Machine", "Risk Detective") and not st.session_state.get("focus_mode", False):
-        guide_note(page, m, compare_label, result.current_contributions["Risk share"])
-
     if page == "Overview":
         replay_link, detective_link, save_link = st.columns(3)
         replay_link.button("Replay this mix", key="overview_replay", on_click=lambda: st.session_state.update(view="Time Machine"), width="stretch")
         detective_link.button("Open a Risk Detective case →", key="open_detective", on_click=lambda: st.session_state.update(view="Risk Detective"), help="Investigate drawdowns and test an allocation hypothesis on a later time period.", width="stretch")
         save_link.button("Save & export", key="overview_save", on_click=lambda: st.session_state.update(view="Data & report"), width="stretch")
         cols = st.columns(4)
-        cols[0].metric("Ending value", f"{symbol}{value * (1 + m['total_return']):,.0f}",
+        cols[0].metric("Ending value", money(value * (1 + m['total_return']), symbol),
                        f"{m['total_return']:+.1%} over sample", help="Starting value compounded through the selected daily portfolio returns, after selected rebalancing costs.")
         cols[1].metric("Annualized growth", pct(m["annualized_return"]), help=f"Geometric growth scaled using {ppy} daily observations per year. Not a prediction.")
         cols[2].metric("Annualized volatility", pct(m["annualized_volatility"]), help="Sample daily standard deviation scaled by the square root of observations per year.")
         cols[3].metric("Deepest drawdown", pct(m["max_drawdown"]), help="Largest decline from a previous peak, including initial capital.")
-        with st.container(border=True):
-            section("What happened to your starting pot?", f"{currency} · {rebalance.lower()} · {fee_bps:g} bps per dollar traded")
+        analyst_note(page, result, cm, compare_label, confidence, symbol, value)
+        with st.container(border=True, key="card_growth"):
+            section(f"Portfolio value vs. {compare_label}", f"{currency} · {rebalance.lower()} · {fee_bps:g} bps per dollar traded")
             fig, wealth = growth_chart(result, comparison, value, compare_label)
-            plot(fig, height=370)
+            plot(fig)
         left, middle, right = st.columns(3)
         with left:
             delta = m["total_return"] - cm["total_return"]
-            note(f"{delta * 100:+.1f} percentage points", f"Total return versus {compare_label} on identical observation dates.", "RETURN COMPARISON")
+            note(f"{delta * 100:+.1f} percentage points".replace("-", "−"), f"Total return versus {compare_label} on identical observation dates.", "RETURN COMPARISON")
         with middle:
             share = result.current_contributions["Risk share"]
             if share.notna().any():
@@ -325,33 +320,31 @@ with st.container(key="workspace"):
                 recovery = "Still below that peak at the end of the sample." if ep["recovery"] is None else f"Recovered on {date_label(ep['recovery'])}."
                 note(f"Trough · {date_label(ep['trough'])}", recovery, "DRAWDOWN RECOVERY")
         st.write("")
-        with st.expander("What should I look at next?"):
-            st.write("Use **Risk & allocation** to distinguish capital concentration from risk concentration. Use **Stress lab** to shock the latest holdings, then inspect assumptions in **Data & report**. These are historical research tools, not buy/sell signals.")
-        st.subheader("Compare another allocation")
+        st.subheader("Compare another allocation", anchor=False)
         pin_id = f"pinned_{context_id}"
-        if st.button("Pin this allocation for comparison", key="pin", help="Kept only for this browser session and this dataset/date range."):
+        if st.button("Pin this allocation for comparison", key="pin", help="Keep this mix as a baseline while you change holdings. Kept for this browser session, dataset and date range."):
             st.session_state[pin_id] = {"weights": weights.tolist(), "policy": rebalance, "fee": fee_bps}
         pinned = st.session_state.get(pin_id)
         if pinned:
             baseline = portfolio_returns(result.asset_returns, pinned["weights"], pinned["policy"], pinned["fee"])
             baseline_m = summary(baseline, risk_free, confidence, ppy)
-            st.caption(f"Pinned mix · {pinned['policy']} · {pinned['fee']:g} bps. Change holdings in the sidebar to compare on these dates.")
+            st.caption(f"Pinned mix · {pinned['policy']} · {pinned['fee']:g} bps. Change holdings in the sidebar to compare.")
             frame = pd.DataFrame({"Current": [m["total_return"], m["annualized_volatility"], m["max_drawdown"]],
                                   "Pinned": [baseline_m["total_return"], baseline_m["annualized_volatility"], baseline_m["max_drawdown"]]},
                                  index=["Total return", "Annualized volatility", "Maximum drawdown"])
-            st.dataframe(frame.style.format("{:.1%}"), width="stretch")
+            table(frame.rename_axis("Measure").reset_index().style.format("{:.1%}", subset=["Current", "Pinned"]))
             st.button("Clear pinned comparison", key="clear_pin", on_click=lambda: st.session_state.pop(pin_id, None))
-        else:
-            st.caption("Pin a baseline, adjust holdings, and compare the effects without losing the original mix. Refreshing the page clears the pin.")
 
-        with st.expander("The five roughest and strongest days"):
-            st.caption("Daily moves of the reconstructed mix. Dollar changes use the starting value for a consistent comparison, not actual day-by-day account balances.")
+        with st.expander("Five best and worst days"):
+            st.caption("Dollar changes apply each day's return to the starting value.")
             worst, best = day_extremes(result.portfolio, value)
             a, b = st.columns(2)
-            a.markdown("**Roughest days**")
-            a.dataframe(worst.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
-            b.markdown("**Strongest days**")
-            b.dataframe(best.style.format({"Daily return": "{:.2%}", "Change on starting value": "{:,.2f}"}), width="stretch")
+            a.markdown("**Worst days**")
+            b.markdown("**Best days**")
+            for col, days in [(a, worst), (b, best)]:
+                days = days.set_axis(days.index.strftime("%d %b %Y")).rename_axis("Date").reset_index()
+                table(days.style.format({"Daily return": lambda x: pct(x, 2), "Change on starting value": lambda x: money(x, symbol, 2, True)})
+                      .map(updown, subset=["Daily return", "Change on starting value"]), col)
 
     elif page == "Time Machine":
         render_time_machine(result, weights, value, settings, context_id)
@@ -361,63 +354,67 @@ with st.container(key="workspace"):
 
     elif page == "Risk & allocation":
         left, right = st.columns([1, 1.25])
-        with left, st.container(border=True):
-            section("Your money and your risk", "Latest weights estimated at the end of your historical sample.")
-            table = result.current_contributions.copy()
-            compare_weights = table[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
-            plot(px.bar(compare_weights, barmode="group", labels={"value": "Share", "index": "Asset", "variable": ""}), percent=True, height=330)
-            st.caption("Risk shares use the sample covariance at latest weights. A hedge can contribute negative risk; zero-volatility risk shares are undefined.")
-        with right, st.container(border=True):
-            section("Who moves together?", "Correlation of aligned daily asset returns. Undefined cells are blank.")
+        with left, st.container(border=True, key="card_capital"):
+            section("Share of capital vs. share of risk", "Latest weights estimated at the end of your historical sample.")
+            contributions = result.current_contributions.copy()
+            compare_weights = contributions[["Weight", "Risk share"]].rename(columns={"Weight": "Capital share"})
+            plot(px.bar(compare_weights, barmode="group", labels={"value": "Share", "index": "", "variable": ""}), percent=True, height=280)
+        with right, st.container(border=True, key="card_correlation"):
+            section("Correlation of daily returns", "Correlation of aligned daily asset returns. Undefined cells are blank.")
             correlation = result.asset_returns.corr()
             if correlation.notna().any().any():
-                fig = px.imshow(correlation, zmin=-1, zmax=1, color_continuous_scale=["#B76E50", "#F7F0DF", "#3E7057"], text_auto=".2f", aspect="auto")
+                fig = px.imshow(correlation, zmin=-1, zmax=1, color_continuous_scale=heatmap_scale(), text_auto=".2f", aspect="auto")
                 fig.update_layout(hovermode="closest")
-                plot(fig, height=330)
+                plot(fig, height=280)
             else:
                 st.info("Correlation is undefined because every asset is constant in this sample.")
-        section("Allocation, with the numbers attached")
+        analyst_note(page, result, cm, compare_label, confidence, symbol, value)
+        section("Weight, risk share, and value by holding")
         holdings = pd.DataFrame({"Starting weight": weights, "Latest weight": current_weights,
-                                 "Risk share": table["Risk share"], "Latest value": value * (1 + m["total_return"]) * current_weights}, index=result.prices.columns)
-        st.dataframe(holdings.style.format({"Starting weight": "{:.1%}", "Latest weight": "{:.1%}", "Risk share": "{:.1%}", "Latest value": f"{symbol}{{:,.2f}}"}, na_rep="Undefined"), width="stretch")
-        section("How risk changed", "Trailing estimates use only data up to each plotted date.")
+                                 "Risk share": contributions["Risk share"], "Latest value": value * (1 + m["total_return"]) * current_weights}, index=result.prices.columns)
+        table(holdings.rename_axis("Asset").reset_index().style.format({"Starting weight": "{:.1%}", "Latest weight": "{:.1%}", "Risk share": "{:.1%}", "Latest value": lambda x: money(x, symbol, 2)}, na_rep="Undefined"))
+        section(f"Rolling volatility vs. {compare_label}", "Trailing estimates use only data up to each plotted date.")
         window = st.selectbox("Rolling window (observations)", [x for x in [21, 63, 126, 252] if x <= len(result.portfolio)])
         rolling = pd.concat([rolling_volatility(result.portfolio, window, ppy).rename("Your portfolio"),
                              rolling_volatility(comparison, window, ppy).rename(compare_label)], axis=1).dropna()
-        plot(px.line(rolling, labels={"value": "Annualized volatility", "index": "Date", "variable": ""}), percent=True)
+        plot(px.line(rolling, labels={"value": "Annualized volatility", "index": "", "variable": ""}), percent=True)
         left, right = st.columns(2)
         with left:
-            section("Drawdown history")
+            section("Drawdown from previous high")
             dd = drawdown(result.portfolio)
-            plot(px.area(x=dd.index, y=dd, labels={"x": "Date", "y": "Decline from peak"}), percent=True, height=280)
+            plot(px.area(x=dd.index, y=dd, labels={"x": "", "y": "Decline from peak"}), percent=True, height=280)
         with right:
-            section("Risk-adjusted comparisons")
-            display = pd.DataFrame({"Your portfolio": [pct(m["total_return"]), pct(m["annualized_volatility"]), pct(m["max_drawdown"]), ratio(m["sharpe_ratio"]), ratio(m["sortino_ratio"])],
-                                    compare_label: [pct(cm["total_return"]), pct(cm["annualized_volatility"]), pct(cm["max_drawdown"]), ratio(cm["sharpe_ratio"]), ratio(cm["sortino_ratio"])]},
-                                   index=["Total return", "Annualized volatility", "Drawdown", "Sharpe ratio", "Sortino ratio"])
-            st.dataframe(display, width="stretch")
-            st.caption(f"Risk-free assumption: {risk_free:.2%} annually. Undefined ratios are shown as —. Sortino uses downside deviation over all observations.")
+            section(f"Risk-adjusted returns vs. {compare_label}")
+            keys = ["total_return", "annualized_volatility", "max_drawdown", "sharpe_ratio", "sortino_ratio"]
+            display = pd.DataFrame({"Measure": ["Total return", "Annualized volatility", "Drawdown", "Sharpe ratio", "Sortino ratio"],
+                                    "Your portfolio": [m[k] for k in keys], compare_label: [cm[k] for k in keys]})
+            cols = ["Your portfolio", compare_label]  # numbers stay numeric so they right-align; rows 0-2 are percents, 3-4 ratios
+            table(display.style.format(pct, subset=(slice(0, 2), cols)).format(ratio, subset=(slice(3, 4), cols)))
+            st.caption(f"Ratios use a {risk_free:.2%} annual risk-free rate; — means undefined.")
         with st.expander("Standalone asset performance"):
-            st.dataframe(assets.style.format("{:.1%}"), width="stretch")
+            table(assets.reset_index().style.format("{:.1%}", subset=list(assets.columns)))
             scatter = px.scatter(assets.reset_index(), x="Annualized volatility", y="Annualized return", text="Asset")
             scatter.update_traces(marker=dict(size=12), textposition="top center")
             scatter.update_xaxes(tickformat=".0%")
             plot(scatter, percent=True)
 
     elif page == "Stress lab":
-        section("First, the days that actually happened.", "These loss estimates come from the selected history. The what-ifs come next.")
+        section("Historical daily losses")
         cols = st.columns(3)
-        cols[0].metric(f"Historical 1-day VaR · {confidence:.0%}", f"{symbol}{value * m['daily_var']:,.0f}")
-        cols[1].metric("Historical expected shortfall", f"{symbol}{value * m['daily_expected_shortfall']:,.0f}")
+        cols[0].metric(f"Historical 1-day VaR · {confidence:.0%}", money(value * m['daily_var'], symbol),
+                       help="A loss threshold, not a maximum: the daily loss the portfolio met or beat on this share of days, applied to the starting value. Negative means a gain.")
+        cols[1].metric("Historical expected shortfall", money(value * m['daily_expected_shortfall'], symbol),
+                       help="The average loss on days beyond the VaR threshold, applied to the starting value. Negative means a gain.")
         cols[2].metric("Worst observed portfolio day", pct(m["worst_day"], 2))
-        st.caption("Dollar estimates above use STARTING value and the historical portfolio return series. VaR is a loss threshold, not a maximum loss. Negative loss estimates mean a gain in that sample tail.")
+        analyst_note(page, result, cm, compare_label, confidence, symbol, value)
         with st.expander("Observed daily return distribution"):
-            fig = px.histogram(x=result.portfolio, nbins=50, labels={"x": "Daily portfolio return", "y": "Observations"})
-            fig.add_vline(x=-m["daily_var"], line_dash="dash", line_color=COLORS[2])
+            fig = px.histogram(x=result.portfolio, nbins=50, labels={"x": "Daily portfolio return"})
+            fig.update_yaxes(title="Observations")
+            fig.add_vline(x=-m["daily_var"], line_dash="dash", line_color=chart_colors()[2])
             fig.update_xaxes(tickformat=".0%")
-            plot(fig, height=280)
+            plot(fig)
         st.divider()
-        section("Now, make up a bad day.", "Pick a shock below, then change the individual moves if you want.")
+        section("One-day custom shock", "Pick a preset, then edit individual moves if you want.")
         basis = st.radio("Scenario allocation", ["Latest holdings", "Starting mix"], horizontal=True, key="stress_basis")
         sw = current_weights if basis == "Latest holdings" else weights
         base_value = value * (1 + m["total_return"]) if basis == "Latest holdings" else value
@@ -433,18 +430,20 @@ with st.container(key="workspace"):
             stressed = stress_test(sw, shock_values)
             a, b, c = st.columns(3)
             a.metric("Hypothetical return", pct(stressed, 2))
-            b.metric("Hypothetical value change", f"{symbol}{base_value * stressed:+,.0f}")
+            b.metric("Hypothetical value change", money(base_value * stressed, symbol, signed=True))
             c.metric("Value after shock", f"{symbol}{base_value * (1 + stressed):,.0f}")
             impact = pd.DataFrame({"Asset": prices.columns, "Contribution": sw * shock_values})
-            plot(px.bar(impact, x="Asset", y="Contribution"), percent=True, height=250)
+            bars = px.bar(impact, x="Asset", y="Contribution", labels={"Asset": "", "Contribution": "Return contribution"})
+            bars.update_traces(marker_color=[palette()["rust"] if v < 0 else palette()["primary"] for v in impact["Contribution"]])
+            plot(bars, percent=True)
             st.session_state[f"stress_{context_id}"] = {"table": pd.DataFrame({"Weight": sw, "Shock": shock_values, "Return contribution": sw * shock_values}, index=prices.columns),
                                                         "basis": basis, "base_value": base_value, "return": stressed}
         except (ValueError, TypeError) as exc:
             st.error(str(exc))
             st.session_state.pop(f"stress_{context_id}", None)
-        st.caption(f"Stress basis: {basis.lower()} · {symbol}{base_value:,.0f}. No rebalancing or trading fees are applied during the one-day shock.")
+        st.caption(f"Based on {basis.lower()} worth {money(base_value, symbol)}, with no rebalancing or fees during the shock.")
         st.divider()
-        section("Shuffle the past. See what changes.", "A resampling experiment—not a forecast. Keep the assumptions in view.")
+        section("Resampled paths from past returns", "Reshuffled blocks of past returns. A resampling experiment, not a forecast.")
         with st.form("simulation_form"):
             a, b, c = st.columns(3)
             with a:
@@ -454,8 +453,7 @@ with st.container(key="workspace"):
                 block = st.selectbox("Block length (observations)", [1, 5, 21], index=1)
                 paths = st.selectbox("Number of paths", [500, 1000, 2000], index=1)
             with c:
-                seed = st.number_input("Random seed", min_value=0, max_value=1000000, value=42, step=1)
-                st.caption("Same seed and settings reproduce the same experiment. Edited form settings apply when you press Run.")
+                seed = st.number_input("Random seed", min_value=0, max_value=1000000, value=42, step=1, help="The same seed and settings reproduce the same paths. Changes apply when you press Run.")
             run_sim = st.form_submit_button("Run simulation", type="primary")
         sim_key = f"simulation_{context_id}"
         sim_inputs = native({"weights": sw.tolist(), "horizon": horizon, "block": block, "paths": paths, "seed": seed,
@@ -480,32 +478,32 @@ with st.container(key="workspace"):
             bands = sim.bands * sim_value
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=bands.index, y=bands["95th percentile"], line=dict(width=0), name="95th percentile"))
-            fig.add_trace(go.Scatter(x=bands.index, y=bands["5th percentile"], line=dict(width=0), fill="tonexty", fillcolor="rgba(61,105,79,.16)", name="5th percentile"))
-            fig.add_trace(go.Scatter(x=bands.index, y=bands["Median"], line=dict(color=COLORS[0], width=2.5), name="Median"))
+            fig.add_trace(go.Scatter(x=bands.index, y=bands["5th percentile"], line=dict(width=0), fill="tonexty", fillcolor=band_fill(), name="5th percentile"))
+            fig.add_trace(go.Scatter(x=bands.index, y=bands["Median"], line=dict(color=chart_colors()[0], width=2.5), name="Median"))
             fig.update_layout(xaxis_title="Observations ahead", yaxis_title=f"Portfolio value ({currency})")
-            plot(fig, height=380)
+            plot(fig)
             a, b, c = st.columns(3)
             a.metric("Paths ending below their start", pct(sim.loss_probability))
             b.metric("5th-percentile ending value", f"{symbol}{bands['5th percentile'].iloc[-1]:,.0f}")
             c.metric("Median maximum drawdown", pct(sim.drawdown_quantiles[1]))
             download("Download these simulation bands", safe_csv(bands), "simulation_bands.csv", "text/csv")
-            st.caption(f"{paths:,} paths · seed {seed} · {block}-observation circular blocks · {sim_basis.lower()}. The shaded band is a pointwise 5th–95th percentile range, not a bound on entire paths. Daily or Monthly rebalancing restores the starting target mix. Blocks preserve observed joint moves and short sequences, may wrap from history’s end to its start, and do not create new market regimes. Monthly simulated rebalancing uses fixed {'21' if ppy == 252 else '30'}-observation intervals, approximating calendar months.")
+            st.caption(f"{paths:,} paths · seed {seed} · {block}-observation circular blocks · {sim_basis.lower()}. The band is a pointwise 5th–95th percentile range, not a bound on whole paths.")
         elif saved:
             st.info("Settings changed. Run the simulation again to see matching results; the older run is hidden.")
         else:
             st.info("Set the assumptions, then press Run simulation. It runs only when requested.")
 
     else:
-        section("The workings belong with the result.", "Download the prices, settings, and outputs together. Come back to them later.")
+        section("Dataset and settings")
         a, b, c = st.columns(3)
         a.metric("Aligned price rows", f"{len(result.prices):,}")
         b.metric("Assets", str(result.prices.shape[1]))
         c.metric("Observations per year", str(ppy))
-        source_table = pd.DataFrame({"Value": [source, fetched_at or "Not fetched from a provider", currency, rebalance,
-                                               f"{fee_bps:g} bps per dollar bought or sold", f"{risk_free:.2%}", f"{confidence:.0%}", str(result.dropped_dates)]},
+        analyst_note(page, result, cm, compare_label, confidence, symbol, value)
+        source_table = pd.DataFrame({"Detail": [source, fetched_at or "Not fetched from a provider", currency, rebalance,
+                                               f"{fee_bps:g} bps per dollar traded", f"{risk_free:.2%}", f"{confidence:.0%}", str(result.dropped_dates)]},
                                     index=["Source", "Fetched at (UTC)", "Currency label", "Rebalancing", "Rebalancing costs", "Annual risk-free rate", "Historical confidence", "Incomplete edge rows trimmed"])
-        st.dataframe(source_table, width="stretch")
-        st.caption("Daily frequency checks are a guard against obvious weekly/monthly data, not a certified exchange calendar. Missing dates that are absent entirely from a CSV cannot always be distinguished from market holidays. You are responsible for adjustments and common-currency input prices.")
+        table(source_table.rename_axis("Setting").reset_index())
         research_notes()
         save_panel(clean, result, weights, settings, compare_asset)
         section("Download your research pack")
@@ -530,7 +528,7 @@ with st.container(key="workspace"):
                                       if item["settings"]["dataset_id"] == identity]
         archive, report_json, report_html = report_bundle(result, settings, weights, comparison, compare_label, extra, sim_metadata)
         download("Download complete research pack (.zip)", archive, "portfolio_research.zip", "application/zip")
-        st.caption("Includes an offline HTML report, strict JSON settings, aligned prices, daily results, allocations, asset statistics, and valid saved scenario outputs. Uploaded price data is included: review before sharing.")
+        st.caption("Includes the offline report, settings, prices, daily results and saved scenarios. Uploaded price data is included: review before sharing.")
         a, b, c = st.columns(3)
         with a:
             download("Analysis JSON", report_json, "analysis.json", "application/json")
@@ -539,7 +537,7 @@ with st.container(key="workspace"):
         with c:
             download("Offline HTML report", report_html, "report.html", "text/html")
         with st.expander("Inspect aligned prices"):
-            st.dataframe(result.prices, width="stretch")
+            st.dataframe(result.prices.set_axis(result.prices.index.strftime("%Y-%m-%d")).rename_axis("Date").reset_index(), width="stretch", hide_index=True)
         with st.expander("Calculation guide & limitations"):
             st.markdown(r"""
             **Returns and timing.** Simple adjusted-price returns are $P_t/P_{t-1}-1$. Starting capital precedes the first return. No deposits, withdrawals, taxes, FX conversion, or initial construction costs are modeled.
@@ -556,8 +554,7 @@ with st.container(key="workspace"):
 
             **Simulations.** Circular blocks of joint daily asset returns preserve observed co-movement and within-block sequences. Paths start from the specified allocation and value, rebalance back to the original target mix under Daily or Monthly policies, apply the selected costs, and do not model unseen regimes. The fraction of paths losing money is not a prediction of real-world probability. Monthly simulated rebalancing approximates months with 21 observations (252 calendar) or 30 (365 calendar).
 
-            **Data limitations.** Shared history may be shorter than requested history. Interior missing values are rejected; incomplete edges are trimmed. Automated checks cannot certify exchange-calendar completeness, adjustment correctness, licensing rights, or absence of survivorship bias.
+            **Data limitations.** Shared history may be shorter than requested history. Interior missing values are rejected; incomplete edges are trimmed. Automated checks cannot certify exchange-calendar completeness, adjustment correctness, licensing rights, or absence of survivorship bias. Daily-frequency checks catch obvious weekly or monthly data, but dates missing entirely from a CSV can look like market holidays. You are responsible for price adjustments and a common currency. Circular simulation blocks may wrap from the end of history to its start.
             """)
             st.markdown("References: [pandas return calculation](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pct_change.html) · [circular block bootstrap](https://arch.readthedocs.io/en/latest/bootstrap/generated/arch.bootstrap.CircularBlockBootstrap.html) · [GARP risk examples](https://www.garp.org/hubfs/Whitepapers/a1Z1W0000054xEpUAI.pdf)")
-
-    st.markdown('<div class="footer-note">Portfolio Lab · A notebook for checking a portfolio, not a crystal ball. Historical results and simulated paths are not investment recommendations. Page marks and comparisons last for this browser session.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="footer-note">Portfolio Lab is a research tool. Historical results and simulated paths are not investment recommendations.</div>', unsafe_allow_html=True)

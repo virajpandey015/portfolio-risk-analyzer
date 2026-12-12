@@ -28,16 +28,12 @@ def date_shortcuts(index, key):
     def choose(years):
         st.session_state[key] = period_bounds(index, years)
     cols = st.columns(3)
-    for col, label, years in zip(cols, ['Last year', 'Last 3 years', 'All history'], [1, 3, None]):
+    for col, label, years in zip(cols, ['1Y', '3Y', 'All'], [1, 3, None]):
         col.button(label, key=f'{key}_quick_{years}', on_click=choose, args=(years,), width='stretch')
 
 
-def source_shortcuts():
-    with st.expander('Start here · data & help'):
-        st.write('Bring holdings from another site, load market history, or explore the invented example.')
-        cols = st.columns(3)
-        for col, label, mode in zip(cols, ['Import my portfolio', 'Load market history', 'Try the demo'], ['Import portfolio', 'Market data', 'Demo data']):
-            col.button(label, key=f'go_{mode}', on_click=lambda m=mode: st.session_state.update(source=m), width='stretch')
+def glossary():
+    with st.expander('Glossary'):
         query = st.text_input('Find a term', placeholder='Try drawdown, volatility, or VaR', key='glossary_search').strip().casefold()
         if query:
             matches = [(term, body) for term, body in GLOSSARY.items() if query in (term+' '+body).casefold()]
@@ -45,8 +41,6 @@ def source_shortcuts():
                 st.markdown(f'**{term}** — {body}')
             if not matches:
                 st.caption('No matching term. Try a shorter word.')
-        else:
-            st.caption('Search above for plain-language definitions of the measures used here.')
 
 
 def day_extremes(returns, value):
@@ -56,7 +50,7 @@ def day_extremes(returns, value):
 
 def research_notes():
     with st.expander('Your research notes'):
-        st.caption('Write your question, assumptions, and what surprised you. Notes stay in this session and are included in the research pack. Download before refreshing.')
         def keep():
             st.session_state['_research_notes'] = st.session_state['notes_editor']
-        st.text_area('Notes for this notebook', value=st.session_state.get('_research_notes', ''), max_chars=4000, height=140, key='notes_editor', on_change=keep)
+        st.text_area('Notes for this notebook', value=st.session_state.get('_research_notes', ''), max_chars=4000, height=140, key='notes_editor', on_change=keep,
+                     placeholder='Your question, assumptions, and what surprised you.', help='Notes last for this browser session and go into the research pack.')

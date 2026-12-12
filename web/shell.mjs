@@ -14,7 +14,7 @@ async function navigate(){
  try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else cleanup=done;}
  catch(e){if(id!==ticket)return;const p=document.createElement('p');p.className='error';p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);}
 }
-document.querySelector('#motion').onclick=e=>{const paused=document.body.classList.toggle('paused');e.target.textContent=paused?'Resume scene motion':'Pause scene motion';e.target.setAttribute('aria-pressed',String(paused));};
+document.querySelector('#motion').onclick=e=>{const paused=document.body.classList.toggle('paused'),button=e.currentTarget,label=paused?'Resume scene motion':'Pause scene motion';button.querySelector('.visually-hidden').textContent=label;button.querySelector('.motion-glyph').textContent=paused?'▷':'Ⅱ';button.title=label;button.setAttribute('aria-pressed',String(paused));};
 let light=0;document.querySelector('#lighting').onclick=e=>{light=(light+1)%3;document.body.classList.toggle('light-warm',light===1);document.body.classList.toggle('light-moon',light===2);e.target.textContent='Room light · '+['Evening','Warm lamp','Moonlit'][light];};
 const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const route=a.hash.slice(2);if(!routeTitles[route])return;const file=moduleFor(route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
 document.addEventListener('pointerover',prewarm,{passive:true});document.addEventListener('focusin',prewarm);
@@ -33,3 +33,5 @@ function scheduleWarmup(){if('requestIdleCallback' in window)requestIdleCallback
 if(document.readyState==='complete')scheduleWarmup();else window.addEventListener('load',scheduleWarmup,{once:true});
 
 document.querySelector('#rain').onclick=e=>{const raining=document.body.classList.toggle('rainy');e.target.setAttribute('aria-pressed',String(raining));e.target.textContent='Rain at the window · '+(raining?'On':'Off');};
+
+document.querySelector('#notes').onclick=e=>{const hidden=document.body.classList.toggle('hide-notes');e.currentTarget.textContent=hidden?'Show analyst notes':'Hide analyst notes';e.currentTarget.setAttribute('aria-pressed',String(hidden));};

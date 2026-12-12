@@ -8,7 +8,7 @@ A small, auditable portfolio research app. Load adjusted daily prices, enter hol
 
 ## Run
 
-Use Python 3.11 or 3.12. The hosted app uses Python 3.12. Streamlit remains pinned to the release verified on Community Cloud.
+Use Python 3.11 or 3.12. The hosted app uses Python 3.12.
 
 ```bash
 git clone https://github.com/virajpandey015/portfolio-risk-analyzer.git
@@ -128,7 +128,7 @@ Developed with AI assistance. When presenting the project, describe your own wor
 
 ## Portfolio Time Machine
 
-Open **Time Machine** to replay two reconstructed allocations on identical dates and costs. Playback is opt-in, with pause, restart, observation scrubbing, and retrospective landmarks. The illustrated windows reflect drawdown at the selected observation; their tint is not a forecast or safety rating. Daily dollar impacts reconcile to each portfolio's change, including trading costs.
+Open **Time Machine** to replay two reconstructed allocations on identical dates and costs. Playback is opt-in, with pause, restart, observation scrubbing, and retrospective landmarks. Each timeline's card shows its value and drawdown at the selected observation; the drawdown bar is scaled to the deeper of the two worst dips and is not a forecast or safety rating. Daily dollar impacts reconcile to each portfolio's change, including trading costs.
 
 Build a normalized alternative allocation, inspect where histories diverged, annotate a selected date, and save up to 12 discoveries in the session notebook. Download one discovery, the complete notebook, or both timelines. Discoveries for the active dataset are included in the research report settings. Refresh clears the session. Imported holdings and synthetic demos retain their existing limitations; replay is not actual account performance.
 
@@ -199,3 +199,10 @@ Use the sidebar's **Desk mode** to open **AI studio** or **Portfolio game**, eve
 In the game, reveal three of ten randomly dealt company cards, allocate an imaginary $10,000 including optional cash, and write a plan against a 15-minute countdown. Lock the plan, then ask the selected AI character for strengths, gaps, and a revision task. Overtime is labeled practice. There are no trades, quotes, predicted performance scores, or automatic winners.
 
 Live answers require an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Drafts, chats, customizations, and rounds are session-only; downloads preserve them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.
+
+
+## Shared live website and Varun’s interface improvements
+
+Both collaborators can push directly to `codex-deployments`; successful production builds automatically update https://portfolio-notebook-lab.vercel.app/. Pull the latest branch before starting. Work in `web/` for the fast public interface and `api/` for server endpoints. Python interface changes appear in the optional `/classic/` notebook. Other branches keep preview builds until their changes are integrated here.
+
+Varun’s earlier paper-card design, sans-serif section labels and numbers, calmer button interactions, readable dark-mode controls/tables/charts, true minus and currency formatting, mobile navigation and metric layout, and fixed-frame replay are integrated into the native website. The original Python presentation and replay improvements are retained in the full notebook, alongside the newer research, import, AI and game tools. Analyst notes are calculated from study data; they are not AI responses or advice.

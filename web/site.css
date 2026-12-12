@@ -43,3 +43,31 @@ body.theme-dark #app{background:#152a25;color:#e2e6d4}body.theme-dark .app-heade
 @media(prefers-reduced-motion:reduce){.scene img,.ambience *{animation:none!important}}
 
 .finding-note{white-space:pre-wrap;overflow-wrap:anywhere}.evidence-json{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+
+/* Varun’s paper-and-ink treatment, adapted to the native notebook. */
+#app{--series-0:#32685b;--series-1:#b56748;--series-2:#b49351;--loss:#a65a36;--note-rule:#b6934f}
+body.theme-dark #app{--series-0:#7db896;--series-1:#e08e6d;--series-2:#d8b76e;--loss:#e09a73;--note-rule:#d2b474;color-scheme:dark}
+.eyebrow,.micro,.source{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:.08em}
+main h2,main h3{font-family:system-ui,sans-serif;font-weight:600}main h2{font-size:20px}main h3{font-size:17px}
+.panel,section.panel,.source,.notice,.error,.chat-message,input:not([type=checkbox]):not([type=range]),select,textarea,button,.btn,.button,aside nav a,.path-card{border-radius:4px}
+.metric{background:#fffcf5;border:1px solid #ddd8ca;border-radius:4px;padding:16px;min-width:0}
+.metric strong{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:600;overflow-wrap:anywhere}
+body.theme-dark .metric{background:#20382f;border-color:#405440}
+.path-card{transition:border-color .18s,background-color .18s}.path-card:hover{transform:none}
+button,.button,.btn{transition:background-color .16s,border-color .16s,transform .1s}button:active,.button:active,.btn:active{transform:scale(.97)}
+.text-link{display:inline-flex;align-items:center;min-height:44px;padding:12px 0;color:#f2e5c5;text-decoration:underline;text-underline-offset:5px;text-decoration-color:#f2e5c566}.text-link:hover{text-decoration-color:currentColor}
+#motion{position:fixed;right:24px;bottom:24px;z-index:5;width:44px;height:44px;min-height:44px;padding:0;border:1px solid #e8ddc580;border-radius:50%;background:#0a1b2ebf;color:#fff3db;display:grid;place-items:center;line-height:1}
+.motion-glyph{font:18px/1 system-ui,sans-serif}.hero-copy .actions{align-items:center;gap:28px}
+.numeric{text-align:right;font-variant-numeric:tabular-nums}.loss{color:var(--loss,#a65a36)}
+.notice,.error{border:1px solid #ddd8ca;border-left:3px solid var(--note-rule,#b6934f);background:#fffcf5;color:#52664f}
+.error{border-left-color:var(--loss,#a65a36)}
+.analyst-note{border-left:2px solid var(--note-rule);padding:12px 20px;margin:24px 0;font-size:14px}
+.analyst-note p{margin:8px 0}.analyst-note small{color:#64715e}.analyst-note .eyebrow{color:#68755d}
+.hide-notes .analyst-note{display:none}
+body.theme-dark .analyst-note small,body.theme-dark .analyst-note .eyebrow,body.theme-dark summary,body.theme-dark .chart-legend,body.theme-dark .status{color:#bdcbb0}
+body.theme-dark .error{background:#20382f;color:#e4c8b8;border-color:#617252;border-left-color:var(--loss)}
+body.theme-dark svg text{fill:#bdcbb0}body.theme-dark .chart-gridline{stroke:#42543f}
+body.theme-dark .pill{background:#344d3a;color:#d3d8bd}body.theme-dark .calendar-cell{background:#20382f}
+.app-header .actions{align-items:center}
+@media(max-width:700px){.app-header{flex-wrap:wrap;gap:10px}.app-header .actions{flex:1;flex-wrap:wrap}.app-header .actions button{min-height:44px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:12px}.metric strong{font-size:23px}aside nav{scrollbar-width:thin}aside nav a{flex:0 0 auto}#motion{right:16px;bottom:16px}.hero-copy{padding-bottom:28px}.hero-copy .actions{gap:10px 24px}svg.chart{min-height:220px}.analyst-note{padding:10px 14px}}
+@media(prefers-reduced-motion:reduce){button,.button,.btn,.path-card{transition:none}}

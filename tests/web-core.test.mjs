@@ -66,3 +66,17 @@ test('holdings decimal conventions prevent silent misvaluation',()=>{
  assert.equal(holdingAmount('$1,234.56'),1234.56);assert.equal(holdingAmount('1.234,56',true),1234.56);
  assert.equal(holdingAmount('1e-8'),1e-8);assert.throws(()=>holdingAmount('1,5'));assert.throws(()=>holdingAmount('1.23,456',true));
 });
+
+
+test('display formatting keeps the minus before currency and replay axes fixed',async()=>{
+ const {money,pct,num,chart,table}=await import('../web/ui.mjs');
+ assert.equal(money(-1312.4,'USD'),'−$1,312');assert.equal(money(-0.4,'EUR'),'€0');
+ assert.equal(money(12.345,'GBP',2),'£12.35');assert.equal(money(NaN),'—');
+ assert.equal(pct(-.00001),'0.0%');assert.equal(pct(-.0312,2),'−3.12%');assert.equal(num(-12),'−12');
+ assert.match(table(['Asset','Impact'],[['A','−$12']]),/class="numeric loss"/);
+ const series=[{name:'Value',values:[100,90,120]}],dates=['2024-01-01','2024-01-02','2024-01-03'];
+ const first=chart(series,dates,{through:0}),last=chart(series,dates,{through:2});
+ assert.deepEqual(first.match(/<text.*?<\/text>/g),last.match(/<text.*?<\/text>/g));
+ assert.equal(first.match(/points="([^"]*)"/)[1].split(' ').length,1);
+ assert.equal(last.match(/points="([^"]*)"/)[1].split(' ').length,3);
+});

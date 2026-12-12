@@ -192,3 +192,30 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
  assert.equal(await page.locator('#evidence-count').innerText(),'Showing 2 of 2 saved findings.');
  assert.deepEqual(errors,[]);await context.close();
 });
+
+
+test('integrated paper UI keeps notes optional and replay steady in dark mode',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
+ await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
+ assert.equal(await page.locator('.scene img').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+ await page.getByRole('link',{name:'Open your notebook →'}).click();
+ await page.locator('.analyst-note').waitFor();
+ assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
+ await page.getByRole('button',{name:'Hide analyst notes',exact:true}).click();
+ assert.equal(await page.locator('.analyst-note').isVisible(),false);
+ await page.getByRole('button',{name:'Dark mode',exact:true}).click();
+ await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();
+ await page.getByRole('heading',{name:'Observed correlations'}).waitFor();
+ assert.ok(await page.locator('td.numeric').count()>0);
+ await page.getByRole('button',{name:'Show analyst notes',exact:true}).click();
+ assert.match(await page.locator('.analyst-note').innerText(),/volatility risk contribution/);
+ await page.getByRole('link',{name:'Time Machine',exact:true}).click();
+ await page.locator('#replay-chart svg').waitFor();
+ const ticks=await page.locator('#replay-chart svg text').allTextContents();
+ const initial=await page.locator('#replay-chart polyline').first().getAttribute('points');
+ await page.getByRole('button',{name:'Next observation',exact:true}).click();
+ assert.deepEqual(await page.locator('#replay-chart svg text').allTextContents(),ticks);
+ assert.notEqual(await page.locator('#replay-chart polyline').first().getAttribute('points'),initial);
+ assert.deepEqual(errors,[]);await context.close();
+});
