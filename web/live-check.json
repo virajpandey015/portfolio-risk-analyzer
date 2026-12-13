@@ -1,6 +1,6 @@
 {
   "url": "https://portfolio-notebook-lab.vercel.app/",
-  "revision": "04618198ef28",
-  "deployment_commit": "c2536a9b2207d6543e5bfafb9f727cec8eebbee7",
-  "check": "varun-rendered-notebook-layout"
+  "revision": "16d87057744b",
+  "deployment_commit": null,
+  "check": "study-drafts-pinned-allocation"
 }

@@ -17,6 +17,16 @@ test('public release loads anonymously without browser Python',async()=>{
  const notebookOpenMs=Date.now()-start;
  assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  await page.locator('.analyst-note').waitFor();assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
+ const ending=await page.locator('.metric strong').first().innerText();
+ await page.getByLabel('Starting value',{exact:true}).fill('12000');assert.equal(await page.locator('#study-pending').isVisible(),true);
+ await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12000');
+ await page.getByRole('button',{name:'Reset unapplied edits',exact:true}).click();
+ await page.getByRole('link',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).waitFor();
+ assert.equal(await page.locator('.metric strong').first().innerText(),ending);
+ await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).click();await page.getByRole('button',{name:'Download pinned comparison',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Clear pinned comparison',exact:true}).click();
+
  await page.getByRole('link',{name:'Time Machine',exact:true}).click();
  await page.getByLabel('Jump to date').waitFor();
  await page.getByLabel('Discovery note').fill('Temporary public browser check note.');

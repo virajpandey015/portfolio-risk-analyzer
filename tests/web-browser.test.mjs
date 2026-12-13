@@ -247,3 +247,47 @@ test('Varun layout keeps controls in the green sidebar and page tabs above the t
  await page.getByRole('heading',{name:'Portfolio value vs. Bonds (buy and hold)',exact:true}).waitFor({timeout:6000});
  await context.close();
 });
+
+test('unapplied sidebar edits survive navigation and reset without changing results',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/#/overview');
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ const ending=await page.locator('.metric strong').first().innerText();
+ await page.locator('#study-form [name=w0]').fill('70');await page.getByLabel('Starting value',{exact:true}).fill('25000');
+ await page.getByLabel('Compare against',{exact:true}).selectOption('Bonds');
+ assert.equal(await page.locator('#study-pending').isVisible(),true);assert.equal(await page.locator('.metric strong').first().innerText(),ending);
+ await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();
+ assert.equal(await page.locator('#study-form [name=w0]').inputValue(),'70');assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'25000');
+ await page.getByRole('link',{name:'AI studio',exact:true}).click();await page.getByLabel('Message your assistant').waitFor();
+ await page.getByRole('link',{name:'Research notebook',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Compare against',{exact:true}).inputValue(),'Bonds');assert.equal(await page.locator('.metric strong').first().innerText(),ending);
+ await page.getByRole('button',{name:'Reset unapplied edits',exact:true}).click();
+ assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'10000');assert.equal(await page.locator('#study-pending').isVisible(),false);
+ for(let i=0;i<4;i++)await page.locator('#study-form [name=w'+i+']').fill('0');
+ await page.getByRole('button',{name:'Apply study changes',exact:true}).click();assert.match(await page.locator('#study-error').innerText(),/positive total/);
+ assert.equal(await page.locator('.metric strong').first().innerText(),ending);assert.equal(await page.locator('#study-pending').isVisible(),true);
+ await page.getByRole('button',{name:'Reset unapplied edits',exact:true}).click();assert.equal(await page.locator('#study-error').innerText(),'');
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test('pinned comparison retains applied inputs, checks date scope and clears on new data',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/#/overview');await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).waitFor();
+ await page.locator('#study-form [name=w0]').fill('100');
+ await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).click();
+ assert.match(await page.locator('#pinned-result').innerText(),/Pinned mix/);
+ await page.getByLabel('Starting value',{exact:true}).fill('20000');await page.locator('#study-form [name=policy]').selectOption('Monthly');await page.locator('#study-form [name=fee]').fill('10');
+ await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Download pinned comparison',exact:true}).click();
+ const record=JSON.parse(await readFile(await (await downloading).path()));
+ assert.deepEqual(record.pinned.weights,[.4,.2,.3,.1]);assert.equal(record.pinned.settings.policy,'Buy and hold');assert.equal(record.pinned.settings.fee,0);
+ assert.equal(record.current.weights[0],.625);assert.equal(record.current.settings.policy,'Monthly');assert.equal(record.current.settings.fee,10);assert.equal(record.common_starting_value,20000);
+ await page.locator('#study-form [name=start]').fill('2022-06-01');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
+ await page.locator('#pinned-result').getByText(/Restore that analysis range/).waitFor();assert.equal(await page.getByRole('button',{name:'Download pinned comparison',exact:true}).count(),0);
+ await page.locator('#study-form [name=start]').fill('2022-01-03');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();await page.getByRole('button',{name:'Download pinned comparison',exact:true}).waitFor();
+ await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
+ const saving=page.waitForEvent('download');await page.getByRole('button',{name:'Save research workspace',exact:true}).click();const saved=await readFile(await (await saving).path());
+ await page.getByRole('link',{name:'Bring a portfolio',exact:true}).click();await page.getByLabel('Saved research workspace').setInputFiles({name:'fresh-study.json',mimeType:'application/json',buffer:saved});
+ await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Clear pinned comparison',exact:true}).count(),0);assert.equal(await page.locator('#study-pending').isVisible(),false);
+ assert.deepEqual(errors,[]);await context.close();
+});

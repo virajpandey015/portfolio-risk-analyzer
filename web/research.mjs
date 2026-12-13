@@ -21,28 +21,38 @@ function noteDraft(root,id,scope=''){
  input.oninput=()=>{state.drafts[key]=input.value;};
 }
 function downloadEvidence(){download('evidence_notebook.json',JSON.stringify(state.evidence,null,2));}
-function applyStudy(next){state.study={...next,id:crypto.randomUUID()};state.alternative=null;state.trial=null;state.simulation=null;state.replayCursor=0;state.notes=next.notes||'';}
+function applyStudy(next){state.studyDraft=null;state.pinnedStudy=null;state.study={...next,id:crypto.randomUUID()};state.alternative=null;state.trial=null;state.simulation=null;state.replayCursor=0;state.notes=next.notes||'';}
 function sourceLine(a){
  const s=state.study,demo=s.source.startsWith('Synthetic');
- return '<div class="source"><span class="source-chip">'+(demo?'SYNTHETIC DEMO':'RESEARCH DATA')+'</span><span>'+esc(s.source)+' · '+a.data.dates[0]+' — '+a.data.dates.at(-1)+' · '+a.path.returns.length+' observations'+(demo?' · Not actual investment performance.':'')+'</span></div>';
+ return '<div class="source"><span class="source-chip">'+(demo?'SYNTHETIC DEMO':'RESEARCH DATA')+'</span><span>'+esc(s.source)+' · '+a.data.dates[0]+' — '+a.data.dates.at(-1)+' · '+a.path.returns.length+' observations'+(demo?' · Not actual investment performance.':'')+'</span></div><p id="study-pending" class="notice" role="status" hidden>Showing the applied study. Sidebar edits have not been applied to these results.</p>';
 }
 function studyControls(a){
  const s=state.study;
  return '<form id="study-form"><section class="sidebar-step"><h2>01 · Start with prices</h2><label>Price source<select id="price-source"><option value="current">'+esc(s.source.startsWith('Synthetic')?'Demo data':'Current study')+'</option><option value="import">Market data or upload</option><option value="workspace">Saved workspace</option></select></label><label>Market calendar<select name="ppy">'+[[252,'Weekday markets · 252'],[365,'Every-day markets · 365']].map(([v,label])=>'<option value="'+v+'"'+(v===s.settings.ppy?' selected':'')+'>'+label+'</option>').join('')+'</select></label><p>Invented prices are for learning. Bring market data for actual historical securities.</p></section>'+
  '<section class="sidebar-step"><h2>02 · Your mix</h2><label>Display currency<select name="currency">'+opt(['USD','EUR','GBP','INR','Units'],s.currency)+'</select></label><details open><summary>Edit this study’s allocation and assumptions</summary><div class="allocation-fields">'+fields(a.weights,a.data.columns,'w')+'</div><p>Entries are scaled proportionally to 100%.</p></details><label>Starting value<input name="capital" type="number" min="1" max="1000000000000" step="any" value="'+s.capital+'" required></label></section>'+
  '<section class="sidebar-step"><h2>03 · Costs & assumptions</h2><label>Rebalance<select name="policy">'+opt(['Buy and hold','Monthly','Daily'],s.settings.policy)+'</select></label><label>Cost per dollar traded (bps)<input name="fee" type="number" min="0" max="100" step="any" value="'+s.settings.fee+'" required></label><details><summary>Risk assumptions</summary><label>Risk-free rate (%)<input name="rf" type="number" min="-5" max="30" step="any" value="'+s.settings.rf*100+'" required></label><label>Loss confidence<select name="confidence">'+opt([.9,.95,.99],s.settings.confidence)+'</select></label></details></section>'+
- '<section class="sidebar-step"><h2>04 · Period & comparison</h2><label>From<input name="start" type="date" value="'+s.start+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label><label>Through<input name="end" type="date" value="'+s.end+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label><label>Compare against<select name="comparison" aria-label="Compare against"><option value="">Equal weight · same assets</option>'+a.data.columns.map(n=>'<option value="'+esc(n)+'"'+(s.comparison===n?' selected':'')+'>'+esc(n)+' · single asset</option>').join('')+'</select></label><p>Equal weight uses the same policy and costs. A single-asset comparison is buy and hold with no rebalance fees. Currency changes labels, not exchange rates.</p><button>Apply study changes</button><p id="study-error" role="status"></p></section></form>';
+ '<section class="sidebar-step"><h2>04 · Period & comparison</h2><label>From<input name="start" type="date" value="'+s.start+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label><label>Through<input name="end" type="date" value="'+s.end+'" min="'+s.data.dates[0]+'" max="'+s.data.dates.at(-1)+'" required></label><label>Compare against<select name="comparison" aria-label="Compare against"><option value="">Equal weight · same assets</option>'+a.data.columns.map(n=>'<option value="'+esc(n)+'"'+(s.comparison===n?' selected':'')+'>'+esc(n)+' · single asset</option>').join('')+'</select></label><p>Equal weight uses the same policy and costs. A single-asset comparison is buy and hold with no rebalance fees. Currency changes labels, not exchange rates.</p><button type="submit">Apply study changes</button><button type="button" id="reset-study">Reset unapplied edits</button><p id="study-draft-status" role="status"></p><p id="study-error" role="status"></p></section></form>';
 }
 const descriptions={overview:'How your portfolio has performed over the selected period.',replay:'Replay two allocations through the same history, one day at a time.',detective:'Inspect a drawdown, test a hypothesis, and keep the evidence.',tradeoff:'Compare a deliberate change to your starting allocation.',risk:'Where your money sits, and where your risk actually comes from.',stress:'Historical losses, custom shocks, and resampled paths.',import:'Bring daily prices, holdings, or a saved research workspace.',data:'The prices, settings, and results behind this analysis.'};
 const titles={overview:'Overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Bring your portfolio',data:'Data & report'};
 const pageHeader=route=>'<header class="page-head"><h1>'+esc(titles[route])+'</h1><p>'+esc(descriptions[route])+'</p></header>';
 function bindToolbar(root,route){
  const form=$('#study-form');if(!form)return;
+ const applied=JSON.stringify(Object.fromEntries(new FormData(form))),draft=state.studyDraft;
+ if(draft?.dataset===state.study.id)for(const [name,value] of Object.entries(draft.values)){const input=form.elements.namedItem(name);if(input)input.value=value;}
+ function sync(){
+  const values=Object.fromEntries(new FormData(form)),pending=JSON.stringify(values)!==applied;
+  state.studyDraft=pending?{dataset:state.study.id,values}:null;
+  $('#study-draft-status').textContent=pending?'Unapplied edits are kept in this tab. Apply to update results, or reset to discard.':'All study changes applied.';
+  $('#reset-study').disabled=!pending;$('#study-pending',root).hidden=!pending;
+ }
+ form.oninput=sync;form.onchange=sync;sync();
+ $('#reset-study').onclick=()=>{state.studyDraft=null;render(route,root);};
  $('#price-source').onchange=e=>{if(e.target.value!=='current')location.hash='/import';};
  form.onsubmit=e=>{e.preventDefault();try{const fd=new FormData(form),old=state.study,weights=normalize(old.data.columns.map((_,i)=>Number(fd.get('w'+i))));
   const candidate={...old,weights,capital:Number(fd.get('capital')),currency:fd.get('currency'),comparison:fd.get('comparison')||null,start:fd.get('start'),end:fd.get('end'),settings:{ppy:Number(fd.get('ppy')),policy:fd.get('policy'),fee:Number(fd.get('fee')),rf:Number(fd.get('rf'))/100,confidence:Number(fd.get('confidence'))}};
   if(!Number.isFinite(candidate.capital)||candidate.capital<1||candidate.capital>1e12||candidate.start>=candidate.end)throw Error('Check starting capital and analysis dates.');
-  analysisFor(candidate);state.study=candidate;render(route,root);
+  analysisFor(candidate);state.study=candidate;state.studyDraft=null;render(route,root);
  }catch(error){errorBox($('#study-error'),error);}};
 }
 function analystNote(a,route,equal=null){
@@ -73,7 +83,20 @@ function overview(a,root){
  const m=a.metrics,s=state.study,selected=s.comparison==null?-1:a.data.columns.indexOf(s.comparison),equal=path(a.assetReturns,a.data.dates.slice(1),selected<0?a.weights.map(()=>1/a.weights.length):a.weights.map((_,i)=>i===selected?1:0),selected<0?s.settings.policy:'Buy and hold',selected<0?s.settings.fee:0);
  root.insertAdjacentHTML('beforeend','<div class="metrics">'+metric('Ending value · '+s.currency,money(a.path.wealth.at(-1)*s.capital,s.currency))+metric('Annualized growth',pct(m.annualized_return))+metric('Annualized volatility',pct(m.annualized_volatility))+metric('Deepest drawdown',pct(m.max_drawdown))+'</div>'+analystNote(a,'overview',equal)+
  panel('Portfolio value vs. '+comparisonLabel(),'<p class="chart-caption">'+esc(s.currency)+' · '+esc(s.settings.policy.toLowerCase())+' · '+s.settings.fee+' bps per dollar traded</p>'+chart([{name:'Your portfolio',values:a.path.wealth.map(v=>v*s.capital)},{name:comparisonLabel(),dash:true,values:equal.wealth.map(v=>v*s.capital)}],a.data.dates)+'<p class="muted">'+(selected<0?'Same assets, dates, policy and costs.':'The comparison holds only '+esc(s.comparison)+' over the same dates, without rebalancing fees.')+' Reconstructed history excludes deposits, withdrawals, taxes and initial purchases.</p>')+
- overviewMargins(a,equal)+'<div class="inline-actions research-links"><a class="btn quiet" href="#/replay">Replay this mix</a><a class="btn quiet" href="#/detective">Open a Risk Detective case →</a><a class="btn quiet" href="#/data">Save & export</a></div>');
+ overviewMargins(a,equal)+'<div id="pinned-study"></div><div class="inline-actions research-links"><a class="btn quiet" href="#/replay">Replay this mix</a><a class="btn quiet" href="#/detective">Open a Risk Detective case →</a><a class="btn quiet" href="#/data">Save & export</a></div>');
+ pinnedComparison(a,$('#pinned-study',root));
+}
+function pinnedComparison(a,box){
+ const s=state.study,p=state.pinnedStudy,matching=p&&p.dataset===s.id&&p.start===a.data.dates[0]&&p.end===a.data.dates.at(-1);
+ box.innerHTML=panel('Compare another allocation','<p class="muted">Pin the applied allocation, then change your mix in the sidebar. Unapplied edits are not included. The pin is session-only. Download it before refreshing; loading another study clears it.</p><div class="inline-actions"><button id="pin-study">Pin this allocation for comparison</button>'+(p?'<button id="clear-pin" class="quiet">Clear pinned comparison</button>':'')+'</div><div id="pinned-result"></div>');
+ $('#pin-study',box).onclick=()=>{state.pinnedStudy={dataset:s.id,start:a.data.dates[0],end:a.data.dates.at(-1),weights:[...a.weights],settings:{...a.settings}};pinnedComparison(a,box);};
+ if(!p)return;
+ $('#clear-pin',box).onclick=()=>{state.pinnedStudy=null;pinnedComparison(a,box);};
+ if(!matching){$('#pinned-result',box).innerHTML='<p class="notice">The pin uses '+esc(p.start)+' — '+esc(p.end)+'. Restore that analysis range or pin the current study to compare on identical dates.</p>';return;}
+ const pinned=analyze(a.data,p.weights,p.settings),m=a.metrics,b=pinned.metrics;
+ const rows=[['Total return',pct(m.total_return),pct(b.total_return)],['Annualized volatility',pct(m.annualized_volatility),pct(b.annualized_volatility)],['Deepest drawdown',pct(m.max_drawdown),pct(b.max_drawdown)],['Ending value · '+s.currency,money(a.path.wealth.at(-1)*s.capital,s.currency),money(pinned.path.wealth.at(-1)*s.capital,s.currency)]];
+ $('#pinned-result',box).innerHTML=table(['Measure','Current applied mix','Pinned mix'],rows)+'<p class="muted">Current: '+esc(a.settings.policy)+' · '+a.settings.fee+' bps. Pinned: '+esc(p.settings.policy)+' · '+p.settings.fee+' bps. Same dates and common starting value of '+money(s.capital,s.currency)+'. Each mix keeps its recorded policy and costs; initial purchases are excluded.</p>'+table(['Asset','Current starting weight','Pinned starting weight'],a.data.columns.map((name,i)=>[name,pct(a.weights[i]),pct(p.weights[i])]))+'<button id="download-pin" class="quiet">Download pinned comparison</button>';
+ $('#download-pin',box).onclick=()=>download('pinned_allocation_comparison.json',JSON.stringify({type:'pinned_allocation_comparison',source:s.source,dates:[p.start,p.end],currency:s.currency,common_starting_value:s.capital,current:{weights:a.weights,settings:a.settings,metrics:m},pinned:{weights:p.weights,settings:p.settings,metrics:b},notes:'Retrospective reconstruction on the same dates with each mix’s recorded policy and costs. No initial-purchase costs, actual account performance or forecasts.'},null,2));
 }
 function replay(a,root){
  const s=state.study;state.alternative??=a.weights.map(()=>1/a.weights.length);

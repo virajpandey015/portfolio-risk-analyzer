@@ -44,3 +44,10 @@ Workspace quality-of-life update: research annotation drafts stay with their stu
 
 
 The live layout now follows Varun’s rendered notebook: the green research sidebar holds price source, allocations, costs, dates and comparison; horizontal page links sit above a plain title and description. Mobile starts with controls closed behind the Research controls button. The homepage uses Varun’s “Portfolio Lab.” title and copy. His palette, signed rule-based analyst note, paper cards, dotted comparison series and three margin summaries are present in the native UI. The original animated cover and current research, AI and game routes remain available. The previous UI integration carried over styling details but retained the old page structure; it did not reproduce his layout.
+
+
+## Applied study, sidebar drafts and pinned comparisons
+
+Sidebar edits stay in this tab while navigating research and learning pages. A pending label distinguishes them from the applied study used by every chart, report, export and assistant context. Apply validates the complete candidate before replacing the active study; errors retain the previous results and draft. Reset discards only the unapplied edits. Loading a different study clears its sidebar draft. Drafts are session-only and are not saved as workspace inputs.
+
+Overview can pin the applied allocation, then compare it with subsequent applied changes on the same dataset and observation range. Pinned weights and assumptions are copied; each mix retains its recorded rebalancing policy and fees, while ending values use a common current starting value and currency label. A changed observation range hides the comparison until the original range is restored or a new pin is made. Pins survive navigation, clear when another study is loaded, and are not restored from workspaces. Download the pinned comparison JSON before refreshing to retain its inputs and metrics. Results describe reconstructed history, not actual account performance, forecasts or an optimized mix.
