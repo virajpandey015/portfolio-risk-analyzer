@@ -14,7 +14,7 @@ test('public release loads anonymously without browser Python',async()=>{
  const paints=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])));
  assert.equal(await page.locator('.train-puff').count(),5);await page.getByRole('button',{name:'Rain at the window · Off',exact:true}).click();assert.equal(await page.locator('.window-rain').evaluate(el=>getComputedStyle(el).display),'block');
  const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
- const notebookOpenMs=Date.now()-start;
+ const notebookOpenMs=Date.now()-start;assert.equal(await page.getByRole('heading',{name:'A newer version is available',exact:true}).count(),0);
  assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  await page.locator('.analyst-note').waitFor();assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
  const plot=page.locator('.interactive-chart').first();await plot.getByRole('button',{name:/Inspect chart values/}).click();await plot.getByRole('slider').press('Home');assert.match(await plot.locator('.chart-readout').innerText(),/Your portfolio/);await plot.getByRole('slider').press('Escape');

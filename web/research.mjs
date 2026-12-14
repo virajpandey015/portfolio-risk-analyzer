@@ -305,3 +305,9 @@ export async function render(route,root,{signal}={}){
  bindToolbar(root,route);const functions={overview,replay,detective,tradeoff,risk,stress,data:dataView};const cleanup=functions[route]?.(a,root)||(()=>{});if(['risk','stress'].includes(route))root.insertAdjacentHTML('beforeend',analystNote(a,route));activeCleanup=cleanup;return cleanup;
  }catch(error){root.insertAdjacentHTML('beforeend','<p class="error">'+esc(error.message)+'</p><a class="btn" href="#/import">Load valid prices</a>');}
 }
+
+
+export function saveResearchInputs(){
+ if(!state.study)throw Error('No applied study is available to save.');
+ download('research_workspace.json',JSON.stringify(workspace(state.study,state.notes),null,2));
+}

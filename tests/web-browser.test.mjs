@@ -438,3 +438,20 @@ test('late assistant availability cannot steal focus from a message already bein
  release();await page.locator('#ai-connection').getByText(/not connected/).waitFor();
  assert.equal(await page.getByLabel('Message your assistant',{exact:true}).evaluate(el=>el===document.activeElement),true);assert.equal(await page.getByLabel('Message your assistant',{exact:true}).inputValue(),'Keep the cursor here while checking the connection.');await context.close();
 });
+
+test('an older tab offers an applied-study download before a deliberate version reload',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/learning.*.mjs',route=>route.abort());await page.route('**/performance-manifest.json',route=>route.fulfill({json:{revision:'111111111111'}}));
+ await page.goto(base+'/#/data');await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();await page.getByLabel('Research notes',{exact:true}).fill('Keep this study when updating the site.');
+ await page.getByRole('link',{name:'AI studio',exact:true}).click();await page.getByRole('heading',{name:'A newer version is available',exact:true}).waitFor();
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Save research inputs',exact:true}).click();const saved=JSON.parse(await readFile(await (await downloading).path(),'utf8'));
+ assert.equal(saved.notes,'Keep this study when updating the site.');assert.equal(saved.format,'portfolio-lab-workspace');assert.ok(page.url().endsWith('#/assistant'));assert.equal(await page.getByRole('button',{name:'Reload latest version',exact:true}).count(),1);
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test('a connection failure on the current revision does not falsely request a version reload',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();await page.route('**/learning.*.mjs',route=>route.abort());
+ const manifestResponse=page.waitForResponse(response=>response.url().endsWith('/performance-manifest.json'));await page.goto(base+'/#/assistant');await page.getByRole('button',{name:'Retry opening this view',exact:true}).waitFor();
+ await manifestResponse;assert.equal(await page.getByRole('heading',{name:'A newer version is available',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Reload latest version',exact:true}).count(),0);
+ await context.close();
+});
