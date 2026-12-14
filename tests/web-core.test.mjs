@@ -125,3 +125,11 @@ test('reports use the selected comparison and remain self-contained with escaped
  assert.ok(html.includes('Results at a glance'));assert.ok(html.includes('&lt;img src=x&gt;'));assert.ok(html.includes('&lt;script&gt;unsafe()&lt;/script&gt;'));
  assert.ok(!/<script|<img|chart-inspect|aria-describedby=/.test(html));assert.equal((html.match(/<svg /g)||[]).length,2);assert.ok(html.includes('B (buy and hold)'));
 });
+
+test('data checks retain real observation indices and cap examples without losing the count',async()=>{
+ const {priceDiagnostics,largePriceMoves}=await import('../web/data-quality.mjs');
+ const a={data:{columns:['A','B'],dates:['2024-01-05','2024-01-08','2024-01-09'],values:[[100,100],[200,100],[200,25]]},assetReturns:[[1,0],[0,-.75]],path:{returns:[.5,-.375]},settings:{confidence:.95}};
+ const d=priceDiagnostics(a);assert.equal(d.largeMoveCount,2);assert.equal(d.longestGapDays,3);assert.deepEqual(d.examples.map(r=>[r.index,r.asset,r.change]),[[1,'A',1],[2,'B',-.75]]);assert.ok(Math.abs(d.tailObservations-.1)<1e-12);
+ const many={...a,data:{columns:['A','B'],dates:Array.from({length:101},(_,i)=>new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10)),values:Array.from({length:101},()=>[1,2])},assetReturns:Array.from({length:100},()=>[1,-.75]),path:{returns:Array(100).fill(0)}};
+ assert.equal(priceDiagnostics(many).largeMoveCount,200);assert.equal(priceDiagnostics(many).examples.length,100);assert.equal([...largePriceMoves(many)].length,200);
+});

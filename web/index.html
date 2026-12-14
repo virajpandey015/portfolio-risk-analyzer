@@ -9,13 +9,13 @@
 <script type="module" src="/assets/shell.mjs"></script>
 </head>
 <body>
-<a class="skip button" href="#main">Skip to content</a>
+<a class="skip button" href="#home-content">Skip to content</a>
 <div id="home">
 <section class="hero">
 <picture class="scene" aria-hidden="true"><source media="(max-width:700px)" srcset="/assets/room-small.webp"><img src="/assets/room.webp" width="1672" height="941" alt="" fetchpriority="high" decoding="async"></picture>
 <div class="veil" aria-hidden="true"></div><div class="ambience" aria-hidden="true"><div class="room-plane"><i class="cloud"></i><i class="lamp-glow"></i><i class="train-puff puff-0"></i><i class="train-puff puff-1"></i><i class="train-puff puff-2"></i><i class="train-puff puff-3"></i><i class="train-puff puff-4"></i><i class="tea-steam tea-0"></i><i class="tea-steam tea-1"></i><i class="tea-steam tea-2"></i><i class="room-star star-0"></i><i class="room-star star-1"></i><i class="room-star star-2"></i><i class="room-star star-3"></i><i class="room-mote mote-0"></i><i class="room-mote mote-1"></i><i class="room-mote mote-2"></i><i class="sky-trail"></i><div class="window-rain"><i class="rain-line rain-0"></i><i class="rain-line rain-1"></i><i class="rain-line rain-2"></i><i class="rain-line rain-3"></i><i class="rain-line rain-4"></i><i class="rain-line rain-5"></i><i class="rain-line rain-6"></i><i class="rain-line rain-7"></i></div></div></div>
 
-<div class="hero-copy"><span class="eyebrow">A LITTLE ROOM TO THINK</span><h1>Portfolio Lab.</h1><p>Your portfolio, a notebook, and a view.<br>Take a closer look at the numbers.</p>
+<div class="hero-copy" id="home-content" tabindex="-1"><span class="eyebrow">A LITTLE ROOM TO THINK</span><h1>Portfolio Lab.</h1><p>Your portfolio, a notebook, and a view.<br>Take a closer look at the numbers.</p>
 <div class="actions"><a class="button" href="#/overview">Open your notebook →</a><a class="text-link" href="#/import">Bring your portfolio</a></div>
 <div class="room-controls"><button id="motion" aria-pressed="false" title="Pause scene motion"><span aria-hidden="true" class="motion-glyph">Ⅱ</span><span class="visually-hidden">Pause scene motion</span></button><button id="lighting">Room light · Evening</button><button id="rain" aria-pressed="false">Rain at the window · Off</button></div>
 <p class="micro">PORTFOLIO RESEARCH · AFTER HOURS</p></div>
@@ -39,7 +39,7 @@
 <details class="display-prefs"><summary>Display</summary><button id="theme" class="quiet">Dark mode</button><button id="notes" class="quiet" aria-pressed="false">Hide analyst notes</button></details>
 <a class="sidebar-export" href="#/data">Save & export ↗</a>
 </aside>
-<main id="main" tabindex="-1"><nav class="notebook-tabs" aria-label="Notebook"><a href="#/overview">Overview</a><a href="#/replay">Time Machine</a><a href="#/detective">Risk Detective</a><a href="#/tradeoff">Tradeoff Lab</a><a href="#/risk">Risk & allocation</a><a href="#/stress">Stress lab</a><a href="#/data">Data & report</a><a href="#/import">Bring a portfolio</a></nav><div id="page" aria-live="polite"><h1>Overview</h1></div></main>
+<main id="main" tabindex="-1"><nav class="notebook-tabs" aria-label="Notebook"><a href="#/overview">Overview</a><a href="#/replay">Time Machine</a><a href="#/detective">Risk Detective</a><a href="#/tradeoff">Tradeoff Lab</a><a href="#/risk">Risk & allocation</a><a href="#/stress">Stress lab</a><a href="#/data">Data & report</a><a href="#/import">Bring a portfolio</a></nav><div id="page"><h1>Overview</h1></div></main>
 </div>
 <footer>Historical reconstruction, not actual account performance. Nothing here places trades. <a href="/classic/">Full Python notebook</a></footer>
 </div>

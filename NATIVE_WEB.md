@@ -60,3 +60,8 @@ Native charts now support pointer/touch inspection and keyboard navigation throu
 
 
 Offline HTML reports now format results, draw the value and drawdown comparisons inline, list starting/latest allocations and risk shares, retain escaped notes, and show applied assumptions. They open without JavaScript, package downloads, external fonts or network calls. Reports use the same selected-comparison reconstruction as Overview. Full numeric results and matching-dataset evidence remain in expandable details. A failed report download leaves workspace saving available, and the complete research pack captures its inputs before asynchronous preparation.
+
+
+Data & report now shows descriptive input checks, including sample size, date spacing, historical tail weight and unusually large asset returns. Moves larger than 50% in magnitude are flagged without being corrected or removed; the first 100 are shown, all can be downloaded, and the first flagged date can open in Time Machine. These checks do not certify provider accuracy, price adjustments, completeness or future safety. Reports retain the same diagnostics with their numeric record.
+
+Route navigation now resets the reading position and focuses the new heading when the user has not already focused another control. It does not steal focus from a message typed while assistant availability is loading. The skip link stays in the active view, table headers identify their columns, and the entire replay page is no longer a live region; explicit status messages and selected chart readouts remain available.

@@ -8,7 +8,7 @@ export function money(n,currency='USD',d=0){
  return sign+({USD:'$',EUR:'€',GBP:'£',INR:'₹',Units:''}[currency]??currency+' ')+num(Math.abs(n),d);
 }
 export function download(name,text,type='application/json'){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-export function table(headers,rows){return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>{const numeric=typeof c==='number'||/^[−+\-]?[$€£₹]?\d[\d,.]*%?$/.test(String(c));return '<td'+(numeric?' class="numeric'+(/^[−-]/.test(String(c))?' loss':'')+'"':'')+'>'+esc(c)+'</td>';}).join('')+'</tr>').join('')+'</tbody></table></div>';}
+export function table(headers,rows){return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>{const numeric=typeof c==='number'||/^[−+\-]?[$€£₹]?\d[\d,.]*%?$/.test(String(c));return '<td'+(numeric?' class="numeric'+(/^[−-]/.test(String(c))?' loss':'')+'"':'')+'>'+esc(c)+'</td>';}).join('')+'</tr>').join('')+'</tbody></table></div>';}
 export function metric(label,value){return '<div class="metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';}
 export function errorBox(node,error){node.textContent=error.message||String(error);node.className='error';}
 let chartCounter=0;

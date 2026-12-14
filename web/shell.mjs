@@ -4,18 +4,18 @@ let cleanup=()=>{},ticket=0,controller=null;
 function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
 async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
- const id=++ticket,route=location.hash.replace(/^#\//,'')||'home';
+ const id=++ticket,route=location.hash.replace(/^#\//,'')||'home',focusOrigin=document.activeElement;
  cleanup();cleanup=()=>{};
- if(!routeTitles[route]){home.hidden=false;app.hidden=true;document.title='Portfolio Lab · The after-hours notebook';return;}
+ if(!routeTitles[route]){home.hidden=false;app.hidden=true;document.title='Portfolio Lab · The after-hours notebook';if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
  home.hidden=true;app.hidden=false;
  document.querySelectorAll('.notebook-tabs a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  document.querySelectorAll('[data-desk]').forEach(a=>a.setAttribute('aria-current',a.dataset.desk===(['assistant','game'].includes(route)?route:'research')?'page':'false'));
  document.querySelector('.notebook-tabs').hidden=['assistant','game'].includes(route);document.querySelector('#study-controls').hidden=['assistant','game','import'].includes(route);
  document.body.classList.remove('controls-open');document.querySelector('#toggle-controls').setAttribute('aria-expanded','false');
- page.replaceChildren();const heading=document.createElement('h1');heading.textContent=routeTitles[route];page.append(heading);
+ page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=routeTitles[route];page.append(heading);
  document.title=routeTitles[route]+' · Portfolio Lab';
- try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else cleanup=done;}
- catch(e){if(id!==ticket)return;const p=document.createElement('p');p.className='error';p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);}
+ try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ catch(e){if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);}
 }
 document.querySelector('#motion').onclick=e=>{const paused=document.body.classList.toggle('paused'),button=e.currentTarget,label=paused?'Resume scene motion':'Pause scene motion';button.querySelector('.visually-hidden').textContent=label;button.querySelector('.motion-glyph').textContent=paused?'▷':'Ⅱ';button.title=label;button.setAttribute('aria-pressed',String(paused));};
 let light=0;document.querySelector('#lighting').onclick=e=>{light=(light+1)%3;document.body.classList.toggle('light-warm',light===1);document.body.classList.toggle('light-moon',light===2);e.target.textContent='Room light · '+['Evening','Warm lamp','Moonlit'][light];};
@@ -40,3 +40,5 @@ document.querySelector('#rain').onclick=e=>{const raining=document.body.classLis
 document.querySelector('#notes').onclick=e=>{const hidden=document.body.classList.toggle('hide-notes');e.currentTarget.textContent=hidden?'Show analyst notes':'Hide analyst notes';e.currentTarget.setAttribute('aria-pressed',String(hidden));};
 
 document.querySelector('#toggle-controls').onclick=e=>{const open=document.body.classList.toggle('controls-open');e.currentTarget.setAttribute('aria-expanded',String(open));};
+
+document.querySelector('.skip').onclick=e=>{e.preventDefault();const target=home.hidden?(page.querySelector('h1')||page):document.querySelector('#home-content');target.tabIndex=-1;target.focus();target.scrollIntoView({block:'start'});};

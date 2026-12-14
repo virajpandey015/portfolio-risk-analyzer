@@ -406,3 +406,35 @@ test('a report module failure preserves the study and leaves workspace download 
  const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Save research workspace',exact:true}).click();const saved=JSON.parse(await readFile(await (await downloading).path(),'utf8'));assert.equal(saved.notes,'Keep this note after an export failure.');
  await context.close();
 });
+
+test('large price moves are surfaced, downloadable and replayable without silently repairing prices',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const dates=demo.dates.slice(0,70),text='Date,A\n'+dates.map((d,i)=>d+','+(i<35?100:200)).join('\n');
+ await page.goto(base+'/#/import');await page.getByLabel('Daily prices CSV',{exact:true}).setInputFiles({name:'check-adjustments.csv',mimeType:'text/csv',buffer:Buffer.from(text)});await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ await page.getByRole('link',{name:'Review data checks',exact:true}).waitFor();
+ await page.getByRole('link',{name:'Review data checks',exact:true}).click();await page.getByRole('heading',{name:'Data checks',exact:true}).waitFor();
+ assert.match(await page.locator('#page').innerText(),/fewer than 10 observations/);
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Download flagged price moves',exact:true}).click();const csv=await readFile(await (await downloading).path(),'utf8');
+ assert.ok(csv.includes('"'+dates[35]+'","A","1","100","200"'));
+ await page.getByRole('button',{name:'Replay the first flagged date',exact:true}).click();await page.getByLabel('Jump to date',{exact:true}).waitFor();assert.equal(await page.getByLabel('Jump to date',{exact:true}).inputValue(),dates[35]);
+ assert.equal(await page.getByLabel('Replay date',{exact:true}).inputValue(),'35');await context.close();
+});
+
+test('navigation resets the reading position and focuses the new page heading without making replay a live page',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ await page.locator('.research-links').scrollIntoViewIfNeeded();assert.ok(await page.evaluate(()=>scrollY>0));
+ await page.getByRole('link',{name:'Replay this mix',exact:true}).click();await page.getByLabel('Jump to date',{exact:true}).waitFor();
+ await page.waitForFunction(()=>document.activeElement===document.querySelector('#page h1'));assert.equal(await page.evaluate(()=>scrollY),0);assert.equal(await page.locator('#page').getAttribute('aria-live'),null);
+ await page.getByRole('button',{name:'Next observation',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Next observation',exact:true}).evaluate(el=>el===document.activeElement),true);
+ await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();await page.waitForFunction(()=>document.activeElement?.textContent==='Risk & allocation');
+ assert.equal(await page.locator('#page table thead th:not([scope=col])').count(),0);await page.locator('.skip').focus();await page.locator('.skip').press('Enter');assert.ok(page.url().endsWith('#/risk'));assert.equal(await page.locator('#app').isVisible(),true);assert.equal(await page.getByRole('heading',{name:'Risk & allocation',exact:true}).evaluate(el=>el===document.activeElement),true);await context.close();
+});
+
+test('late assistant availability cannot steal focus from a message already being typed',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();let release;
+ const gate=new Promise(resolve=>release=resolve);await page.route('**/api/coach',async route=>{await gate;return route.fulfill({json:{enabled:false}});});
+ await page.goto(base+'/#/assistant');await page.getByLabel('Message your assistant',{exact:true}).waitFor();await page.getByLabel('Message your assistant',{exact:true}).fill('Keep the cursor here while checking the connection.');
+ release();await page.locator('#ai-connection').getByText(/not connected/).waitFor();
+ assert.equal(await page.getByLabel('Message your assistant',{exact:true}).evaluate(el=>el===document.activeElement),true);assert.equal(await page.getByLabel('Message your assistant',{exact:true}).inputValue(),'Keep the cursor here while checking the connection.');await context.close();
+});
