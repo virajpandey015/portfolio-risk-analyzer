@@ -3,19 +3,20 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir,stat} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
-import {chromium} from '@playwright/test';
+import {chromium,firefox,webkit} from '@playwright/test';
+const browserName=process.env.TEST_BROWSER||'chromium',results='test-results/'+browserName;
 let server,browser,base;
 const root=resolve('dist');
 before(async()=>{
  server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost'),path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});await mkdir('test-results',{recursive:true});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;const type={chromium,firefox,webkit}[browserName];if(!type)throw Error('Choose chromium, firefox or webkit for TEST_BROWSER.');browser=await type.launch({headless:true});await mkdir(results,{recursive:true});
 });
 after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));});
 
 test('homepage is readable without JavaScript and startup payload is bounded',async()=>{
  const context=await browser.newContext({javaScriptEnabled:false}),page=await context.newPage();
  await page.goto(base);await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Open your notebook →'}).count(),1);
- await page.screenshot({path:'test-results/home-desktop.png',fullPage:true});await context.close();
+ await page.screenshot({path:results+'/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
  assert.ok(manifest.assets['shell.mjs'].gzip_bytes+manifest.assets['site.css'].gzip_bytes<18000);
@@ -82,10 +83,10 @@ test('card timer and draft survive navigation; failed review preserves locked pl
 test('mobile layout avoids horizontal page overflow',async()=>{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();await page.goto(base);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:'test-results/home-mobile.png',fullPage:true});console.log('MOBILE_HOME_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
+ await page.screenshot({path:results+'/home-mobile.png',fullPage:true});console.log('MOBILE_HOME_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
  await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:'test-results/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
+ await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });
 
 test('late idle demo loading cannot overwrite a restored study',async()=>{
@@ -228,14 +229,14 @@ test('Varun layout keeps controls in the green sidebar and page tabs above the t
  assert.equal(await page.locator('#research-sidebar #study-form').count(),1);
  const tabs=await page.locator('.notebook-tabs').boundingBox(),heading=await page.getByRole('heading',{name:'Overview',exact:true}).boundingBox();
  assert.ok(tabs.y+tabs.height<=heading.y);
- await page.screenshot({path:'test-results/varun-layout-desktop.png',fullPage:true});
+ await page.screenshot({path:results+'/varun-layout-desktop.png',fullPage:true});
  const original=await page.locator('.metric strong').first().innerText();
  await page.getByLabel('Starting value',{exact:true}).fill('20000');
  await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
  assert.notEqual(await page.locator('.metric strong').first().innerText(),original);
  assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'20000');
  await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();
- await page.screenshot({path:'test-results/varun-layout-dark.png',fullPage:true});
+ await page.screenshot({path:results+'/varun-layout-dark.png',fullPage:true});
  await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'20000');
  await page.getByLabel('Compare against',{exact:true}).selectOption('Bonds');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
@@ -353,4 +354,31 @@ test('changed market requests and superseded file reads cannot replace newer inp
  await page.getByLabel('Saved research workspace',{exact:true}).setInputFiles({name:'newer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(workspace))});await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
  await page.evaluate(()=>window.releaseRead());await page.waitForFunction(()=>window.readFinished);assert.match(await page.locator('.source').innerText(),/Latest selected workspace/);assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
  await context.close();
+});
+
+test('chart inspection supports pointer, keyboard, safe labels and exact observation downloads',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const figure=page.locator('.interactive-chart').first(),svg=figure.locator('svg.chart');await svg.scrollIntoViewIfNeeded();const bounds=await svg.boundingBox();
+ await page.mouse.move(bounds.x+bounds.width*.5,bounds.y+bounds.height*.5);assert.equal(await figure.locator('.chart-tooltip').isVisible(),true);assert.equal(await figure.locator('.chart-cursor').isVisible(),true);
+ await figure.getByRole('button',{name:/Inspect chart values/}).click();const range=figure.getByRole('slider');await range.press('Home');
+ assert.match(await figure.locator('.chart-readout').innerText(),new RegExp(demo.dates[0]));assert.match(await range.getAttribute('aria-valuetext'),/Your portfolio/);
+ await range.press('End');assert.match(await figure.locator('.chart-readout').innerText(),new RegExp(demo.dates.at(-1)));
+ const downloading=page.waitForEvent('download');await figure.getByRole('button',{name:'Download chart values',exact:true}).click();const exported=await readFile(await (await downloading).path(),'utf8');
+ const {csvRows}=await import('../web/engine.mjs');const rows=csvRows(exported);assert.equal(rows.length,demo.dates.length+1);assert.deepEqual(rows[0],['Observation','Your portfolio','Equal weight']);assert.equal(Number(rows[1][1]),10000);
+ await range.press('Escape');assert.equal(await figure.locator('.chart-controls').isVisible(),false);
+ await svg.focus();await svg.press('Home');assert.equal(await figure.locator('.chart-controls').isVisible(),true);assert.equal(await range.inputValue(),'0');
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test('replay chart inspection cannot reveal or export observations after its cursor',async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:844},...(browserName==='firefox'?{}:{isMobile:true}),hasTouch:true}),page=await context.newPage();
+ await page.goto(base+'/#/replay');await page.locator('#replay-chart svg').waitFor();
+ let figure=page.locator('#replay-chart .interactive-chart');await figure.getByRole('button',{name:/Inspect chart values/}).click();assert.equal(await figure.getByRole('slider').getAttribute('max'),'0');
+ let downloading=page.waitForEvent('download');await figure.getByRole('button',{name:'Download chart values',exact:true}).click();let data=await readFile(await (await downloading).path(),'utf8');assert.equal(data.split('\n').length,2);
+ await page.getByLabel('Replay date',{exact:true}).evaluate(el=>{el.value=10;el.dispatchEvent(new Event('input'));});figure=page.locator('#replay-chart .interactive-chart');
+ await figure.getByRole('button',{name:/Inspect chart values/}).click();assert.equal(await figure.getByRole('slider').getAttribute('max'),'10');
+ downloading=page.waitForEvent('download');await figure.getByRole('button',{name:'Download chart values',exact:true}).click();data=await readFile(await (await downloading).path(),'utf8');assert.equal(data.split('\n').length,12);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await context.close();
 });

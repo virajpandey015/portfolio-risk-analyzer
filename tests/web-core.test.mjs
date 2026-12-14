@@ -104,3 +104,13 @@ test('CSV rejects malformed quotes instead of silently changing amounts',async()
  for(const raw of ['Symbol,Value\nSPY,1""000','Symbol,Value\nSPY,"100"oops','Symbol,Value\nSPY,"100'])assert.throws(()=>csvRows(raw),/CSV|quoted/);
  assert.deepEqual(csvRows('A,B\r\n"one" ,two\r\n'),[['A','B'],['one','two']]);
 });
+
+
+test('chart ticks remain readable for small differences, flat values and large portfolios',async()=>{
+ const {chart}=await import('../web/ui.mjs');
+ const dates=['2024-01-01','2024-01-02'];
+ assert.ok(chart([{name:'Relative value',values:[1,1.005]}],dates).includes('1.005'));
+ assert.ok(chart([{name:'Flat',values:[0,0]}],dates,{percent:true}).includes('0.10%'));
+ const large=chart([{name:'Large value',values:[1e12,1.1e12]}],dates);assert.ok(large.includes('1.0e12'));assert.ok(!large.includes('Infinity'));
+ assert.match(chart([],dates),/No chart observations/);assert.throws(()=>chart([{name:'Invalid',values:[1,NaN]}],dates),/finite/);
+});

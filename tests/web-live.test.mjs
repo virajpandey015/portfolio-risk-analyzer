@@ -17,6 +17,7 @@ test('public release loads anonymously without browser Python',async()=>{
  const notebookOpenMs=Date.now()-start;
  assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  await page.locator('.analyst-note').waitFor();assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
+ const plot=page.locator('.interactive-chart').first();await plot.getByRole('button',{name:/Inspect chart values/}).click();await plot.getByRole('slider').press('Home');assert.match(await plot.locator('.chart-readout').innerText(),/Your portfolio/);await plot.getByRole('slider').press('Escape');
  const ending=await page.locator('.metric strong').first().innerText();
  await page.getByLabel('Starting value',{exact:true}).fill('12000');assert.equal(await page.locator('#study-pending').isVisible(),true);
  await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();
