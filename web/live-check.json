@@ -1,6 +1,6 @@
 {
   "url": "https://portfolio-notebook-lab.vercel.app/",
-  "revision": "f64d3224baac",
+  "revision": "92c89e9f4bfa",
   "deployment_commit": null,
-  "check": "chart-inspection-and-downloads"
+  "check": "readable-offline-research-report"
 }

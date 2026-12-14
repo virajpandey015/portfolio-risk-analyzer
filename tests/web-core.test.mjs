@@ -114,3 +114,14 @@ test('chart ticks remain readable for small differences, flat values and large p
  const large=chart([{name:'Large value',values:[1e12,1.1e12]}],dates);assert.ok(large.includes('1.0e12'));assert.ok(!large.includes('Infinity'));
  assert.match(chart([],dates),/No chart observations/);assert.throws(()=>chart([{name:'Invalid',values:[1,NaN]}],dates),/finite/);
 });
+
+test('reports use the selected comparison and remain self-contained with escaped notes',async()=>{
+ const {analyze}=await import('../web/engine.mjs'),{comparisonFor}=await import('../web/workspaces.mjs'),{studyReport}=await import('../web/report.mjs');
+ const dates=[];for(let i=0;dates.length<40;i++){const d=new Date(Date.UTC(2024,0,1+i));if(![0,6].includes(d.getUTCDay()))dates.push(d.toISOString().slice(0,10));}
+ const data={columns:['A<img src=x>','B'],dates,values:dates.map((_,i)=>[100+i,100])},settings={ppy:252,policy:'Daily',fee:100,rf:.04,confidence:.95},a=analyze(data,[.8,.2],settings),study={id:'test',data,settings,weights:[.8,.2],start:dates[0],end:dates.at(-1),capital:10000,currency:'USD',comparison:'B',name:'Study <img src=x>',source:'Uploaded <script>unsafe</script>'};
+ const comparison=comparisonFor(study,a);assert.equal(comparison.label,'B (buy and hold)');assert.equal(comparison.fee,0);assert.equal(comparison.path.wealth.at(-1),1);
+ assert.throws(()=>comparisonFor({...study,comparison:'Missing'},a),/belong/);
+ const html=studyReport({study,analysis:a,notes:'<script>unsafe()</script>\nA saved note.'});
+ assert.ok(html.includes('Results at a glance'));assert.ok(html.includes('&lt;img src=x&gt;'));assert.ok(html.includes('&lt;script&gt;unsafe()&lt;/script&gt;'));
+ assert.ok(!/<script|<img|chart-inspect|aria-describedby=/.test(html));assert.equal((html.match(/<svg /g)||[]).length,2);assert.ok(html.includes('B (buy and hold)'));
+});

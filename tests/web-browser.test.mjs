@@ -382,3 +382,27 @@ test('replay chart inspection cannot reveal or export observations after its cur
  downloading=page.waitForEvent('download');await figure.getByRole('button',{name:'Download chart values',exact:true}).click();data=await readFile(await (await downloading).path(),'utf8');assert.equal(data.split('\n').length,12);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await context.close();
 });
+
+test('offline report is readable without JavaScript and safely preserves notes and comparison',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ await page.getByLabel('Compare against',{exact:true}).selectOption('Bonds');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Bonds (buy and hold)',exact:true}).waitFor();
+ await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
+ const title='Research <img src=x onerror=unsafe()>',notes='<script>window.reportUnsafe=true</script>\nCompare costs carefully.';
+ await page.getByLabel('Study name',{exact:true}).fill(title);await page.getByLabel('Research notes',{exact:true}).fill(notes);
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Offline HTML report',exact:true}).click();const html=await readFile(await (await downloading).path(),'utf8');
+ assert.ok(!/<script|<img/.test(html));assert.ok(html.includes('Bonds (buy and hold)'));assert.ok(html.includes('Historical reconstruction'));
+ const offline=await browser.newContext({javaScriptEnabled:false,viewport:{width:1000,height:900}}),report=await offline.newPage(),requests=[];report.on('request',r=>requests.push(r.url()));
+ await report.route('**/offline-study.html',route=>route.fulfill({contentType:'text/html',body:html}));await report.goto(base+'/offline-study.html');
+ await report.getByRole('heading',{name:title,exact:true}).waitFor();await report.getByRole('heading',{name:'Results at a glance',exact:true}).waitFor();assert.equal(await report.locator('svg.chart').count(),2);assert.equal(await report.locator('script,img').count(),0);assert.equal(await report.locator('.chart-inspect').count(),0);
+ assert.ok((await report.locator('.notes').innerText()).includes('<script>'));assert.ok(!requests.some(url=>/\/assets\/|\/api\/|cdn\./.test(url)));
+ await report.screenshot({path:results+'/offline-report.png',fullPage:true});await report.setViewportSize({width:390,height:844});assert.ok(await report.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await offline.close();await context.close();
+});
+
+test('a report module failure preserves the study and leaves workspace download available',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();await page.route('**/report.*.mjs',route=>route.abort());
+ await page.goto(base+'/#/data');await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();await page.getByLabel('Research notes',{exact:true}).fill('Keep this note after an export failure.');
+ await page.getByRole('button',{name:'Offline HTML report',exact:true}).click();await page.locator('#export-status').getByText(/Could not prepare this download/).waitFor();assert.equal(await page.getByRole('button',{name:'Offline HTML report',exact:true}).isEnabled(),true);
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Save research workspace',exact:true}).click();const saved=JSON.parse(await readFile(await (await downloading).path(),'utf8'));assert.equal(saved.notes,'Keep this note after an export failure.');
+ await context.close();
+});

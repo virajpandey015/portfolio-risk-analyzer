@@ -57,3 +57,6 @@ Holdings import now detects comma, semicolon and tab separators and common heade
 
 
 Native charts now support pointer/touch inspection and keyboard navigation through an observation slider or Arrow/Home/End on the plot. Readouts show the actual selected observation without changing research inputs, and a CSV download includes plotted values. Replay inspection/export stops at the current replay cursor, while its axes remain fixed to the full sample as disclosed. Axis labels adapt to small spans and large values. Chart bindings are scoped to their rendered element and use no external chart bundle. The native browser workflow now checks Chromium, Firefox and WebKit independently, retaining separate screenshot artifacts.
+
+
+Offline HTML reports now format results, draw the value and drawdown comparisons inline, list starting/latest allocations and risk shares, retain escaped notes, and show applied assumptions. They open without JavaScript, package downloads, external fonts or network calls. Reports use the same selected-comparison reconstruction as Overview. Full numeric results and matching-dataset evidence remain in expandable details. A failed report download leaves workspace saving available, and the complete research pack captures its inputs before asynchronous preparation.

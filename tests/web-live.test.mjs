@@ -38,6 +38,10 @@ test('public release loads anonymously without browser Python',async()=>{
  await page.getByRole('link',{name:'Data & report',exact:true}).click();
  await page.getByRole('link',{name:'Time Machine',exact:true}).click();
  assert.equal(await page.getByLabel('Discovery note').inputValue(),'Temporary public browser check note.');
+ await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
+ const downloadingReport=page.waitForEvent('download');await page.getByRole('button',{name:'Offline HTML report',exact:true}).click();const reportHTML=await readFile(await (await downloadingReport).path(),'utf8');assert.ok(reportHTML.includes('Results at a glance'));assert.ok(!reportHTML.includes('<script'));
+ await page.getByRole('link',{name:'Time Machine',exact:true}).click();await page.getByLabel('Discovery note').waitFor();
+
  await page.getByRole('button',{name:'Deepest drawdown',exact:true}).click();
  await page.getByRole('button',{name:'Download both timelines',exact:true}).waitFor();
 

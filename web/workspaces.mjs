@@ -1,4 +1,4 @@
-import {validatePrices,normalize,dateOK,analyze} from './engine.mjs';
+import {validatePrices,normalize,dateOK,analyze,path} from './engine.mjs';
 export function strictJSON(text){
  if(typeof text!=='string'||new TextEncoder().encode(text).length>5*1024*1024)throw Error('Use a JSON file under 5 MB.');
  let i=0;const space=()=>{while(/\s/.test(text[i]||'')&&i<text.length)i++;};
@@ -35,4 +35,11 @@ export function workspace(study,notes=''){
   prices:study.data,weights:study.weights,starting_value:study.capital,currency:study.currency,comparison_asset:study.comparison??null,
   settings:{periods_per_year:study.settings.ppy,rebalance:study.settings.policy,cost_bps_per_dollar_traded:study.settings.fee,
    annual_risk_free:study.settings.rf,loss_confidence:study.settings.confidence,analysis_start:study.start,analysis_end:study.end}};
+}
+
+export function comparisonFor(study,a=analysisFor(study)){
+ const index=study.comparison==null?-1:a.data.columns.indexOf(study.comparison);
+ if(study.comparison!=null&&index<0)throw Error('The comparison asset must belong to this dataset.');
+ const weights=index<0?a.weights.map(()=>1/a.weights.length):a.weights.map((_,i)=>i===index?1:0),policy=index<0?a.settings.policy:'Buy and hold',fee=index<0?a.settings.fee:0;
+ return {label:index<0?'Equal weight':study.comparison+' (buy and hold)',path:path(a.assetReturns,a.data.dates.slice(1),weights,policy,fee),weights,policy,fee};
 }
