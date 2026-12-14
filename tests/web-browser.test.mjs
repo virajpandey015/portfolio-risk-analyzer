@@ -291,3 +291,66 @@ test('pinned comparison retains applied inputs, checks date scope and clears on 
  await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Clear pinned comparison',exact:true}).count(),0);assert.equal(await page.locator('#study-pending').isVisible(),false);
  assert.deepEqual(errors,[]);await context.close();
 });
+
+test('holdings review maps exports, combines duplicates, excludes rows and applies only reviewed symbols',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),sent=[],errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ await page.route('**/api/prices?*',route=>{const symbols=new URL(route.request().url()).searchParams.get('symbols').split(',');sent.push(symbols);return route.fulfill({json:{prices:Object.fromEntries(symbols.map((symbol,i)=>[symbol,Object.fromEntries(demo.dates.slice(0,70).map((date,j)=>[date,100+j*(i+1)]))]))}});});
+ await page.goto(base+'/#/import');await page.getByLabel('Or paste CSV').fill('Account export\nSymbol;Market Value\nSPY;6000\nSPY;2000\nIEF;2000\nCash balance;0');
+ await page.getByRole('button',{name:'Preview pasted holdings',exact:true}).click();
+ assert.equal(await page.locator('#header-row').inputValue(),'2');assert.equal(await page.getByLabel('Column separator',{exact:true}).inputValue(),';');assert.equal(sent.length,0);
+ assert.match(await page.locator('#review-summary').innerText(),/Fix or exclude/);
+ await page.getByLabel('Include holding row 4',{exact:true}).uncheck();
+ assert.match(await page.locator('#review-summary').innerText(),/Ready to apply · 2 assets/);assert.match(await page.locator('#review-summary').innerText(),/1 repeated-symbol rows combined/);
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Download cleaned holdings CSV',exact:true}).click();const cleaned=await readFile(await (await downloading).path(),'utf8');
+ assert.match(cleaned,/"SPY","8000"/);assert.match(cleaned,/"IEF","2000"/);assert.ok(!cleaned.includes('Account')&&!cleaned.includes('Cash'));
+ await page.getByLabel('Common currency label',{exact:true}).selectOption('EUR');await page.locator('#common-currency').check();
+ await page.getByRole('button',{name:'Load prices and apply portfolio',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ assert.deepEqual(sent,[['SPY','IEF']]);assert.match(await page.locator('.metric strong').first().innerText(),/^€/);assert.equal(await page.locator('#study-form [name=w0]').inputValue(),'80');
+ await page.getByRole('link',{name:'Bring a portfolio',exact:true}).click();await page.locator('#review-summary').getByRole('heading',{name:'Ready to apply · 2 assets',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Include holding row 4',{exact:true}).isChecked(),false);
+ await page.getByLabel('Or paste CSV').fill('Symbol,Value\nGLD,100');assert.match(await page.locator('#review-summary').innerText(),/pasted text changed/);assert.equal(await page.getByRole('button',{name:'Load prices and apply portfolio',exact:true}).isDisabled(),true);
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test('UTF-16 holdings are readable and an invalid replacement file cannot apply the old table',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();await page.goto(base+'/#/import');
+ await page.getByLabel('Holdings CSV',{exact:true}).setInputFiles({name:'holdings.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from('\ufeffSymbol\tShares\nSPY\t10\nIEF\t5','utf16le')});
+ await page.locator('#review-summary').getByRole('heading',{name:'Ready to apply · 2 assets',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Column separator',{exact:true}).inputValue(),'\t');
+ await page.getByLabel('Amount means',{exact:true}).selectOption('Shares / units');assert.match(await page.locator('#review-summary').innerText(),/latest shared price date/);
+ await page.locator('#common-currency').check();await page.getByLabel('Holdings CSV',{exact:true}).setInputFiles({name:'broken.csv',mimeType:'text/csv',buffer:Buffer.from([255])});
+ await page.locator('#holdings-status').getByText(/UTF-8 or UTF-16/).waitFor();assert.equal(await page.getByRole('button',{name:'Load prices and apply portfolio',exact:true}).isDisabled(),true);
+ await page.getByRole('link',{name:'Overview',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/Synthetic demo/);
+ await context.close();
+});
+
+test('editing a holdings review cancels its pending price request and preserves the active study',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];let started,release;
+ const began=new Promise(resolve=>started=resolve),gate=new Promise(resolve=>release=resolve);
+ page.on('pageerror',e=>errors.push(e.message));
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ await page.route('**/api/prices?*',async route=>{started();await gate;try{await route.fulfill({json:{prices:{SPY:Object.fromEntries(demo.dates.slice(0,70).map((d,i)=>[d,100+i]))}}});}catch{}});
+ await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();const ending=await page.locator('.metric strong').first().innerText();
+ await page.getByRole('link',{name:'Bring a portfolio',exact:true}).click();await page.getByLabel('Or paste CSV').fill('Symbol,Value\nSPY,10000');await page.getByRole('button',{name:'Preview pasted holdings',exact:true}).click();
+ await page.locator('#common-currency').check();await page.getByRole('button',{name:'Load prices and apply portfolio',exact:true}).click();await began;
+ await page.getByLabel('Holding amount 1',{exact:true}).fill('20000');release();
+ assert.equal(await page.locator('#common-currency').isChecked(),false);await page.getByRole('link',{name:'Overview',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ assert.equal(await page.locator('.metric strong').first().innerText(),ending);assert.match(await page.locator('.source').innerText(),/Synthetic demo/);
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test('changed market requests and superseded file reads cannot replace newer inputs',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();let start,release;
+ const began=new Promise(resolve=>start=resolve),gate=new Promise(resolve=>release=resolve),manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ await page.route('**/api/prices?*',async route=>{start();await gate;try{await route.fulfill({json:{prices:{SPY:Object.fromEntries(demo.dates.slice(0,70).map((d,i)=>[d,100+i]))}}});}catch{}});
+ await page.goto(base+'/#/import');await page.getByLabel('Ticker symbols',{exact:true}).fill('SPY');await page.getByRole('button',{name:'Load historical prices',exact:true}).click();await began;
+ await page.getByLabel('Ticker symbols',{exact:true}).fill('GLD');release();assert.match(await page.locator('#market-status').innerText(),/Request changed/);
+ await page.evaluate(()=>{const original=File.prototype.text;window.slowRead=new Promise(resolve=>window.releaseRead=resolve);File.prototype.text=async function(){const value=await original.call(this);if(this.name==='slow.csv'){window.readStarted=true;await window.slowRead;window.readFinished=true;}return value;};});
+ const csv='Date,A\n'+demo.dates.slice(0,70).map((d,i)=>d+','+(100+i)).join('\n');await page.getByLabel('Daily prices CSV',{exact:true}).setInputFiles({name:'slow.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await page.waitForFunction(()=>window.readStarted);
+ const workspace={format:'portfolio-lab-workspace',version:1,name:'Newest study',source_label:'Latest selected workspace',notes:'',prices:demo,weights:[.4,.2,.3,.1],starting_value:12345,currency:'USD',comparison_asset:null,settings:{periods_per_year:252,rebalance:'Buy and hold',cost_bps_per_dollar_traded:0,annual_risk_free:.04,loss_confidence:.95,analysis_start:demo.dates[0],analysis_end:demo.dates.at(-1)}};
+ await page.getByLabel('Saved research workspace',{exact:true}).setInputFiles({name:'newer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(workspace))});await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ await page.evaluate(()=>window.releaseRead());await page.waitForFunction(()=>window.readFinished);assert.match(await page.locator('.source').innerText(),/Latest selected workspace/);assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
+ await context.close();
+});

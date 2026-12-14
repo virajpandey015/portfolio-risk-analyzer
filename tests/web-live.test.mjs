@@ -26,6 +26,10 @@ test('public release loads anonymously without browser Python',async()=>{
  assert.equal(await page.locator('.metric strong').first().innerText(),ending);
  await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).click();await page.getByRole('button',{name:'Download pinned comparison',exact:true}).waitFor();
  await page.getByRole('button',{name:'Clear pinned comparison',exact:true}).click();
+ await page.getByRole('link',{name:'Bring a portfolio',exact:true}).click();await page.getByLabel('Or paste CSV').fill('Symbol;Value\nSPY;6000\nSPY;2000\nIEF;2000');
+ await page.getByRole('button',{name:'Preview pasted holdings',exact:true}).click();await page.locator('#review-summary').getByRole('heading',{name:'Ready to apply · 2 assets',exact:true}).waitFor();
+ assert.match(await page.locator('#review-summary').innerText(),/1 repeated-symbol rows combined/);
+
 
  await page.getByRole('link',{name:'Time Machine',exact:true}).click();
  await page.getByLabel('Jump to date').waitFor();

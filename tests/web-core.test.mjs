@@ -80,3 +80,27 @@ test('display formatting keeps the minus before currency and replay axes fixed',
  assert.equal(first.match(/points="([^"]*)"/)[1].split(' ').length,1);
  assert.equal(last.match(/points="([^"]*)"/)[1].split(' ').length,3);
 });
+
+test('holdings review detects export formats, reports every bad row and combines duplicates',async()=>{
+ const {decodeHoldings,detectHoldings,readHoldings,reviewHoldings}=await import('../web/holdings.mjs');
+ const text='Account export\nSymbol;Market Value\nSPY;"1.234,50"\nSPY;"765,50"\nIEF;"500,00"';
+ assert.deepEqual(detectHoldings(text),{delimiter:';',header:2});const parsed=readHoldings(text,detectHoldings(text));assert.deepEqual(parsed.names,['Symbol','Market Value']);
+ const rows=parsed.body.map((r,i)=>({row:i+3,symbol:r[0],amount:r[1],include:true}));
+ const good=reviewHoldings(rows,{comma:true});assert.deepEqual(good.holdings,[{symbol:'SPY',amount:2000},{symbol:'IEF',amount:500}]);assert.deepEqual(good.weights,[.8,.2]);assert.equal(good.combined,1);
+ const bad=reviewHoldings([...rows,{row:6,symbol:'Bad symbol',amount:'oops',include:true},{row:7,symbol:'TOTAL',amount:'100',include:false}],{comma:true});
+ assert.equal(bad.issues.length,2);assert.deepEqual(bad.holdings,[]);assert.equal(bad.excluded,1);
+ assert.equal(reviewHoldings(rows.map(r=>({...r,include:false}))).issues.length,1);
+ assert.throws(()=>readHoldings('Symbol,Value\nSPY,10,extra'),/has 3 columns/);
+ assert.throws(()=>readHoldings('Symbol,Symbol\nSPY,10'),/unique/);
+ assert.deepEqual(detectHoldings('Ticker\tShares\nSPY\t10'),{delimiter:'\t',header:1});
+ const raw=new Uint8Array([255,254,...Array.from('Symbol,Value').flatMap(c=>[c.charCodeAt(0),0])]);assert.equal(decodeHoldings(raw.buffer),'Symbol,Value');
+ assert.throws(()=>decodeHoldings(new Uint8Array([255]).buffer),/UTF-8 or UTF-16/);
+});
+
+
+test('CSV rejects malformed quotes instead of silently changing amounts',async()=>{
+ const {csvRows}=await import('../web/engine.mjs');
+ assert.deepEqual(csvRows('Symbol;Value;Note\nSPY;"1.234,50";"First line\nsecond ""quoted"" line"',';'),[['Symbol','Value','Note'],['SPY','1.234,50','First line\nsecond "quoted" line']]);
+ for(const raw of ['Symbol,Value\nSPY,1""000','Symbol,Value\nSPY,"100"oops','Symbol,Value\nSPY,"100'])assert.throws(()=>csvRows(raw),/CSV|quoted/);
+ assert.deepEqual(csvRows('A,B\r\n"one" ,two\r\n'),[['A','B'],['one','two']]);
+});

@@ -1,6 +1,6 @@
 {
   "url": "https://portfolio-notebook-lab.vercel.app/",
-  "revision": "16d87057744b",
+  "revision": "eb2d0de03363",
   "deployment_commit": null,
-  "check": "study-drafts-pinned-allocation"
+  "check": "reviewed-holdings-import"
 }

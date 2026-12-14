@@ -107,15 +107,24 @@ export function riskShares(returns,weights,ppy=252) {
          correlations:cov.map((row,i)=>row.map((v,j)=>cov[i][i]>1e-24&&cov[j][j]>1e-24?v/Math.sqrt(cov[i][i]*cov[j][j]):null)),
          volatility:Math.sqrt(Math.max(0,variance)*ppy)};
 }
-export function csvRows(text) {
+export function csvRows(text,delimiter=',') {
+ if(![',',';','\t'].includes(delimiter))throw Error('Use a comma, semicolon or tab delimiter.');
  if(typeof text!=='string'||new TextEncoder().encode(text).length>5000000)throw Error('Use a UTF-8 CSV under 5 MB.');
- text=text.replace(/^\uFEFF/,'');let rows=[],row=[],cell='',quote=false;
- for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quote&&text[i+1]==='"'){cell+='"';i++;}else quote=!quote;}
- else if(c===','&&!quote){row.push(cell);cell='';}
- else if((c==='\n'||c==='\r')&&!quote){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}
- else cell+=c;}
- if(quote)throw Error('CSV has an unclosed quoted field.');
- row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;
+ text=text.replace(/^\uFEFF/,'');let rows=[],row=[],cell='',quoted=false,closed=false;
+ const field=()=>{row.push(cell);cell='';closed=false;};
+ const record=()=>{field();if(row.some(v=>v.trim()))rows.push(row);row=[];};
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(c==='"'){
+   if(quoted){if(text[i+1]==='"'){cell+='"';i++;}else{quoted=false;closed=true;}}
+   else if(!closed&&!cell.length)quoted=true;
+   else throw Error('CSV quotes must surround an entire field.');
+  }else if(!quoted&&c===delimiter)field();
+  else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;record();}
+  else if(closed){if(c!==' '&&c!=='\t')throw Error('Unexpected text after a quoted CSV field.');}
+  else cell+=c;
+ }
+ if(quoted)throw Error('CSV has an unclosed quoted field.');record();return rows;
 }
 export function priceCSV(text,ppy=252) {
  const rows=csvRows(text),header=rows.shift();if(!header||header[0].trim().toLowerCase()!=='date')throw Error('Use Date as the first column, then one price column per asset.');
