@@ -1,4 +1,4 @@
-import {validatePrices,normalize,dateOK,analyze,path} from './engine.mjs';
+import {validatePrices,normalize,dateOK,analyze,path,riskShares} from './engine.mjs';
 export const maxWorkspaceBytes=10*1024*1024;
 export function strictJSON(text){
  if(typeof text!=='string'||text.length>maxWorkspaceBytes||new TextEncoder().encode(text).length>maxWorkspaceBytes)throw Error('Use a workspace up to 10 MB.');
@@ -28,9 +28,25 @@ export function restoreWorkspace(raw){
   start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes')};
  analysisFor(study);return study;
 }
+const analyses=new WeakMap(),comparisons=new WeakMap(),latestRisks=new WeakMap();
 export function analysisFor(study){
- const keep=study.data.dates.map((d,i)=>d>=study.start&&d<=study.end?i:-1).filter(i=>i>=0);
- return analyze({columns:study.data.columns,dates:keep.map(i=>study.data.dates[i]),values:keep.map(i=>study.data.values[i])},study.weights,study.settings);
+ // Applying new research inputs replaces the study object.
+ let result=analyses.get(study);
+ if(!result){
+  const {columns,dates,values}=study.data;
+  const keep=dates.flatMap((date,i)=>date>=study.start&&date<=study.end?[i]:[]);
+  result=analyze({columns,dates:keep.map(i=>dates[i]),values:keep.map(i=>values[i])},study.weights,study.settings);
+  analyses.set(study,result);
+ }
+ return result;
+}
+export function latestRiskFor(a){
+ let risk=latestRisks.get(a);
+ if(!risk){
+  risk=riskShares(a.assetReturns,a.path.weights.at(-1),a.settings.ppy);
+  latestRisks.set(a,risk);
+ }
+ return risk;
 }
 export function workspace(study,notes=''){
  return {format:'portfolio-lab-workspace',version:1,name:study.name||'Untitled study',source_label:study.source,notes,
@@ -42,6 +58,10 @@ export function workspace(study,notes=''){
 export function comparisonFor(study,a=analysisFor(study)){
  const index=study.comparison==null?-1:a.data.columns.indexOf(study.comparison);
  if(study.comparison!=null&&index<0)throw Error('The comparison asset must belong to this dataset.');
+ const cached=comparisons.get(a);
+ if(cached?.index===index)return cached.result;
  const weights=index<0?a.weights.map(()=>1/a.weights.length):a.weights.map((_,i)=>i===index?1:0),policy=index<0?a.settings.policy:'Buy and hold',fee=index<0?a.settings.fee:0;
- return {label:index<0?'Equal weight':study.comparison+' (buy and hold)',path:path(a.assetReturns,a.data.dates.slice(1),weights,policy,fee),weights,policy,fee};
+ const result={label:index<0?'Equal weight':study.comparison+' (buy and hold)',path:path(a.assetReturns,a.data.dates.slice(1),weights,policy,fee),weights,policy,fee};
+ comparisons.set(a,{index,result});
+ return result;
 }

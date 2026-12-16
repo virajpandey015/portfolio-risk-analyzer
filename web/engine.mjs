@@ -120,8 +120,14 @@ export function monthly(returns,dates) {
  return [...cells.values()].map((v,i,a)=>({month:v.month,return:Math.expm1(v.log),n:v.n,edge:i===0||i===a.length-1}));
 }
 export function riskShares(returns,weights,ppy=252) {
- const n=returns.length,m=weights.length,means=weights.map((_,j)=>mean(returns.map(r=>r[j])));
- const cov=weights.map((_,i)=>weights.map((_,j)=>sum(returns.map(r=>(r[i]-means[i])*(r[j]-means[j])))/(n-1)));
+ const n=returns.length,m=weights.length;
+ const means=weights.map((_,j)=>returns.reduce((total,row)=>total+row[j],0)/n);
+ const cov=weights.map(()=>Array(m).fill(0));
+ for(let i=0;i<m;i++)for(let j=i;j<m;j++){
+  let total=0;
+  for(const row of returns)total+=(row[i]-means[i])*(row[j]-means[j]);
+  cov[i][j]=cov[j][i]=total/(n-1);
+ }
  const marginal=cov.map(row=>sum(row.map((v,j)=>v*weights[j]))),variance=sum(marginal.map((v,i)=>v*weights[i]));
  return {cov,shares:weights.map((w,i)=>variance>1e-24?w*marginal[i]/variance:null),
          correlations:cov.map((row,i)=>row.map((v,j)=>cov[i][i]>1e-24&&cov[j][j]>1e-24?v/Math.sqrt(cov[i][i]*cov[j][j]):null)),

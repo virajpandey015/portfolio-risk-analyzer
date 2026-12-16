@@ -11,21 +11,62 @@ export function download(name,text,type='application/json'){const a=document.cre
 export function table(headers,rows){return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>{const numeric=typeof c==='number'||/^[−+\-]?[$€£₹]?\d[\d,.]*%?$/.test(String(c));return '<td'+(numeric?' class="numeric'+(/^[−-]/.test(String(c))?' loss':'')+'"':'')+'>'+esc(c)+'</td>';}).join('')+'</tr>').join('')+'</tbody></table></div>';}
 export function metric(label,value){return '<div class="metric"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';}
 export function errorBox(node,error){node.textContent=error.message||String(error);node.className='error';}
+const chartDomains=new WeakMap();
+function extremes(values,start,end){
+ let low=start,high=start;
+ for(let i=start+1;i<end;i++){
+  if(values[i]<values[low])low=i;
+  if(values[i]>values[high])high=i;
+ }
+ return low<=high?[low,high]:[high,low];
+}
+function chartDomain(series,count){
+ const cached=chartDomains.get(series);
+ if(cached?.count===count)return cached;
+ let low=Infinity,high=-Infinity;
+ const step=Math.max(1,Math.ceil(count/600));
+ const bins=series.map(({values})=>{
+  for(const value of values){
+   if(!Number.isFinite(value))throw Error('Chart values must be finite.');
+   low=Math.min(low,value);high=Math.max(high,value);
+  }
+  const sample=[];
+  if(step>1)for(let start=1;start<values.length-1;start+=step)sample.push(extremes(values,start,Math.min(start+step,values.length-1)));
+  return sample;
+ });
+ const result={count,low,high,step,bins};
+ chartDomains.set(series,result);
+ return result;
+}
+function plotIndices(values,last,step,bins){
+ if(step===1)return Array.from({length:last+1},(_,i)=>i);
+ const points=[0];
+ for(let start=1;start<last;start+=step){
+  const end=Math.min(start+step,last);
+  const [first,second]=end===start+step?bins[(start-1)/step]:extremes(values,start,end);
+  points.push(first);
+  if(second!==first)points.push(second);
+ }
+ if(last>0)points.push(last);
+ return points;
+}
 let chartCounter=0;
 export function chart(series,dates,{percent=false,height=360,through=dates.length-1,interactive=true}={}){
  const last=Math.min(dates.length-1,Math.floor(through),...series.map(s=>s.values.length-1));
  if(!series.length||last<0)return '<p class="empty">No chart observations in this range.</p>';
  const width=!interactive||typeof document==='undefined'?960:Math.min(960,Math.max(320,document.querySelector('#page')?.clientWidth||960)),pad=42;
- let low=Infinity,high=-Infinity;
- for(const s of series)for(const value of s.values){if(!Number.isFinite(value))throw Error('Chart values must be finite.');low=Math.min(low,value);high=Math.max(high,value);}
+ let {low,high,step,bins}=chartDomain(series,dates.length);
  if(low===high){const margin=Math.max(Math.abs(low)*.01,percent?.001:.01);low-=margin;high+=margin;}
- const span=high-low,x=i=>pad+i*(width-pad*2)/Math.max(1,dates.length-1),y=v=>height-pad-(v-low)/span*(height-pad*2),step=Math.max(1,Math.ceil(dates.length/1200));
+ const span=high-low,x=i=>pad+i*(width-pad*2)/Math.max(1,dates.length-1),y=v=>height-pad-(v-low)/span*(height-pad*2);
  const axisDecimals=percent?(span<.01?2:span<.2?1:0):(span<1?3:span<10?2:span<100?1:0),compact=new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1});
  const axis=v=>percent?pct(v,axisDecimals):Math.abs(v)>=1e12?v.toExponential(1).replace('e+','e'):Math.abs(v)>=100000?compact.format(v):num(v,axisDecimals);
  const id='portfolio-chart-'+(++chartCounter),label=series.map(s=>s.name).join(' compared with '),color=(s,j)=>s.color||'var(--series-'+j%3+')';
  let svg='<svg class="chart" viewBox="0 0 '+width+' '+height+'" role="img"'+(interactive?' tabindex="0"':'')+' aria-label="'+esc(label)+'"'+(interactive?' aria-describedby="'+id+'-help"':'')+'>';
  for(let i=0;i<4;i++){const v=low+span*i/3;svg+='<line x1="'+pad+'" x2="'+(width-pad)+'" y1="'+y(v)+'" y2="'+y(v)+'" class="chart-gridline" stroke="#dfe1d4"/><text x="0" y="'+(y(v)+4)+'">'+esc(axis(v))+'</text>';}
- series.forEach((s,j)=>{let points=[];for(let i=0;i<=last;i+=step)points.push(x(i)+','+y(s.values[i]));if(last%step)points.push(x(last)+','+y(s.values[last]));svg+='<polyline fill="none" stroke="'+color(s,j)+'"'+(s.dash?' stroke-dasharray="2 5"':'')+' stroke-width="2" points="'+points.join(' ')+'"/>';});
+ series.forEach((s,j)=>{
+  const points=plotIndices(s.values,last,step,bins[j]).map(i=>x(i)+','+y(s.values[i]));
+  svg+='<polyline fill="none" stroke="'+color(s,j)+'"'+(s.dash?' stroke-dasharray="2 5"':'')+' stroke-width="2" points="'+points.join(' ')+'"/>';
+ });
  svg+='<g class="chart-cursor" hidden aria-hidden="true"><line y1="'+pad+'" y2="'+(height-pad)+'"/><g>'+series.map((s,j)=>'<circle r="4" fill="'+color(s,j)+'"/>').join('')+'</g></g><text x="'+pad+'" y="'+(height-7)+'">'+esc(dates[0])+'</text><text text-anchor="end" x="'+(width-pad)+'" y="'+(height-7)+'">'+esc(dates.at(-1))+'</text></svg>';
  const legend='<div class="chart-legend">'+series.map((s,j)=>'<span><i style="background:'+color(s,j)+'"></i>'+esc(s.name)+'</span>').join('')+'</div>';
  if(!interactive)return '<figure class="report-chart">'+svg+legend+'</figure>';

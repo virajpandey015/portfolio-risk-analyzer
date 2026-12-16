@@ -206,3 +206,30 @@ test('policy comparisons reuse the same history and expose compounding and zero-
  assert.equal(free[2].ending,daily.gross);
  assert.equal(free[1].ending,monthly.gross);
 });
+
+test('practice uses the locked allocations and preserves cash under fictional shocks',async()=>{
+ const {practiceOutcome}=await import('../web/game-practice.mjs');
+ const submission={companies:[{name:'A'},{name:'B'},{name:'C'}],allocation_percent:{A:50,B:15,C:10,Cash:25},hypothetical_capital:10000};
+ const broad=practiceOutcome(submission,'broad','A'),company=practiceOutcome(submission,'single','A');
+ assert.equal(broad.change,-1500);
+ assert.equal(broad.ending_value,8500);
+ assert.equal(company.change,-1750);
+ assert.equal(company.holdings.find(row=>row.name==='Cash').impact,0);
+ assert.equal(submission.allocation_percent.A,50);
+ assert.throws(()=>practiceOutcome(submission,'single','D'),/Choose a practice scenario/);
+});
+
+test('large chart sampling preserves outliers without exposing future points in replay',async()=>{
+ const {chart}=await import('../web/ui.mjs');
+ const values=Array(2001).fill(100),dates=values.map((_,index)=>String(index));
+ values[503]=120;values[504]=80;
+ const series=[{name:'Sample',values}];
+ const ys=markup=>markup.match(/points="([^"]*)"/)[1].split(' ').map(point=>Number(point.split(',')[1]));
+ const through=ys(chart(series,dates,{through:503}));
+ assert.ok(through.includes(42));
+ assert.ok(!through.includes(318));
+ const full=ys(chart(series,dates));
+ assert.ok(full.includes(42));
+ assert.ok(full.includes(318));
+ assert.ok(full.length<1202);
+});

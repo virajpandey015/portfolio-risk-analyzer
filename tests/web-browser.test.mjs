@@ -435,7 +435,7 @@ test('late assistant availability cannot steal focus from a message already bein
  const context=await browser.newContext(),page=await context.newPage();let release;
  const gate=new Promise(resolve=>release=resolve);await page.route('**/api/coach',async route=>{await gate;return route.fulfill({json:{enabled:false}});});
  await page.goto(base+'/#/assistant');await page.getByLabel('Message your assistant',{exact:true}).waitFor();await page.getByLabel('Message your assistant',{exact:true}).fill('Keep the cursor here while checking the connection.');
- release();await page.locator('#ai-connection').getByText(/not connected/).waitFor();
+ release();await page.locator('#ai-connection').getByText(/currently unavailable/).waitFor();
  assert.equal(await page.getByLabel('Message your assistant',{exact:true}).evaluate(el=>el===document.activeElement),true);assert.equal(await page.getByLabel('Message your assistant',{exact:true}).inputValue(),'Keep the cursor here while checking the connection.');await context.close();
 });
 
@@ -552,5 +552,96 @@ test('policy lab compares identical inputs with fees in a worker and saves its e
  await page.getByRole('combobox',{name:'Finding type',exact:true}).selectOption('rebalance_comparison');
  assert.match(await page.locator('#evidence-list').innerText(),/rebalance comparison/);
  assert.deepEqual(errors,[]);
+ await context.close();
+});
+
+test('built-in study guide uses the applied study without sending data to AI',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),posts=[],errors=[];
+ await page.route('**/api/coach',route=>{
+  if(route.request().method()==='POST')posts.push(route.request().postData());
+  return route.fulfill({json:{enabled:false}});
+ });
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/#/overview');
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ await page.getByRole('link',{name:'AI studio',exact:false}).click();
+ await page.getByText('Explore built-in study questions',{exact:true}).click();
+ await page.getByRole('button',{name:'How much data backs the loss estimate?',exact:true}).click();
+ assert.match(await page.locator('#guide-answer').innerText(),/equivalent of .* daily returns/);
+ await page.getByRole('button',{name:'How did it compare?',exact:true}).click();
+ await page.getByRole('link',{name:'Open the return breakdown',exact:true}).click();
+ await page.getByRole('heading',{name:'What moved the gap',exact:true}).waitFor();
+ assert.deepEqual(posts,[]);
+ assert.deepEqual(errors,[]);
+ await context.close();
+});
+
+test('locked plans get a local stress debrief and retain reflection across navigation',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ let posts=0;
+ await page.route('**/api/coach',route=>{
+  if(route.request().method()==='POST')posts++;
+  return route.fulfill({json:{enabled:false}});
+ });
+ await page.goto(base+'/#/game');
+ await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();
+ await page.getByLabel('Your investment game plan').fill('I would compare company risks and write down what triggers a change.');
+ await page.getByRole('button',{name:'Lock plan for review',exact:true}).click();
+ await page.getByRole('heading',{name:'Put your plan under pressure',exact:true}).waitFor();
+ assert.match(await page.locator('#practice-results').innerText(),/8,500\.00/);
+ await page.getByLabel('Practice scenario',{exact:true}).selectOption('single');
+ assert.match(await page.locator('#practice-results').innerText(),/9,125\.00/);
+ await page.getByLabel('What would make you revise your plan?',{exact:true}).fill('A new estimate of shared exposure.');
+ await page.getByRole('link',{name:'AI studio',exact:false}).click();
+ await page.getByRole('link',{name:'Portfolio game',exact:false}).click();
+ assert.equal(await page.getByLabel('Practice scenario',{exact:true}).inputValue(),'single');
+ assert.equal(await page.getByLabel('What would make you revise your plan?',{exact:true}).inputValue(),'A new estimate of shared exposure.');
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download this round',exact:true}).click();
+ const saved=JSON.parse(await readFile(await (await pending).path(),'utf8'));
+ assert.equal(saved.practice.outcome.ending_value,9125);
+ assert.equal(saved.practice.note,'A new estimate of shared exposure.');
+ assert.equal(posts,0);
+ await context.close();
+});
+
+test('an assistant reply does not erase the next draft and a fresh chat cancels its pending reply',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),requests=[];
+ await page.route('**/api/coach',route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{enabled:true}});
+  return new Promise(resolve=>requests.push(text=>route.fulfill({json:{text}}).catch(()=>{}).finally(resolve)));
+ });
+ await page.goto(base+'/#/assistant');
+ await page.getByLabel('Send my messages to OpenAI to generate replies').check();
+ const message=page.getByLabel('Message your assistant');
+ const send=page.getByRole('button',{name:'Send message',exact:true});
+ await message.fill('First question');
+ await send.click();
+ await message.fill('Follow-up draft');
+ while(requests.length<1)await new Promise(resolve=>setTimeout(resolve,20));
+ await requests[0]('First response');
+ await page.getByText('First response',{exact:true}).waitFor();
+ assert.equal(await message.inputValue(),'Follow-up draft');
+ await send.click();
+ while(requests.length<2)await new Promise(resolve=>setTimeout(resolve,20));
+ await page.getByRole('button',{name:'Start a fresh chat with this character',exact:true}).click();
+ await message.fill('New chat draft');
+ await requests[1]('Old response');
+ assert.equal(await page.getByText('Old response',{exact:true}).count(),0);
+ assert.equal(await message.inputValue(),'New chat draft');
+ assert.equal(await page.locator('.chat-message').count(),0);
+ await context.close();
+});
+
+test('mobile notebook reveals the selected tab after a direct visit',async()=>{
+ const context=await browser.newContext({viewport:{width:320,height:720}}),page=await context.newPage();
+ await page.goto(base+'/#/data');
+ await page.getByRole('heading',{name:'Data & report',exact:true}).waitFor();
+ const active=page.getByRole('navigation',{name:'Notebook',exact:true}).locator('[aria-current=page]');
+ assert.equal(await active.innerText(),'Data & report');
+ assert.ok(await active.evaluate(link=>{
+  const item=link.getBoundingClientRect(),nav=link.closest('nav').getBoundingClientRect();
+  return item.left>=nav.left-1&&item.right<=nav.right+1;
+ }));
  await context.close();
 });
