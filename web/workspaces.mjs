@@ -15,6 +15,17 @@ export function strictJSON(text){
 }
 function bounded(v,low,high,label){if(typeof v!=='number'||!Number.isFinite(v)||v<low||v>high)throw Error('Invalid '+label+'.');return v;}
 function text(v,max,label){if(typeof v!=='string'||v.length>max||v.includes('\0'))throw Error('Invalid '+label+'.');return v;}
+function restoreCoverage(value,data){
+ if(value===undefined)return undefined;
+ if(!Array.isArray(value)||value.length!==data.columns.length)throw Error('The price alignment record must match the workspace assets.');
+ return value.map((row,i)=>{
+  if(!row||row.name!==data.columns[i]||!dateOK(row.start)||!dateOK(row.end)||row.start>data.dates[0]||row.end<data.dates.at(-1)||
+     !Number.isSafeInteger(row.total)||!Number.isSafeInteger(row.excluded)||!Number.isSafeInteger(row.inside)||
+     row.excluded!==row.total-data.dates.length||row.inside<0||row.inside>row.excluded)
+   throw Error('The price alignment record has invalid dates or row counts.');
+  return {name:row.name,start:row.start,end:row.end,total:row.total,excluded:row.excluded,inside:row.inside};
+ });
+}
 export function restoreWorkspace(raw){
  const obj=strictJSON(raw);if(obj?.format!=='portfolio-lab-workspace'||obj.version!==1)throw Error('Choose a Portfolio Lab research workspace, not a results export.');
  const s=obj.settings;
@@ -26,7 +37,7 @@ export function restoreWorkspace(raw){
  if(obj.comparison_asset!=null&&!data.columns.includes(obj.comparison_asset))throw Error('The comparison asset must belong to this dataset.');
  if(!['USD','EUR','GBP','INR','Units'].includes(obj.currency))throw Error('Unknown currency label.');
  const study={data,weights:normalize(obj.weights),settings,capital:bounded(obj.starting_value,1,1e12,'starting value'),currency:obj.currency,comparison:obj.comparison_asset??null,
-  start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes'),findings:restoreFindings(obj.findings,data.dates)};
+  start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes'),findings:restoreFindings(obj.findings,data.dates),coverage:restoreCoverage(obj.price_alignment,data)};
  analysisFor(study);return study;
 }
 const analyses=new WeakMap(),comparisons=new WeakMap(),latestRisks=new WeakMap();
@@ -50,7 +61,7 @@ export function latestRiskFor(a){
  return risk;
 }
 export function workspace(study,notes='',findings=[]){
- return {format:'portfolio-lab-workspace',version:1,name:study.name||'Untitled study',source_label:study.source,notes,...(findings.length?{findings}:{}),
+ return {format:'portfolio-lab-workspace',version:1,name:study.name||'Untitled study',source_label:study.source,notes,...(findings.length?{findings}:{}),...(study.coverage?{price_alignment:study.coverage}:{}),
   prices:study.data,weights:study.weights,starting_value:study.capital,currency:study.currency,comparison_asset:study.comparison??null,
   settings:{periods_per_year:study.settings.ppy,rebalance:study.settings.policy,cost_bps_per_dollar_traded:study.settings.fee,
    annual_risk_free:study.settings.rf,loss_confidence:study.settings.confidence,analysis_start:study.start,analysis_end:study.end}};

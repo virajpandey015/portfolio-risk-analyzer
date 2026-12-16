@@ -1,4 +1,4 @@
-import {csv,csvRows,dateOK,holdingAmount,validatePrices} from './engine.mjs';
+import {csv,csvRows,dateOK,holdingAmount,alignPriceSeries} from './engine.mjs';
 import {decodeTable} from './holdings.mjs';
 import {$,download,errorBox,esc,num,table} from './ui.mjs';
 
@@ -44,15 +44,7 @@ export function alignPriceTables(files,ppy){
   }
   return prices;
  });
- const dates=[...series[0].keys()].filter(date=>series.every(prices=>prices.has(date))).sort();
- if(dates.length<31)throw Error('Only '+dates.length+' price dates appear in every file. At least 31 common daily dates are needed.');
- const data=validatePrices({columns:names,dates,values:dates.map(date=>series.map(prices=>prices.get(date)))},ppy);
- const coverage=series.map((prices,i)=>{
-  const ownDates=[...prices.keys()].sort();
-  const within=ownDates.filter(date=>date>=dates[0]&&date<=dates.at(-1)).length;
-  return {name:names[i],start:ownDates[0],end:ownDates.at(-1),total:prices.size,excluded:prices.size-dates.length,inside:within-dates.length};
- });
- return {data,coverage};
+ return alignPriceSeries(names,series,ppy);
 }
 
 export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
@@ -105,7 +97,7 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
    $('#export-price-files',preview).onclick=()=>download('aligned_daily_prices.csv',csv(['Date',...data.columns],rows),'text/csv');
    $('#apply-price-files',preview).onsubmit=event=>{
     event.preventDefault();
-    try{begin(data,'Aligned price files · '+data.columns.join(', '),null,10000,new FormData(event.currentTarget).get('currency'));}
+    try{begin({...data,coverage},'Aligned price files · '+data.columns.join(', '),null,10000,new FormData(event.currentTarget).get('currency'));}
     catch(error){errorBox(status,error);}
    };
    status.className='status';status.textContent=data.dates.length+' shared price rows ready to review.';

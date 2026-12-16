@@ -177,3 +177,7 @@ body.theme-dark #app .research-sidebar input:not([type=checkbox]):not([type=rang
 @media(min-width:701px) and (max-width:1000px){
  #app .card-deck{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+#app .correlation-cell.positive{background-color:color-mix(in srgb,var(--series-0) var(--cell-tint),var(--surface))}
+#app .correlation-cell.negative{background-color:color-mix(in srgb,var(--series-1) var(--cell-tint),var(--surface))}
+#app .correlation-table th:first-child{position:sticky;left:0;background:var(--surface-2)}

@@ -764,3 +764,86 @@ test('card deck fits the narrower notebook at tablet widths',async()=>{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await context.close();
 });
+
+test('correlation window changes the sample scope and the exported matrix together',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ await page.goto(base+'/#/risk');
+ await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();
+ await page.getByLabel('Correlation window',{exact:true}).selectOption('21');
+ const scope=await page.locator('#correlation-scope').innerText();
+ assert.match(scope,/^21 daily returns/);
+ const match=scope.match(/(\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)/);
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download correlation matrix',exact:true}).click();
+ const rows=(await readFile(await (await pending).path(),'utf8')).split('\n');
+ assert.equal(rows.length,17);
+ assert.ok(rows.slice(1).every(row=>row.startsWith('"'+match[1]+'","'+match[2]+'"')));
+ assert.ok(await page.getByText('If returns moved independently',{exact:true}).isVisible());
+ await context.close();
+});
+
+test('market prices preserve an auditable common-date record through workspace restore',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),requests=[];
+ const demoManifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
+ const demo=JSON.parse(await readFile(root+'/assets/'+demoManifest.assets['demo.json'].file,'utf8'));
+ const dates=demo.dates.slice(0,50),gap=dates[8];
+ await page.route('**/api/prices?*',route=>{
+  requests.push(new URL(route.request().url()).searchParams.get('symbols'));
+  return route.fulfill({json:{prices:{
+   AAA:Object.fromEntries(dates.map((date,i)=>[date,100+i])),
+   BBB:Object.fromEntries(dates.filter(date=>date!==gap).map((date,i)=>[date,100+i])),
+  }}});
+ });
+ await page.goto(base+'/#/import');
+ await page.getByLabel('Ticker symbols',{exact:true}).fill('AAA, BBB');
+ await page.getByRole('button',{name:'Load historical prices',exact:true}).click();
+ await page.getByText(/Some price dates inside the shared range/).waitFor();
+ await page.getByRole('link',{name:'See the price alignment',exact:true}).click();
+ await page.getByRole('heading',{name:'Price alignment',exact:true}).waitFor();
+ assert.ok(await page.getByText(/49 dates appeared in every source/).isVisible());
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Save research workspace',exact:true}).click();
+ const saved=JSON.parse(await readFile(await (await pending).path(),'utf8'));
+ assert.equal(saved.prices.dates.includes(gap),false);
+ assert.deepEqual(saved.price_alignment.map(({name,total,excluded,inside})=>[name,total,excluded,inside]),[['AAA',50,1,1],['BBB',49,0,0]]);
+ await page.getByRole('link',{name:'Bring a portfolio',exact:true}).click();
+ await page.getByLabel('Saved research workspace',{exact:true}).setInputFiles({name:'aligned.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
+ await page.getByRole('link',{name:'See the price alignment',exact:true}).click();
+ await page.getByText(/49 dates appeared in every source/).waitFor();
+ assert.deepEqual(requests,['AAA,BBB']);
+ await context.close();
+});
+
+test('choosing a newer price file supersedes an in-flight market import',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
+ const demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const dates=demo.dates.slice(0,42),prices=Object.fromEntries(dates.map((date,i)=>[date,100+i]));
+ let notify,release;
+ const started=new Promise(resolve=>{notify=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+ await page.route('**/api/prices?*',async route=>{
+  notify();
+  await gate;
+  await route.fulfill({json:{prices:{AAA:prices}}}).catch(()=>{});
+ });
+ await page.goto(base+'/#/import');
+ await page.evaluate(()=>{
+  const original=File.prototype.text;
+  File.prototype.text=async function(){
+   if(this.name==='newer.csv')await new Promise(resolve=>{window.finishPriceRead=resolve;});
+   return original.call(this);
+  };
+ });
+ await page.getByLabel('Ticker symbols',{exact:true}).fill('AAA');
+ await page.getByRole('button',{name:'Load historical prices',exact:true}).click();
+ await started;
+ await page.getByLabel('Daily prices CSV',{exact:true}).setInputFiles({name:'newer.csv',mimeType:'text/csv',buffer:Buffer.from('Date,New\n'+dates.map((day,i)=>day+','+(100+i)).join('\n'))});
+ await page.waitForFunction(()=>typeof window.finishPriceRead==='function');
+ release();
+ await page.getByText('A newer import was selected.',{exact:true}).waitFor();
+ assert.match(page.url(),/#\/import$/);
+ await page.evaluate(()=>window.finishPriceRead());
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ assert.match(await page.locator('.source').innerText(),/Uploaded CSV · newer.csv/);
+ await context.close();
+});

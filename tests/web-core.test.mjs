@@ -237,7 +237,7 @@ test('large chart sampling preserves outliers without exposing future points in 
 test('portable findings retain their original evidence and remap only their dataset association',async()=>{
  const {restoreFindings,mergeFindings}=await import('../web/findings.mjs');
  const dates=['2024-01-02','2024-01-03','2024-01-04'];
- const finding={type:'drawdown_case',finding_id:crypto.randomUUID(),peak:dates[0],trough:dates[1],annotation:'Check costs.',settings:{source:'Synthetic demo',rebalance:'Daily',analysis_start:dates[0],analysis_end:dates[2],dataset_id:'old'}};
+ const finding={type:'drawdown_case',finding_id:crypto.randomUUID(),peak:dates[0],trough:dates[1],annotation:'Check costs.',settings:{source:'Synthetic demo',rebalance:'Daily',cost_bps_per_dollar_traded:5,analysis_start:dates[0],analysis_end:dates[2],dataset_id:'old'}};
  const restored=restoreFindings([finding],dates);
  assert.equal(restored[0].restored,true);
  assert.throws(()=>restoreFindings([finding,finding],dates),/invalid type/);

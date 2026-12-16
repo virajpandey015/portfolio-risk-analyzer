@@ -25,6 +25,18 @@ export function validatePrices(data,ppy=252,minimum=31) {
  if(gaps.some(g=>g>7)||median>(ppy===252?2:1))throw Error('Use daily observations, not weekly/monthly or widely spaced data.');
  return {columns,dates:rows.map(r=>r.d),values:rows.map(r=>r.v)};
 }
+export function alignPriceSeries(columns,series,ppy){
+ if(columns.length!==series.length||!series.length)throw Error('Provide one daily series per asset.');
+ const dates=[...series[0].keys()].filter(date=>series.every(prices=>prices.has(date))).sort();
+ if(dates.length<31)throw Error('Only '+dates.length+' price dates appear for every asset. At least 31 common daily dates are needed.');
+ const data=validatePrices({columns,dates,values:dates.map(date=>series.map(prices=>prices.get(date)))},ppy);
+ const coverage=series.map((prices,i)=>{
+  const ownDates=[...prices.keys()].sort();
+  const within=ownDates.filter(date=>date>=dates[0]&&date<=dates.at(-1)).length;
+  return {name:data.columns[i],start:ownDates[0],end:ownDates.at(-1),total:prices.size,excluded:prices.size-dates.length,inside:within-dates.length};
+ });
+ return {data,coverage};
+}
 export function assetReturns(data) {
  return data.values.slice(1).map((row,i)=>row.map((v,j)=>v/data.values[i][j]-1));
 }

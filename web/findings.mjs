@@ -11,6 +11,7 @@ export function restoreFindings(value,dates){
   if(!record||!findingTypes.includes(record.type)||typeof record.finding_id!=='string'||!uuid.test(record.finding_id)||ids.has(record.finding_id)||
      typeof record.annotation!=='string'||record.annotation.length>1000||JSON.stringify(record).length>64000||
      !s||typeof s.source!=='string'||s.source.length>1000||!['Buy and hold','Monthly','Daily'].includes(s.rebalance)||
+     !Number.isFinite(s.cost_bps_per_dollar_traded)||s.cost_bps_per_dollar_traded<0||s.cost_bps_per_dollar_traded>100||
      !validDates.has(s.analysis_start)||!validDates.has(s.analysis_end)||s.analysis_start>=s.analysis_end)
    throw Error('A saved finding has an invalid type, ID, note or study range.');
   for(const key of ['date','start','end','peak','trough','recovery','split_date']){

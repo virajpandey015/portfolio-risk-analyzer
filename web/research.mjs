@@ -1,5 +1,5 @@
 import {state,defaults} from './state.mjs';
-import {sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,monthly,csv,priceCSV,validatePrices,transfer} from './engine.mjs';
+import {sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,monthly,riskShares,csv,priceCSV,validatePrices,alignPriceSeries,transfer} from './engine.mjs';
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
 import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes,latestRiskFor} from './workspaces.mjs';
 import {priceDiagnostics,largePriceMoves} from './data-quality.mjs';
@@ -42,7 +42,8 @@ function applyStudy(next){
 }
 function sourceLine(a){
  const s=state.study,demo=s.source.startsWith('Synthetic');
- return '<div class="source"><span class="source-chip">'+(demo?'SYNTHETIC DEMO':'RESEARCH DATA')+'</span><span>'+esc(s.source)+' · '+a.data.dates[0]+' — '+a.data.dates.at(-1)+' · '+a.path.returns.length+' observations'+(demo?' · Not actual investment performance.':'')+'</span></div><p id="study-pending" class="notice" role="status" hidden>Showing the applied study. Sidebar edits have not been applied to these results.</p>';
+ const title=s.name&&s.name!=='My portfolio notebook'?'<strong>'+esc(s.name)+'</strong> · ':'';
+ return '<div class="source"><span class="source-chip">'+(demo?'SYNTHETIC DEMO':'RESEARCH DATA')+'</span><span>'+title+esc(s.source)+' · '+a.data.dates[0]+' — '+a.data.dates.at(-1)+' · '+a.path.returns.length+' observations'+(demo?' · Not actual investment performance.':'')+'</span></div><p id="study-pending" class="notice" role="status" hidden>Showing the applied study. Sidebar edits have not been applied to these results.</p>';
 }
 function studyControls(a){
  const s=state.study;
@@ -353,7 +354,43 @@ function tradeoff(a,root){
 }
 function risk(a,root){
  const current=a.path.weights.at(-1),risk=latestRiskFor(a);
- root.insertAdjacentHTML('beforeend',panel('Capital and risk are different questions',table(['Asset','Starting allocation','Latest allocation','Latest volatility risk share'],a.data.columns.map((n,i)=>[n,pct(a.weights[i]),pct(current[i]),pct(risk.shares[i])]))+'<p class="muted">Euler volatility shares use full-sample covariance at the latest modeled holdings. They are not realized return contributions or forecasts. Negative shares may reflect hedging; constant series have undefined correlations.</p>')+panel('Observed correlations',table(['Asset',...a.data.columns],risk.correlations.map((row,i)=>[a.data.columns[i],...row.map(v=>v===null?'—':v.toFixed(2))]))));
+ const independence=Math.sqrt(Math.max(0,sum(current.map((weight,i)=>weight**2*risk.cov[i][i]))*a.settings.ppy));
+ const effective=1/sum(current.map(weight=>weight**2));
+ const capitalLens='<div class="metrics">'+metric('Effective holdings by weight',num(effective,2))+metric('Volatility at latest weights',pct(risk.volatility,2))+metric('If returns moved independently',pct(independence,2))+'</div>'+
+  '<p class="muted">The effective holdings count is 1 divided by the sum of squared weights. The independent estimate holds each asset’s volatility fixed and sets cross-asset covariance to zero.</p>';
+ root.insertAdjacentHTML('beforeend',panel('Capital and risk are different questions',capitalLens+
+  table(['Asset','Starting weight','Latest weight','Risk share'],a.data.columns.map((n,i)=>[n,pct(a.weights[i]),pct(current[i]),pct(risk.shares[i])]))+
+  '<p class="muted">Volatility estimates use the full study’s daily asset returns at the latest modeled weights. Risk shares may be negative when a holding offsets variation in the rest of the portfolio.</p>')+
+  panel('Observed correlations','<label>Correlation window<select id="correlation-window" aria-label="Correlation window"><option value="all">Full study</option>'+
+   [21,63,126,252].filter(count=>count<a.assetReturns.length).map(count=>'<option value="'+count+'">Latest '+count+' observations</option>').join('')+
+   '</select></label><p id="correlation-scope" class="status" role="status"></p><div id="correlation-grid"></div><p id="correlation-change" class="muted"></p><button type="button" class="quiet" id="correlation-export">Download correlation matrix</button>'));
+ const select=$('#correlation-window',root),names=a.data.columns,dates=a.data.dates;
+ if([...select.options].some(option=>option.value===state.correlationWindow))select.value=state.correlationWindow;
+ let matrix=risk.correlations,left=dates[0];
+ function draw(){
+  state.correlationWindow=select.value;
+  const full=select.value==='all',count=full?a.assetReturns.length:Number(select.value);
+  matrix=full?risk.correlations:riskShares(a.assetReturns.slice(-count),current,a.settings.ppy).correlations;
+  left=dates[dates.length-1-count];
+  $('#correlation-scope',root).textContent=count+' daily returns · '+left+' to '+dates.at(-1)+'.';
+  let largest=null;
+  const cells=matrix.map((row,i)=>'<tr><th scope="row">'+esc(names[i])+'</th>'+row.map((value,j)=>{
+   const original=risk.correlations[i][j];
+   if(j>i&&Number.isFinite(value)&&Number.isFinite(original)){
+    const change=Math.abs(value-original);
+    if(!largest||change>largest.change)largest={i,j,value,original,change};
+   }
+   if(value===null)return '<td class="numeric">—</td>';
+   const tone=value<0?'negative':'positive',tint=Math.min(24,Math.abs(value)*24);
+   return '<td class="numeric correlation-cell '+tone+'" style="--cell-tint:'+tint+'%">'+num(value,2)+'</td>';
+  }).join('')+'</tr>').join('');
+  $('#correlation-grid',root).innerHTML='<div class="table-wrap"><table class="correlation-table"><thead><tr><th scope="col">Asset</th>'+names.map(name=>'<th scope="col">'+esc(name)+'</th>').join('')+'</tr></thead><tbody>'+cells+'</tbody></table></div>';
+  $('#correlation-change',root).textContent=!full&&largest&&largest.change>=.005?
+   'Largest difference from the full sample: '+names[largest.i]+' and '+names[largest.j]+' shifted from '+num(largest.original,2)+' to '+num(largest.value,2)+'. Short windows are sensitive to individual days.':
+   'Correlation ranges from −1 (opposite moves) to +1 (similar moves). A dash marks a series with too little variation for a correlation estimate.';
+ }
+ select.onchange=draw;draw();
+ $('#correlation-export',root).onclick=()=>download('correlation_matrix.csv',csv(['Period start','Period end','Asset A','Asset B','Correlation'],matrix.flatMap((row,i)=>row.map((value,j)=>[left,dates.at(-1),names[i],names[j],value]))),'text/csv');
  root.insertAdjacentHTML('beforeend',panel('How did the portfolio behave on different days?','<details id="benchmark-days"><summary>Compare rising, quiet, and falling days</summary><div id="benchmark-days-content"></div></details>'));
  const details=$('#benchmark-days',root),host=$('#benchmark-days-content',root);
  let active=true;
@@ -384,7 +421,7 @@ async function importer(root,signal){
  panel('Fetch adjusted historical prices','<form id="market"><label>Ticker symbols<input name="symbols" value="SPY, QQQ, IEF, GLD" maxlength="250" required></label><div class="grid"><label>From<input type="date" name="start" value="'+new Date(Date.now()-3*365*864e5).toISOString().slice(0,10)+'" required></label><label>Through (exclusive)<input type="date" name="end" value="'+new Date().toISOString().slice(0,10)+'" required></label></div><p><button>Load historical prices</button></p><p id="market-status" role="status"></p></form>')+
  panel('Bring a holdings export','<p class="muted">Bring a CSV or tab-separated holdings table from your broker, tracker, or spreadsheet. Review every row before requesting prices. This reconstructs hypothetical history from the reviewed mix, not your actual account returns.</p><div id="holdings-workspace"></div>'));
  const calendar=()=>Number($('#import-calendar',root).value);
- function begin(data,source,weights=null,capital=10000,currency='USD'){const candidate={id:crypto.randomUUID(),data:validatePrices(data,calendar()),weights:weights||data.columns.map(()=>1/data.columns.length),capital,currency,settings:{...defaults,ppy:calendar()},start:data.dates[0],end:data.dates.at(-1),source,name:'My portfolio notebook'};analysisFor(candidate);applyStudy(candidate);location.hash='/overview';}
+ function begin(data,source,weights=null,capital=10000,currency='USD'){const candidate={id:crypto.randomUUID(),data:validatePrices(data,calendar()),weights:weights||data.columns.map(()=>1/data.columns.length),capital,currency,settings:{...defaults,ppy:calendar()},start:data.dates[0],end:data.dates.at(-1),source,name:'My portfolio notebook',coverage:data.coverage};analysisFor(candidate);supersedeImports();applyStudy(candidate);location.hash='/overview';}
  const combine=$('#combine-price-files',root);
  combine.ontoggle=async()=>{
   if(!combine.open)return;
@@ -399,11 +436,16 @@ async function importer(root,signal){
    if(!signal?.aborted)errorBox(host,Error('The price file tools could not open. Reopen Bring your portfolio and try again.'));
   }
  };
- let uploadVersion=0;
+ let uploadVersion=0,priceOperation=null;
+ function supersedeImports(){
+  uploadVersion++;
+  priceOperation?.abort();
+  priceOperation=null;
+ }
  const fileStatus=$('#file-status',root),workspaceActions=$('#workspace-actions',root);
  function nextUpload(){
-  workspaceActions.replaceChildren();fileStatus.className='status';fileStatus.textContent='';
-  return ++uploadVersion;
+  supersedeImports();workspaceActions.replaceChildren();fileStatus.className='status';fileStatus.textContent='';
+  return uploadVersion;
  }
  $('#price-file',root).onchange=async e=>{
   const version=nextUpload();
@@ -434,7 +476,34 @@ async function importer(root,signal){
    applyStudy(candidate);location.hash='/overview';
   }catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox(fileStatus,error);}
  };
- async function fetchMarket(symbols,start,end,{signal:operationSignal}={}){const ppy=calendar(),response=await fetch('/api/prices?'+new URLSearchParams({symbols:symbols.join(','),start,end}),{signal:AbortSignal.any([AbortSignal.timeout(20000),signal,operationSignal].filter(Boolean))}),payload=await response.json();if(!response.ok)throw Error(payload.error||'Price provider unavailable. Try again or use a CSV.');const dates=[...new Set(Object.values(payload.prices).flatMap(p=>Object.keys(p)))].sort(),rows=dates.map(d=>symbols.map(symbol=>payload.prices[symbol]?.[d]??NaN));let first=rows.findIndex(r=>r.every(Number.isFinite)),last=rows.findLastIndex(r=>r.every(Number.isFinite));if(first<0)throw Error('Assets have no shared complete price dates.');if(calendar()!==ppy)throw Error('The calendar changed while prices were loading. Review it and load prices again.');return validatePrices({columns:symbols,dates:dates.slice(first,last+1),values:rows.slice(first,last+1)},ppy);}
+ async function fetchMarket(symbols,start,end,{signal:operationSignal}={}){
+  supersedeImports();
+  workspaceActions.replaceChildren();fileStatus.textContent='';
+  const request=new AbortController(),ppy=calendar();
+  priceOperation=request;
+  try{
+   const response=await fetch('/api/prices?'+new URLSearchParams({symbols:symbols.join(','),start,end}),{
+    signal:AbortSignal.any([AbortSignal.timeout(20000),request.signal,signal,operationSignal].filter(Boolean)),
+   });
+   const payload=await response.json();
+   if(request.signal.aborted)throw Error('A newer import was selected.');
+   if(!response.ok)throw Error(payload.error||'Price provider unavailable. Try again or use a CSV.');
+   if(calendar()!==ppy)throw Error('The calendar changed while prices were loading. Review it and load prices again.');
+   const series=symbols.map(symbol=>{
+    const member=payload.prices?.[symbol];
+    if(!member||typeof member!=='object'||Array.isArray(member))throw Error('No daily prices were returned for '+symbol+'.');
+    return new Map(Object.entries(member));
+   });
+   const {data,coverage}=alignPriceSeries(symbols,series,ppy);
+   return {...data,coverage};
+  }catch(error){
+   if(request.signal.aborted)throw Error('A newer import was selected.');
+   throw error;
+  }finally{
+   if(priceOperation===request)priceOperation=null;
+  }
+ }
+
  const market=$('#market',root),marketButton=$('button',market);let marketVersion=0,marketRequest=null;
  const changedMarket=()=>{marketVersion++;marketRequest?.abort();marketRequest=null;marketButton.disabled=false;$('#market-status',root).className='status';$('#market-status',root).textContent='Request changed. Load prices to use these inputs.';};
  market.oninput=changedMarket;$('#import-calendar',root).addEventListener('change',changedMarket,{signal});
@@ -452,6 +521,10 @@ function dataChecks(a,root){
 function dataView(a,root){
  const s=state.study;
  root.insertAdjacentHTML('beforeend',panel('Keep the research inputs','<label>Study name<input id="study-name" maxlength="80" value="'+esc(s.name)+'"></label><label>Research notes<textarea id="study-notes" aria-label="Research notes" maxlength="4000">'+esc(state.notes)+'</textarea></label><div class="inline-actions"><button id="save-workspace">Save research workspace</button><button class="quiet" id="save-prices">Aligned prices CSV</button><button class="quiet" id="save-results">Analysis JSON</button><button class="quiet" id="save-report">Offline HTML report</button><button class="quiet" id="save-pack">Complete research pack</button></div><p id="export-status" class="status" role="status"></p><p class="muted">Saved workspaces contain prices, weights, research notes and findings for this study. Restore recalculates current results and keeps saved findings as reference notes. Source labels in a file do not certify authenticity. Uploaded data stays in this tab unless you explicitly attach a summary to AI.</p>')+panel('Saved evidence','<p>'+state.evidence.length+(state.evidence.length===1?' finding':' findings')+' in this tab. Records retain their own source, scope and assumptions.</p><button id="data-evidence" class="quiet">Download evidence notebook</button><p><a href="#/detective">Search and review your findings ↗</a></p>')+panel('Calculation conventions','<p>Daily simple returns. Self-financing fees on actual buys and sells, excluding initial purchases. Daily or calendar-month rebalancing uses only prior holdings. Annualized growth is geometric; volatility uses sample standard deviation. Drawdown includes starting capital. Historical VaR is an empirical signed loss quantile; expected shortfall averages the exact fractional loss tail.</p><p>No deposits, withdrawals, taxes, FX conversion or trading execution. Shared daily history and modeled paths are not actual account performance. Resampling does not represent unseen regimes.</p><p class="muted">Research data and conversations are session-only. Download before refreshing. The separately loaded full Python notebook retains additional original workflows.</p>'));
+ if(s.coverage)root.insertAdjacentHTML('beforeend',panel('Price alignment',
+  '<p>'+s.data.dates.length+' dates appeared in every source. The table describes the full imported dataset before applying the study’s date range.</p>'+
+  table(['Asset','First source date','Last source date','Source rows','Excluded rows','Excluded inside shared dates'],s.coverage.map(row=>[row.name,row.start,row.end,row.total,row.excluded,row.inside]))+
+  '<p class="muted">A row was excluded when the same date was absent from another asset. Each count belongs to one asset. The analysis uses observed shared prices.</p>'));
  dataChecks(a,root);
  const update=()=>{s.name=$('#study-name',root).value;state.notes=$('#study-notes',root).value;};$('#study-name',root).oninput=update;$('#study-notes',root).oninput=update;
  const prices=()=>csv(['Date',...a.data.columns],a.data.dates.map((d,i)=>[d,...a.data.values[i]]));
@@ -475,6 +548,8 @@ export async function render(route,root,{signal}={}){
  if(signal?.aborted||version!==renderVersion)return;
 
  try{const a=analysisFor(state.study);root.innerHTML=pageHeader(route)+sourceLine(a);$('#study-controls').innerHTML=studyControls(a);
+ const unmatched=state.study.coverage?.some(row=>row.inside>0);
+ if(unmatched&&route!=='data')root.insertAdjacentHTML('beforeend','<p class="notice">Some price dates inside the shared range were missing from one or more sources. <a href="#/data">See the price alignment</a>.</p>');
  const diagnostics=priceDiagnostics(a);if(diagnostics.largeMoveCount&&route!=='data')root.insertAdjacentHTML('beforeend','<p class="notice">Observed '+diagnostics.largeMoveCount+' asset price move'+(diagnostics.largeMoveCount===1?'':'s')+' larger than 50% in magnitude. <a href="#/data">Review data checks</a> before interpreting risk.</p>');
  if(a.path.returns.length<a.settings.ppy)root.insertAdjacentHTML('beforeend','<p class="muted">Less than one year of observations: annualized figures may be unstable. Small historical tails have limited support.</p>');
  bindToolbar(root,route,a,signal);const functions={overview,replay,detective,tradeoff,risk,data:dataView};

@@ -128,7 +128,7 @@ Developed with AI assistance. When presenting the project, describe your own wor
 
 ## Separate price histories and policy comparisons
 
-In **Bring a portfolio → Combine separate price files**, review one CSV per asset, map the price columns, and preview the common calendar. The app keeps only dates available in every file and reports excluded rows, including gaps inside the shared range.
+In **Bring a portfolio → Combine separate price files**, review one CSV per asset, map the price columns, and preview the common calendar. The app keeps only dates available in every file and reports excluded rows, including gaps inside the shared range. Fetched histories use the same matching rule. Check **Data & report → Price alignment** to see the source coverage after applying the study.
 
 In **Tradeoff Lab**, compare buy and hold, monthly, and daily rebalancing with the same starting portfolio and prices. The comparison shows trading volume, modeled charges, and the difference in ending value between charged and zero-fee paths.
 
