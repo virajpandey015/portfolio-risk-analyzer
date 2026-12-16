@@ -3,7 +3,7 @@ import {sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,mont
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
 import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes,latestRiskFor} from './workspaces.mjs';
 import {priceDiagnostics,largePriceMoves} from './data-quality.mjs';
-import {findingLimit,findingTypes,mergeFindings} from './findings.mjs';
+import {findingLimit,findingTypes,mergeFindings,findingScope} from './findings.mjs';
 
 async function ensureStudy(){
  if(state.study)return;
@@ -53,8 +53,8 @@ function studyControls(a){
 }
 const descriptions={overview:'How your portfolio has performed over the selected period.',replay:'Replay two allocations through the same history, one day at a time.',detective:'Inspect a drawdown, test a hypothesis, and keep the evidence.',tradeoff:'Compare a deliberate change to your starting allocation.',risk:'Where your money sits, and where your risk actually comes from.',stress:'Historical losses, custom shocks, and resampled paths.',import:'Bring daily prices, holdings, or a saved research workspace.',data:'The prices, settings, and results behind this analysis.'};
 const titles={overview:'Overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Bring your portfolio',data:'Data & report'};
-const pageHeader=route=>'<header class="page-head"><h1>'+esc(titles[route])+'</h1><p>'+esc(descriptions[route])+'</p></header>';
-function bindToolbar(root,route,a){
+const pageHeader=route=>'<header class="page-head"><h1 tabindex="-1">'+esc(titles[route])+'</h1><p>'+esc(descriptions[route])+'</p></header>';
+function bindToolbar(root,route,a,signal){
  const form=$('#study-form');if(!form)return;
  const original=Object.fromEntries(new FormData(form)),applied=JSON.stringify(original),draft=state.studyDraft;
  if(draft?.dataset===state.study.id)for(const [name,value] of Object.entries(draft.values)){const input=form.elements.namedItem(name);if(input)input.value=value;}
@@ -65,16 +65,23 @@ function bindToolbar(root,route,a){
   $('#reset-study').disabled=!pending;$('#study-pending',root).hidden=!pending;
  }
  form.oninput=sync;form.onchange=sync;sync();
- $('#reset-study').onclick=()=>{state.studyDraft=null;render(route,root);};
+ $('#reset-study').onclick=()=>{state.studyDraft=null;render(route,root,{signal});};
  $('#price-source').onchange=e=>{if(e.target.value!=='current')location.hash='/import';};
- form.onsubmit=e=>{e.preventDefault();try{const fd=new FormData(form),old=state.study,weights=old.data.columns.some((_,i)=>fd.get('w'+i)!==original['w'+i])?normalize(old.weights.map((weight,i)=>fd.get('w'+i)===original['w'+i]?weight*100:Number(fd.get('w'+i)))):old.weights;
+ form.onsubmit=async e=>{e.preventDefault();try{const fd=new FormData(form),old=state.study,weights=old.data.columns.some((_,i)=>fd.get('w'+i)!==original['w'+i])?normalize(old.weights.map((weight,i)=>fd.get('w'+i)===original['w'+i]?weight*100:Number(fd.get('w'+i)))):old.weights;
   const candidate={...old,weights,capital:Number(fd.get('capital')),currency:fd.get('currency'),comparison:fd.get('comparison')||null,start:fd.get('start'),end:fd.get('end'),settings:{ppy:Number(fd.get('ppy')),policy:fd.get('policy'),fee:Number(fd.get('fee')),rf:Number(fd.get('rf'))/100,confidence:Number(fd.get('confidence'))}};
   if(!Number.isFinite(candidate.capital)||candidate.capital<1||candidate.capital>1e12||candidate.start>=candidate.end)throw Error('Check starting capital and analysis dates.');
   const next=analysisFor(candidate);
   const previousDate=a.data.dates[Math.min(state.replayCursor,a.data.dates.length-1)];
   const replayIndex=next.data.dates.findIndex(date=>date>=previousDate);
   state.replayCursor=replayIndex<0?next.data.dates.length-1:replayIndex;
-  state.study=candidate;state.studyDraft=null;render(route,root);
+  state.study=candidate;state.studyDraft=null;
+  const drawerOpen=document.body.classList.contains('controls-open');
+  if(drawerOpen){
+   document.body.classList.remove('controls-open');
+   $('#toggle-controls').setAttribute('aria-expanded','false');
+  }
+  await render(route,root,{signal});
+  if(drawerOpen&&!signal?.aborted){window.scrollTo(0,0);$('h1',root)?.focus({preventScroll:true});}
  }catch(error){errorBox($('#study-error'),error);}};
 }
 function analystNote(a,route,equal=null){
@@ -127,7 +134,7 @@ function replay(a,root){
  const last=a.data.dates.length-1,worst=episodes(a.path.wealth)[0];
  const timeline=[{name:'Original',values:a.path.wealth.map(v=>v*s.capital)},{name:'Comparison',values:b.wealth.map(v=>v*s.capital)}];
  root.insertAdjacentHTML('beforeend',panel('Choose the other timeline','<form id="alternative"><div class="grid">'+fields(state.alternative,a.data.columns,'b')+'</div><p><button>Update comparison</button></p><p id="alternative-error" role="status"></p></form>')+
- panel('Replay the same history','<div class="controls"><label>Jump to date<input id="replay-jump" type="date" min="'+a.data.dates[0]+'" max="'+a.data.dates[last]+'" title="Uses the first observation on or after this date."></label><label>Playback pace<select id="replay-pace">'+[[600,'Slow'],[180,'Steady'],[60,'Quick']].map(([value,label])=>'<option value="'+value+'"'+(value===(state.replayPace||180)?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div><label>Replay date<input id="cursor" type="range" min="0" max="'+last+'" value="'+Math.min(state.replayCursor,last)+'"></label><div class="inline-actions"><button id="play">Play</button><button id="previous" class="quiet">Previous observation</button><button id="next" class="quiet">Next observation</button><button id="restart" class="quiet">Restart</button><button id="worst-dip" class="quiet"'+(worst?'':' disabled')+'>Deepest drawdown</button></div><div id="replay-readout"></div><div id="replay-chart"></div><div id="impacts"></div><label>Discovery note<textarea id="discovery-note" maxlength="1000"></textarea></label><p class="muted">Draft notes stay with this date and comparison in this tab. Focusing a note pauses playback.</p><div class="inline-actions"><button id="save-discovery">Save discovery</button><button id="download-timelines" class="quiet">Download both timelines</button></div><p id="discovery-status" role="status"></p>'));
+ panel('Replay the same history','<div class="controls"><label>Jump to date<input id="replay-jump" type="date" min="'+a.data.dates[0]+'" max="'+a.data.dates[last]+'" title="Uses the first observation on or after this date."></label><label>Playback pace<select id="replay-pace">'+[[600,'Slow'],[180,'Steady'],[60,'Quick']].map(([value,label])=>'<option value="'+value+'"'+(value===(state.replayPace||180)?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div><label>Replay date<input id="cursor" type="range" min="0" max="'+last+'" value="'+Math.min(state.replayCursor,last)+'"></label><div class="inline-actions"><button id="play">Play</button><button id="previous" class="quiet">Previous observation</button><button id="next" class="quiet">Next observation</button><button id="restart" class="quiet">Restart</button><button id="worst-dip" class="quiet"'+(worst?'':' disabled')+'>Deepest drawdown</button><button id="stress-replay" class="quiet">Stress this date</button></div><div id="replay-readout"></div><div id="replay-chart"></div><div id="impacts"></div><label>Discovery note<textarea id="discovery-note" maxlength="1000"></textarea></label><p class="muted">Draft notes stay with this date and comparison in this tab. Focusing a note pauses playback.</p><div class="inline-actions"><button id="save-discovery">Save discovery</button><button id="download-timelines" class="quiet">Download both timelines</button></div><p id="discovery-status" role="status"></p>'));
  let interval=null;
  const range=$('#cursor',root),play=$('#play',root),jump=$('#replay-jump',root),pace=$('#replay-pace',root);
  function stop(){clearInterval(interval);interval=null;play.textContent='Play';}
@@ -139,6 +146,13 @@ function replay(a,root){
   $('#impacts',root).innerHTML='<h3>Original path · daily dollar impacts</h3>'+table(['Holding / cost',s.currency],[...a.data.columns,'Trading costs'].map((name,j)=>[name,money(a.path.impacts[i][j]*s.capital,s.currency,2)]))+'<p class="muted">Contributions reconcile to the daily wealth change. They explain arithmetic, not economic causes. The lines reveal history through this date; axes use the full sample to stay still. Landmarks are selected with hindsight.</p>';
   noteDraft(root,'discovery-note',JSON.stringify([a.data.dates[i],a.weights,state.alternative,a.settings]));
  }
+ $('#stress-replay',root).onclick=()=>{
+  stop();
+  const date=a.data.dates[Number(range.value)];
+  state.shockSnapshot={study:s.id,date};
+  if(state.shockDraft?.scope===s.id+':'+date)state.shockDraft.basis='replay';
+  location.hash='/stress';
+ };
  $('#replay-chart',root).addEventListener('focusin',stop);
  $('#replay-chart',root).addEventListener('pointerdown',stop);
  function seek(i){stop();range.value=Math.max(0,Math.min(last,i));update();}
@@ -175,7 +189,7 @@ function evidence(a,root){
   const entries=$('#evidence-list',root);entries.replaceChildren();
   for(const {record,i} of shown){
    const wrap=document.createElement('details'),summary=document.createElement('summary'),annotation=document.createElement('p'),source=document.createElement('p'),raw=document.createElement('details'),rawLabel=document.createElement('summary'),pre=document.createElement('pre'),remove=document.createElement('button');
-   summary.textContent=(i+1)+'. '+record.type.replaceAll('_',' ')+' · '+(record.date||record.end||record.trough||record.split_date||record.settings.analysis_end);
+   summary.textContent=(i+1)+'. '+record.type.replaceAll('_',' ')+' · '+findingScope(record);
    annotation.textContent=record.annotation||'No annotation';annotation.className='finding-note';
    source.textContent=(record.restored?'Restored finding · ':'')+record.settings.source+' · '+record.settings.analysis_start+' → '+record.settings.analysis_end+' · '+record.settings.rebalance;source.className='muted';
    rawLabel.textContent='Inputs and evidence';pre.textContent=JSON.stringify(record,null,2);pre.className='evidence-json';raw.append(rawLabel,pre);
@@ -365,20 +379,6 @@ function risk(a,root){
  return ()=>{active=false;};
 
 }
-function stress(a,root){
- root.insertAdjacentHTML('beforeend',panel('Write a hypothetical rough day','<form id="shocks"><label>Allocation basis<select name="basis"><option>Latest holdings</option><option>Starting mix</option></select></label><div class="grid">'+a.data.columns.map((n,i)=>'<label>'+esc(n)+' shock (%)<input name="shock'+i+'" type="number" min="-100" max="500" value="'+(i<2?-20:-5)+'" step="any" required></label>').join('')+'</div><p><button>Apply hypothetical shock</button></p><p id="shock-error" role="status"></p></form><div id="shock-result"></div>')+
- panel('Resample historical joint returns','<p class="muted">Circular blocks keep assets together and retain dependence within each sampled block, not unseen regimes. Pointwise bands and the fraction of sampled losing paths are not forecasts or path guarantees.</p><form id="simulation"><div class="grid"><label>Horizon<select name="days">'+opt([63,126,252],252)+'</select></label><label>Paths<select name="count">'+opt([250,500,1000],500)+'</select></label><label>Block length<select name="block">'+opt([1,5,21],5)+'</select></label><label>Seed<input type="number" name="seed" min="0" max="4294967295" value="42" required></label><label>Initial allocation<select name="basis"><option>Latest holdings</option><option>Starting mix</option></select></label></div><p><button id="run-sim">Run resampling</button></p><p id="sim-status" role="status"></p></form><div id="sim-result"></div>'));
- $('#shocks',root).onsubmit=e=>{e.preventDefault();try{const fd=new FormData(e.currentTarget),shocks=a.weights.map((_,i)=>Number(fd.get('shock'+i))/100);if(shocks.some(v=>!Number.isFinite(v)||v< -1||v>5))throw Error('Use one finite shock per asset between −100% and +500%.');const latest=fd.get('basis')==='Latest holdings',w=latest?a.path.weights.at(-1):a.weights,base=state.study.capital*(latest?a.path.wealth.at(-1):1),change=sum(w.map((v,i)=>v*shocks[i]));$('#shock-result',root).innerHTML='<div class="metrics">'+metric('One-period hypothetical change',pct(change))+metric('Dollar impact · '+state.study.currency,money(change*base,state.study.currency,2))+'</div><p class="muted">An assumed joint shock on '+(latest?'latest':'starting')+' holdings; no forecast, correlations, further rebalancing or additional transaction costs are modeled.</p>';}catch(error){errorBox($('#shock-error',root),error);}};
- let worker=null;
- $('#simulation',root).onsubmit=e=>{e.preventDefault();worker?.terminate();const fd=new FormData(e.currentTarget),parameters={days:Number(fd.get('days')),count:Number(fd.get('count')),block:Number(fd.get('block')),seed:Number(fd.get('seed')),basis:fd.get('basis')},signature=JSON.stringify([state.study.id,a.weights,a.settings,a.data.dates[0],a.data.dates.at(-1)]);$('#run-sim',root).disabled=true;$('#sim-status',root).textContent='Resampling in a background worker. The page stays responsive.';
- worker=new Worker(new URL('./simulation-worker.mjs',import.meta.url),{type:'module'});
- worker.onmessage=event=>{const payload=event.data;if(payload.error){errorBox($('#sim-status',root),Error(payload.error));$('#run-sim',root).disabled=false;return;}state.simulation={signature,parameters,...payload};$('#run-sim',root).disabled=false;$('#sim-status',root).textContent='Finished. These are resampling results, not future probabilities.';showSimulation(state.simulation);};
- worker.onerror=()=>{if(!root.isConnected)return;$('#run-sim',root).disabled=false;errorBox($('#sim-status',root),Error('Resampling could not finish. Try fewer paths.'));};
- worker.postMessage({returns:a.assetReturns,weights:a.weights,initial:parameters.basis==='Latest holdings'?a.path.weights.at(-1):a.weights,settings:a.settings,...parameters});};
- function showSimulation(sim){const capital=state.study.capital*(sim.parameters.basis==='Latest holdings'?a.path.wealth.at(-1):1);$('#sim-result',root).innerHTML='<div class="metrics">'+metric('Sampled losing-path fraction',pct(sim.lossFraction))+metric('Terminal median change',pct(sim.terminalMedian))+'</div>'+chart([{name:'5th percentile',values:sim.bands.map(r=>r[0]*capital)},{name:'Median',values:sim.bands.map(r=>r[1]*capital)},{name:'95th percentile',values:sim.bands.map(r=>r[2]*capital)}],sim.bands.map((_,i)=>String(i)))+'<button id="sim-download" class="quiet">Download resampling evidence</button>';$('#sim-download',root).onclick=()=>download('resampling_evidence.json',JSON.stringify({settings:settingsRecord(a),...sim},null,2));}
- const signature=JSON.stringify([state.study.id,a.weights,a.settings,a.data.dates[0],a.data.dates.at(-1)]);if(state.simulation?.signature===signature)showSimulation(state.simulation);
- return ()=>worker?.terminate();
-}
 async function importer(root,signal){
  root.insertAdjacentHTML('beforeend',panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–12 assets), restore a saved study, or fetch historical securities. Files are processed in this tab.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><div id="workspace-actions"></div><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
  panel('Fetch adjusted historical prices','<form id="market"><label>Ticker symbols<input name="symbols" value="SPY, QQQ, IEF, GLD" maxlength="250" required></label><div class="grid"><label>From<input type="date" name="start" value="'+new Date(Date.now()-3*365*864e5).toISOString().slice(0,10)+'" required></label><label>Through (exclusive)<input type="date" name="end" value="'+new Date().toISOString().slice(0,10)+'" required></label></div><p><button>Load historical prices</button></p><p id="market-status" role="status"></p></form>')+
@@ -470,12 +470,18 @@ let activeCleanup=()=>{},renderVersion=0;
 export async function render(route,root,{signal}={}){
  const version=++renderVersion;activeCleanup();activeCleanup=()=>{};
  if(route==='import'){root.innerHTML=pageHeader(route);return await importer(root,signal);}
- await ensureStudy();if(signal?.aborted||version!==renderVersion)return;
+ await ensureStudy();
+ const stress=route==='stress'?(await import('./stress-view.mjs')).renderStress:null;
+ if(signal?.aborted||version!==renderVersion)return;
 
  try{const a=analysisFor(state.study);root.innerHTML=pageHeader(route)+sourceLine(a);$('#study-controls').innerHTML=studyControls(a);
  const diagnostics=priceDiagnostics(a);if(diagnostics.largeMoveCount&&route!=='data')root.insertAdjacentHTML('beforeend','<p class="notice">Observed '+diagnostics.largeMoveCount+' asset price move'+(diagnostics.largeMoveCount===1?'':'s')+' larger than 50% in magnitude. <a href="#/data">Review data checks</a> before interpreting risk.</p>');
  if(a.path.returns.length<a.settings.ppy)root.insertAdjacentHTML('beforeend','<p class="muted">Less than one year of observations: annualized figures may be unstable. Small historical tails have limited support.</p>');
- bindToolbar(root,route,a);const functions={overview,replay,detective,tradeoff,risk,stress,data:dataView};const cleanup=functions[route]?.(a,root)||(()=>{});if(['risk','stress'].includes(route))root.insertAdjacentHTML('beforeend',analystNote(a,route));activeCleanup=cleanup;return cleanup;
+ bindToolbar(root,route,a,signal);const functions={overview,replay,detective,tradeoff,risk,data:dataView};
+ const cleanup=(stress?stress(a,root,{
+  panel,saveFinding:(record,status,message)=>save({...record,settings:settingsRecord(a)},status,message),
+  bindNote:noteDraft,settingsRecord:()=>settingsRecord(a),
+ }):functions[route]?.(a,root))||(()=>{});if(['risk','stress'].includes(route))root.insertAdjacentHTML('beforeend',analystNote(a,route));activeCleanup=cleanup;return cleanup;
  }catch(error){root.insertAdjacentHTML('beforeend','<p class="error">'+esc(error.message)+'</p><a class="btn" href="#/import">Load valid prices</a>');}
 }
 

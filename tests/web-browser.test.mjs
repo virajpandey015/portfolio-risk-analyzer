@@ -387,6 +387,9 @@ test('replay chart inspection cannot reveal or export observations after its cur
 test('offline report is readable without JavaScript and safely preserves notes and comparison',async()=>{
  const context=await browser.newContext(),page=await context.newPage();await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
  await page.getByLabel('Compare against',{exact:true}).selectOption('Bonds');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();await page.getByRole('heading',{name:'Portfolio value vs. Bonds (buy and hold)',exact:true}).waitFor();
+ await page.getByRole('link',{name:'Risk Detective',exact:true}).click();
+ await page.getByLabel('Case annotation').fill('Finding <img src=x> travels with the report.');
+ await page.getByRole('button',{name:'Save case',exact:true}).click();
  await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
  const title='Research <img src=x onerror=unsafe()>',notes='<script>window.reportUnsafe=true</script>\nCompare costs carefully.';
  await page.getByLabel('Study name',{exact:true}).fill(title);await page.getByLabel('Research notes',{exact:true}).fill(notes);
@@ -395,7 +398,8 @@ test('offline report is readable without JavaScript and safely preserves notes a
  const offline=await browser.newContext({javaScriptEnabled:false,viewport:{width:1000,height:900}}),report=await offline.newPage(),requests=[];report.on('request',r=>requests.push(r.url()));
  await report.route('**/offline-study.html',route=>route.fulfill({contentType:'text/html',body:html}));await report.goto(base+'/offline-study.html');
  await report.getByRole('heading',{name:title,exact:true}).waitFor();await report.getByRole('heading',{name:'Results at a glance',exact:true}).waitFor();assert.equal(await report.locator('svg.chart').count(),2);assert.equal(await report.locator('script,img').count(),0);assert.equal(await report.locator('.chart-inspect').count(),0);
- assert.ok((await report.locator('.notes').innerText()).includes('<script>'));assert.ok(!requests.some(url=>/\/assets\/|\/api\/|cdn\./.test(url)));
+ assert.ok((await report.locator('.notes').first().innerText()).includes('<script>'));
+ assert.match(await report.locator('.report-findings').innerText(),/Finding <img src=x> travels with the report/);assert.ok(!requests.some(url=>/\/assets\/|\/api\/|cdn\./.test(url)));
  await report.screenshot({path:results+'/offline-report.png',fullPage:true});await report.setViewportSize({width:390,height:844});assert.ok(await report.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await offline.close();await context.close();
 });
@@ -639,7 +643,7 @@ test('an assistant reply does not erase the next draft and a fresh chat cancels 
 test('mobile notebook reveals the selected tab after a direct visit',async()=>{
  const context=await browser.newContext({viewport:{width:320,height:720}}),page=await context.newPage();
  await page.goto(base+'/#/data');
- await page.getByRole('heading',{name:'Data & report',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
  const active=page.getByRole('navigation',{name:'Notebook',exact:true}).locator('[aria-current=page]');
  assert.equal(await active.innerText(),'Data & report');
  assert.ok(await active.evaluate(link=>{
@@ -709,5 +713,54 @@ test('benchmark day groups compare matched dates and replay the weakest relative
  await page.getByRole('combobox',{name:'Finding type',exact:true}).selectOption('benchmark_days');
  assert.match(await page.locator('#evidence-list').innerText(),/benchmark days/);
  assert.deepEqual(errors,[]);
+ await context.close();
+});
+
+test('a replay snapshot can stress both holdings paths and save the selected date',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/#/replay');
+ const date='2022-02-04';
+ await page.getByLabel('Jump to date',{exact:true}).fill(date);
+ await page.getByLabel('Jump to date',{exact:true}).dispatchEvent('change');
+ await page.getByRole('button',{name:'Stress this date',exact:true}).click();
+ assert.equal(await page.getByLabel('Allocation basis',{exact:true}).inputValue(),'replay');
+ await page.getByRole('button',{name:'Largest holding −25%',exact:true}).click();
+ await page.getByRole('button',{name:'Apply hypothetical shock',exact:true}).click();
+ await page.getByText('Hypothetical shock based on '+date+' holdings.',{exact:true}).waitFor();
+ assert.ok(await page.getByRole('columnheader',{name:'Replay comparison impact',exact:true}).isVisible());
+ await page.getByLabel('Shock scenario note',{exact:true}).fill('A stress on the largest holding at the selected date.');
+ await page.getByRole('button',{name:'Save scenario finding',exact:true}).click();
+ await page.getByRole('button',{name:'Replay this date',exact:true}).click();
+ assert.equal(await page.getByLabel('Jump to date',{exact:true}).inputValue(),date);
+ await page.getByRole('link',{name:'Risk Detective',exact:true}).click();
+ await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();
+ await page.getByRole('combobox',{name:'Finding type',exact:true}).selectOption('shock_scenario');
+ assert.match(await page.locator('#evidence-list').innerText(),/shock scenario.*2022-02-04/);
+ assert.deepEqual(errors,[]);
+ await context.close();
+});
+
+test('a successful mobile sidebar update returns to the updated notebook',async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
+ await page.goto(base+'/#/overview');
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ const controls=page.getByRole('button',{name:'Research controls',exact:true});
+ await controls.click();
+ await page.getByLabel('Starting value',{exact:true}).fill('12000');
+ await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ assert.equal(await controls.getAttribute('aria-expanded'),'false');
+ assert.equal(await page.locator('#research-sidebar').isVisible(),false);
+ assert.equal(await page.evaluate(()=>document.activeElement.tagName),'H1');
+ await context.close();
+});
+
+test('card deck fits the narrower notebook at tablet widths',async()=>{
+ const context=await browser.newContext({viewport:{width:768,height:1024}}),page=await context.newPage();
+ await page.goto(base+'/#/game');
+ await page.getByRole('heading',{name:'Pick three face-down cards · 0/3',exact:true}).waitFor();
+ assert.equal(await page.locator('.company-card').count(),10);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await context.close();
 });

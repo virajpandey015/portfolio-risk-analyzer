@@ -3,6 +3,14 @@ const routeTitles={overview:'Overview',replay:'Time Machine',detective:'Risk Det
 let cleanup=()=>{},ticket=0,controller=null;
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
 function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
+function revealCurrentTab(){
+ const active=tabs.querySelector('[aria-current=page]');
+ if(tabs.hidden||!active)return;
+ const nav=tabs.getBoundingClientRect(),item=active.getBoundingClientRect();
+ const end=nav.left+tabs.clientWidth;
+ if(item.left<nav.left)tabs.scrollLeft-=Math.ceil(nav.left-item.left+4);
+ else if(item.right>end)tabs.scrollLeft+=Math.ceil(item.right-end+4);
+}
 async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,route=location.hash.replace(/^#\//,'')||'home',focusOrigin=document.activeElement;
@@ -12,12 +20,12 @@ async function navigate(){
  document.querySelectorAll('.notebook-tabs a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  document.querySelectorAll('[data-desk]').forEach(a=>a.setAttribute('aria-current',a.dataset.desk===(['assistant','game'].includes(route)?route:'research')?'page':'false'));
  tabs.hidden=['assistant','game'].includes(route);
- if(!tabs.hidden)tabs.querySelector('[aria-current=page]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ revealCurrentTab();
  document.querySelector('#study-controls').hidden=['assistant','game','import'].includes(route);
  document.body.classList.remove('controls-open');document.querySelector('#toggle-controls').setAttribute('aria-expanded','false');
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=routeTitles[route];page.append(heading);
  document.title=routeTitles[route]+' · Portfolio Lab';
- try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}revealCurrentTab();}}
  catch(e){
   if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);

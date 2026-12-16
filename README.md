@@ -138,7 +138,7 @@ In **Risk Detective → Return breakdown**, choose any observation range and ins
 
 Open **Time Machine** to replay two reconstructed allocations on identical dates and costs. Playback is opt-in, with pause, restart, observation scrubbing, and retrospective landmarks. Each timeline's card shows its value and drawdown at the selected observation; the drawdown bar is scaled to the deeper of the two worst dips and is not a forecast or safety rating. Daily dollar impacts reconcile to each portfolio's change, including trading costs.
 
-Build a normalized alternative allocation, inspect where histories diverged, annotate a selected date, and save up to 12 discoveries in the session notebook. Download one discovery, the complete notebook, or both timelines. Discoveries for the active dataset are included in the research report settings. Refresh clears the session. Imported holdings and synthetic demos retain their existing limitations; replay is not actual account performance.
+Build a normalized alternative allocation, inspect where histories diverged, annotate a selected date, and save discoveries in the session notebook. **Stress this date** applies a hypothetical move to the two modeled allocations at the replay cursor. Download one discovery, the complete notebook, or both timelines. Discoveries for the active dataset are included in the research report settings. Refresh clears the session. Imported holdings and synthetic demos retain their existing limitations; replay is not actual account performance.
 
 ## Risk Detective
 

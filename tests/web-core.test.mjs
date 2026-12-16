@@ -262,3 +262,12 @@ test('benchmark groups pair same-day returns and include the exact band limits i
  assert.equal(benchmarkDays([0],[0],dates.slice(0,2),0)[0].summary,null);
  assert.throws(()=>benchmarkDays([0],[0],dates.slice(0,2),-.01),/daily comparison band/);
 });
+
+test('one-day shock contributions reconcile and a total loss stops at zero',async()=>{
+ const {shockOutcome}=await import('../web/stress-view.mjs');
+ const result=shockOutcome([.6,.25,.15],[-.3,.12,0],10000);
+ assert.equal(result.ending,8500);
+ assert.ok(Math.abs(result.dollars.reduce((a,b)=>a+b,0)-result.impact)<1e-9);
+ assert.equal(shockOutcome([1,1,1],[-1,-1,-1],10000).ending,0);
+ assert.throws(()=>shockOutcome([.6,.4],[-1.1,0],10000),/between/);
+});
