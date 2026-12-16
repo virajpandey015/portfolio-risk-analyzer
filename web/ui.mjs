@@ -54,7 +54,8 @@ let chartCounter=0;
 export function chart(series,dates,{percent=false,height=360,through=dates.length-1,interactive=true}={}){
  const last=Math.min(dates.length-1,Math.floor(through),...series.map(s=>s.values.length-1));
  if(!series.length||last<0)return '<p class="empty">No chart observations in this range.</p>';
- const width=!interactive||typeof document==='undefined'?960:Math.min(960,Math.max(320,document.querySelector('#page')?.clientWidth||960)),pad=42;
+ const width=interactive?(typeof document==='undefined'?960:Math.min(960,Math.max(320,document.querySelector('#page')?.clientWidth||960))):680;
+ const pad=interactive?42:72;
  let {low,high,step,bins}=chartDomain(series,dates.length);
  if(low===high){const margin=Math.max(Math.abs(low)*.01,percent?.001:.01);low-=margin;high+=margin;}
  const span=high-low,x=i=>pad+i*(width-pad*2)/Math.max(1,dates.length-1),y=v=>height-pad-(v-low)/span*(height-pad*2);
