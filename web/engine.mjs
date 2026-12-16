@@ -84,6 +84,22 @@ export function episodes(wealth) {
  }
  if(active)found.push(active);return found.sort((a,b)=>a.depth-b.depth);
 }
+export function pathPeriod(p,start,end) {
+ const base=p.wealth[start];
+ if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>=p.wealth.length)throw Error('Choose at least two price dates in the study.');
+ const contributions=p.impacts[0].map(()=>0);
+ let peak=base,drawdown=0;
+ const values=[1];
+ for(let i=start+1;i<=end;i++){
+  const value=p.wealth[i];
+  values.push(value/base);
+  peak=Math.max(peak,value);
+  drawdown=Math.min(drawdown,value/peak-1);
+  p.impacts[i].forEach((impact,j)=>{contributions[j]+=impact/base;});
+ }
+ if(!values.every(Number.isFinite)||!contributions.every(Number.isFinite))throw Error('This period exceeds the supported numeric range.');
+ return {values,total:values.at(-1)-1,drawdown,contributions};
+}
 export function rolling(wealth,window,budget=.2) {
  if(!Number.isInteger(window)||window<2||window>=wealth.length||!Number.isFinite(budget)||budget<0||budget>1)throw Error('Choose a supported interval and drawdown budget.');
  const out=[];

@@ -133,3 +133,23 @@ test('data checks retain real observation indices and cap examples without losin
  const many={...a,data:{columns:['A','B'],dates:Array.from({length:101},(_,i)=>new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10)),values:Array.from({length:101},()=>[1,2])},assetReturns:Array.from({length:100},()=>[1,-.75]),path:{returns:Array(100).fill(0)}};
  assert.equal(priceDiagnostics(many).largeMoveCount,200);assert.equal(priceDiagnostics(many).examples.length,100);assert.equal([...largePriceMoves(many)].length,200);
 });
+
+test('period contributions include drift and fees and reconcile to the return gap',async()=>{
+ const {pathPeriod}=await import('../web/engine.mjs');
+ const dates=['2024-01-02','2024-01-03','2024-02-01','2024-02-02'];
+ const returns=[[.2,0],[-.05,.1],[-.2,.05],[.03,-.09]];
+ const portfolio=path(returns,dates,[.75,.25],'Monthly',75);
+ const benchmark=path(returns,dates,[0,1],'Buy and hold',0);
+ const a=pathPeriod(portfolio,2,4),b=pathPeriod(benchmark,2,4);
+ assert.equal(a.values[0],1);
+ assert.equal(a.values.length,3);
+ assert.equal(a.total,portfolio.wealth[4]/portfolio.wealth[2]-1);
+ assert.ok(a.contributions.at(-1)<0);
+ assert.equal(b.contributions[0],0);
+ assert.equal(b.contributions.at(-1),0);
+ assert.ok(Math.abs(b.contributions[1]-(1.05*.91-1))<1e-12);
+ const gap=a.contributions.reduce((total,value,i)=>total+value-b.contributions[i],0);
+ assert.ok(Math.abs(gap-(a.total-b.total))<1e-12);
+ assert.ok(a.drawdown<0);
+ assert.throws(()=>pathPeriod(portfolio,2,2),/two price dates/);
+});

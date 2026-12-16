@@ -1,5 +1,5 @@
 import {state,defaults} from './state.mjs';
-import {sum,mean,normalize,analyze,path,metrics,episodes,rolling,monthly,riskShares,csv,csvRows,priceCSV,validatePrices,transfer,holdingAmount} from './engine.mjs';
+import {sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,monthly,riskShares,csv,csvRows,priceCSV,validatePrices,transfer,holdingAmount} from './engine.mjs';
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
 import {analysisFor,restoreWorkspace,workspace,comparisonFor} from './workspaces.mjs';
 import {priceDiagnostics,largePriceMoves} from './data-quality.mjs';
@@ -84,7 +84,8 @@ function overview(a,root){
  const m=a.metrics,s=state.study,selected=s.comparison==null?-1:0,equal=comparisonFor(s,a).path;
  root.insertAdjacentHTML('beforeend','<div class="metrics">'+metric('Ending value · '+s.currency,money(a.path.wealth.at(-1)*s.capital,s.currency))+metric('Annualized growth',pct(m.annualized_return))+metric('Annualized volatility',pct(m.annualized_volatility))+metric('Deepest drawdown',pct(m.max_drawdown))+'</div>'+analystNote(a,'overview',equal)+
  panel('Portfolio value vs. '+comparisonLabel(),'<p class="chart-caption">'+esc(s.currency)+' · '+esc(s.settings.policy.toLowerCase())+' · '+s.settings.fee+' bps per dollar traded</p>'+chart([{name:'Your portfolio',values:a.path.wealth.map(v=>v*s.capital)},{name:comparisonLabel(),dash:true,values:equal.wealth.map(v=>v*s.capital)}],a.data.dates)+'<p class="muted">'+(selected<0?'Same assets, dates, policy and costs.':'The comparison holds only '+esc(s.comparison)+' over the same dates, without rebalancing fees.')+' Reconstructed history excludes deposits, withdrawals, taxes and initial purchases.</p>')+
- overviewMargins(a,equal)+'<div id="pinned-study"></div><div class="inline-actions research-links"><a class="btn quiet" href="#/replay">Replay this mix</a><a class="btn quiet" href="#/detective">Open a Risk Detective case →</a><a class="btn quiet" href="#/data">Save & export</a></div>');
+ overviewMargins(a,equal)+'<div id="pinned-study"></div><div class="inline-actions research-links"><a class="btn quiet" href="#/replay">Replay this mix</a><a class="btn quiet" href="#/detective">Open a Risk Detective case →</a><a class="btn quiet" href="#/detective" id="open-breakdown">Explain the return gap</a><a class="btn quiet" href="#/data">Save & export</a></div>');
+ $('#open-breakdown',root).onclick=()=>{state.detectiveTab='breakdown';};
  pinnedComparison(a,$('#pinned-study',root));
 }
 function pinnedComparison(a,box){
@@ -138,7 +139,7 @@ function replay(a,root){
 }
 function evidence(a,root){
  const filter=state.evidenceFilter??={query:'',kind:'',same:false};
- const types=['replay_discovery','drawdown_case','rolling_window','chronological_trial','allocation_transfer'];
+ const types=['replay_discovery','drawdown_case','return_breakdown','rolling_window','chronological_trial','allocation_transfer'];
  root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its own dates, inputs and assumptions. Download before refreshing.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+types.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
  const query=$('#evidence-search',root),kind=$('#finding-type',root),same=$('#same-dataset',root);
  query.value=filter.query;kind.value=filter.kind;same.checked=filter.same;
@@ -173,10 +174,10 @@ function evidence(a,root){
  $('#download-evidence',root).onclick=downloadEvidence;list();
 }
 function detective(a,root){
- const tabs=[['cases','Case files'],['consistency','Consistency Lens'],['trial','Holdout challenge'],['evidence','Evidence notebook']];
+ const tabs=[['cases','Case files'],['breakdown','Return breakdown'],['consistency','Consistency Lens'],['trial','Holdout challenge'],['evidence','Evidence notebook']];
  root.insertAdjacentHTML('beforeend','<div class="inline-actions">'+tabs.map(([id,label])=>'<button class="quiet" data-tab="'+id+'" aria-pressed="'+(state.detectiveTab===id)+'">'+label+'</button>').join('')+'</div><section class="panel" id="detective-panel"></section>');
  const box=$('#detective-panel',root);
- const renderTab=()=>{box.replaceChildren();if(state.detectiveTab==='evidence'){evidence(a,box);return;}if(state.detectiveTab==='consistency'){consistency(a,box);return;}if(state.detectiveTab==='trial'){trial(a,box);return;}
+ const renderTab=()=>{box.replaceChildren();if(state.detectiveTab==='evidence'){evidence(a,box);return;}if(state.detectiveTab==='breakdown'){returnBreakdown(a,box);return;}if(state.detectiveTab==='consistency'){consistency(a,box);return;}if(state.detectiveTab==='trial'){trial(a,box);return;}
  const cases=episodes(a.path.wealth);box.innerHTML='<h2>Follow a drawdown</h2><p>Which holdings contributed to the decline? These are retrospective cases, not explanations of market news.</p>';
  if(!cases.length){box.insertAdjacentHTML('beforeend','<p>No drawdown episode in this sample. A rising past does not establish future safety.</p>');return;}
  box.insertAdjacentHTML('beforeend','<label>Choose a case<select id="case">'+cases.slice(0,8).map((c,i)=>'<option value="'+i+'">'+a.data.dates[c.peak]+' → '+a.data.dates[c.trough]+' · '+pct(c.depth)+'</option>').join('')+'</select></label><div id="case-body"></div>');
@@ -187,6 +188,66 @@ function detective(a,root){
  $('#replay-case',box).onclick=()=>{state.replayCursor=c.trough;location.hash='/replay';};}
  $('#case',box).onchange=show;show();};
  root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.detectiveTab=b.dataset.tab;root.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderTab();});renderTab();
+}
+function returnBreakdown(a,box){
+ const dates=a.data.dates,study=state.study,last=dates.length-1,comparison=comparisonFor(study,a);
+ const saved=state.breakdown?.dataset===study.id?state.breakdown:null;
+ const firstDate=dates[0],lastDate=dates[last];
+ const inRange=d=>d>=firstDate&&d<=lastDate;
+ const dateField=(label,name,value)=>'<label>'+label+'<input type="date" name="'+name+'" min="'+firstDate+'" max="'+lastDate+'" value="'+value+'" required></label>';
+ box.innerHTML='<h2>Explain the return gap</h2><p>Pick a period to see which holdings and trading costs pulled your portfolio ahead of or behind '+esc(comparison.label)+'.</p>'+
+  '<form id="breakdown-form"><div class="controls">'+dateField('Period start','start',inRange(saved?.start)?saved.start:firstDate)+dateField('Period end','end',inRange(saved?.end)?saved.end:lastDate)+'<button>Compare this period</button></div></form>'+
+  '<div class="inline-actions"><button type="button" id="breakdown-all" class="quiet">Full study</button><button type="button" id="breakdown-latest" class="quiet">Latest 21 returns</button></div>'+
+  '<p id="breakdown-period" class="status" role="status"></p><div id="breakdown-result"></div>';
+ const form=$('#breakdown-form',box),status=$('#breakdown-period',box),result=$('#breakdown-result',box);
+ const startField=form.elements.namedItem('start'),endField=form.elements.namedItem('end');
+ const points=value=>{
+  const display=num(value*100,2);
+  return (value>0&&display!=='0.00'?'+':'')+display+' pp';
+ };
+ function show(){
+  status.className='status';
+  result.replaceChildren();
+  try{
+   const start=dates.findIndex(d=>d>=startField.value),end=dates.findLastIndex(d=>d<=endField.value);
+   const original=pathPeriod(a.path,start,end),other=pathPeriod(comparison.path,start,end);
+   startField.value=dates[start];endField.value=dates[end];
+   state.breakdown={dataset:study.id,start:dates[start],end:dates[end]};
+   status.textContent='Comparing '+dates[start]+' to '+dates[end]+' · '+(end-start)+' daily returns.';
+   const rows=[...a.data.columns,'Trading costs'].map((name,i)=>{
+    const portfolio=original.contributions[i],benchmark=other.contributions[i];
+    return {name,portfolio,benchmark,gap:portfolio-benchmark};
+   }).sort((x,y)=>Math.abs(y.gap)-Math.abs(x.gap));
+   const scale=Math.max(...rows.map(row=>Math.abs(row.gap)))||1;
+   const bars=rows.map(row=>{
+    const width=Math.abs(row.gap)/scale*50;
+    const left=row.gap<0?50-width:50;
+    return '<li><span>'+esc(row.name)+'</span><span class="gap-track" aria-hidden="true"><span class="'+(row.gap<0?'negative':'positive')+'" style="left:'+left+'%;width:'+width+'%"></span></span><strong>'+esc(points(row.gap))+'</strong></li>';
+   }).join('');
+   const gap=original.total-other.total;
+   const series=[{name:'Applied portfolio',values:original.values.map(v=>v*100)},{name:comparison.label,values:other.values.map(v=>v*100)}];
+   result.innerHTML='<div class="metrics">'+metric('Portfolio return',pct(original.total,2))+metric('Comparison return',pct(other.total,2))+metric('Return gap',points(gap))+metric('Portfolio drawdown in period',pct(original.drawdown,2))+'</div>'+
+    chart(series,dates.slice(start,end+1),{height:270})+
+    '<h3>What moved the gap</h3><ul class="gap-bars" aria-label="Return gap by holding and trading costs">'+bars+'</ul>'+
+    '<p class="muted">Each line is the portfolio’s contribution minus the comparison’s. The lines add to the return gap before rounding. Positive values helped the portfolio relative to the comparison. Both paths start this chart at 100 and carry in their existing holdings and policies. Drawdown starts at the selected period’s first value.</p>'+
+    '<details><summary>See the contribution from each path</summary>'+table(['Holding / cost','Portfolio contribution','Comparison contribution','Gap'],rows.map(row=>[row.name,points(row.portfolio),points(row.benchmark),points(row.gap)]))+'</details>'+
+    '<label>Return breakdown note<textarea id="breakdown-note" maxlength="1000"></textarea></label><div class="inline-actions"><button id="save-breakdown">Save breakdown</button><button id="download-breakdown" class="quiet">Download breakdown CSV</button><button id="breakdown-replay" class="quiet">Replay the last date</button></div><p id="breakdown-saved" class="status" role="status"></p>';
+   noteDraft(result,'breakdown-note',JSON.stringify([dates[start],dates[end],a.weights,a.settings,study.comparison]));
+   $('#save-breakdown',result).onclick=()=>{
+    save({type:'return_breakdown',settings:settingsRecord(a),start:dates[start],end:dates[end],weights:a.weights,comparison:{label:comparison.label,weights:comparison.weights,policy:comparison.policy,fee:comparison.fee},portfolio_return:original.total,comparison_return:other.total,return_gap:gap,contributions:rows,annotation:$('#breakdown-note',result).value});
+    $('#breakdown-saved',result).textContent='Breakdown saved to the evidence notebook.';
+   };
+   $('#download-breakdown',result).onclick=()=>download('return_breakdown.csv',csv(['Period start','Period end','Holding / cost','Portfolio contribution','Comparison contribution','Gap'],[...rows.map(row=>[dates[start],dates[end],row.name,row.portfolio,row.benchmark,row.gap]),[dates[start],dates[end],'Total return',original.total,other.total,gap]]),'text/csv');
+   $('#breakdown-replay',result).onclick=()=>{state.replayCursor=end;location.hash='/replay';};
+  }catch(error){errorBox(status,error);}
+ }
+ form.oninput=()=>{status.className='status';status.textContent='Choose Compare this period to apply the new dates.';result.hidden=true;};
+ const compare=()=>{result.hidden=false;show();};
+ form.onsubmit=e=>{e.preventDefault();compare();};
+ function preset(start){startField.value=dates[start];endField.value=lastDate;compare();}
+ $('#breakdown-all',box).onclick=()=>preset(0);
+ $('#breakdown-latest',box).onclick=()=>preset(Math.max(0,last-21));
+ show();
 }
 function consistency(a,box){
  const cells=monthly(a.path.returns,a.data.dates.slice(1)),years=[...new Set(cells.map(c=>c.month.slice(0,4)))],byMonth=new Map(cells.map(c=>[c.month,c]));

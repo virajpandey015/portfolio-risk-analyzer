@@ -455,3 +455,35 @@ test('a connection failure on the current revision does not falsely request a ve
  await manifestResponse;assert.equal(await page.getByRole('heading',{name:'A newer version is available',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Reload latest version',exact:true}).count(),0);
  await context.close();
 });
+
+test('return breakdown compares observed dates, saves evidence and reconciles its export',async()=>{
+ const ctx=await browser.newContext({viewport:{width:390,height:844}}),page=await ctx.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base+'/#/overview');
+ await page.getByRole('link',{name:'Explain the return gap',exact:true}).click();
+ await page.getByRole('heading',{name:'What moved the gap',exact:true}).waitFor();
+ await page.getByLabel('Period start',{exact:true}).fill('2022-01-08');
+ await page.getByLabel('Period end',{exact:true}).fill('2022-02-05');
+ assert.equal(await page.getByRole('button',{name:'Save breakdown',exact:true}).isVisible(),false);
+ await page.getByRole('button',{name:'Compare this period',exact:true}).click();
+ assert.equal(await page.getByLabel('Period start',{exact:true}).inputValue(),'2022-01-10');
+ assert.equal(await page.getByLabel('Period end',{exact:true}).inputValue(),'2022-02-04');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.getByLabel('Return breakdown note',{exact:true}).fill('Reconcile the full gap before interpreting the drivers.');
+ await page.getByRole('button',{name:'Save breakdown',exact:true}).click();
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download breakdown CSV',exact:true}).click();
+ const csv=(await readFile(await (await pending).path(),'utf8')).split('\n');
+ assert.ok(csv[0].includes('"Portfolio contribution"'));
+ const values=csv.slice(1).map(row=>Number(row.split(',').at(-1).replaceAll('"','')));
+ assert.ok(Math.abs(values.slice(0,-1).reduce((x,y)=>x+y,0)-values.at(-1))<1e-12);
+ await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();
+ await page.getByRole('combobox',{name:'Finding type',exact:true}).selectOption('return_breakdown');
+ assert.match(await page.locator('#evidence-list').innerText(),/return breakdown/);
+ await page.getByRole('button',{name:'Return breakdown',exact:true}).click();
+ assert.equal(await page.getByLabel('Return breakdown note',{exact:true}).inputValue(),'Reconcile the full gap before interpreting the drivers.');
+ await page.getByRole('button',{name:'Replay the last date',exact:true}).click();
+ assert.equal(await page.getByLabel('Jump to date').inputValue(),'2022-02-04');
+ assert.deepEqual(errors,[]);
+ await ctx.close();
+});
