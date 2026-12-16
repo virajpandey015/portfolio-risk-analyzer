@@ -1,6 +1,3 @@
 {
-  "url": "https://portfolio-notebook-lab.vercel.app/",
-  "revision": "e50975a2633a",
-  "deployment_commit": null,
-  "check": "session-preserving-deployment-recovery"
+  "url": "https://portfolio-notebook-lab.vercel.app/"
 }

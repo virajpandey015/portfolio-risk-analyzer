@@ -1,16 +1,31 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from '@playwright/test';
 test('public release loads anonymously without browser Python',async()=>{
  const config=JSON.parse(await readFile('web/live-check.json','utf8')),origin=new URL(config.url).origin;
+ const local=JSON.parse(await readFile('dist/performance-manifest.json','utf8'));
+ const expected=config.revision||local.revision;
+ const manifestURL=new URL('/performance-manifest.json',config.url);
+ let deployed;
+ const deadline=Date.now()+120000;
+ while(Date.now()<deadline){
+  try{
+   const manifestResponse=await fetch(manifestURL,{cache:'no-store',signal:AbortSignal.timeout(5000)});
+   if(manifestResponse.ok)deployed=(await manifestResponse.json()).revision;
+  }catch{}
+  if(deployed===expected)break;
+  await delay(3000);
+ }
+ assert.equal(deployed,expected,'The public address did not move to this release.');
  const response=await fetch(config.url),html=await response.text();
  console.log('Anonymous HTTP check: '+JSON.stringify({status:response.status,redirected:response.redirected,hostname:new URL(response.url).hostname,native:html.includes('A LITTLE ROOM TO THINK'),title:html.match(/<title[^>]*>([^<]*)/i)?.[1],stlite:html.includes('@stlite/browser'),contentType:response.headers.get('content-type'),cache:response.headers.get('x-vercel-cache'),bytes:html.length,snippet:html.slice(0,240)}));
  assert.equal(response.status,200);
  const browser=await chromium.launch({headless:true}),context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  try{
- await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('A LITTLE ROOM TO THINK'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();const manifestResponse=await page.request.get(new URL('/performance-manifest.json',config.url).href);const manifest=await manifestResponse.json();if(config.revision)assert.equal(manifest.revision,config.revision);else{const local=JSON.parse(await readFile('dist/performance-manifest.json','utf8'));assert.equal(manifest.revision,local.revision);}
+ await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('A LITTLE ROOM TO THINK'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
  const paints=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])));
  assert.equal(await page.locator('.train-puff').count(),5);await page.getByRole('button',{name:'Rain at the window · Off',exact:true}).click();assert.equal(await page.locator('.window-rain').evaluate(el=>getComputedStyle(el).display),'block');
  const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
