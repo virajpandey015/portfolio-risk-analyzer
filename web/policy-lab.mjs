@@ -41,8 +41,7 @@ export function mountPolicyLab(root,{analysis:a,study,saveFinding,bindNote}){
   };
   chartMeasure.onchange=draw;draw();
   $('#save-policy',results).onclick=()=>{
-   saveFinding({type:'rebalance_comparison',weights:a.weights,tested_fee_bps:fee,policies:policies.map(({wealth,drawdown,...summary})=>summary),annotation:$('#policy-note',results).value});
-   $('#policy-saved',results).textContent='Policy comparison saved to the evidence notebook.';
+   saveFinding({type:'rebalance_comparison',weights:a.weights,tested_fee_bps:fee,policies:policies.map(({wealth,drawdown,...summary})=>summary),annotation:$('#policy-note',results).value},$('#policy-saved',results));
   };
   $('#download-policy',results).onclick=()=>download('rebalance_comparison.csv',csv(['Fee (bps)','Currency',...headers],policies.map(p=>[fee,currency,p.policy,p.stats.total_return,p.stats.max_drawdown,p.stats.annualized_volatility,p.ending*capital,p.fees*capital,(p.gross-p.ending)*capital,p.traded*capital,p.tradeEvents])),'text/csv');
  }

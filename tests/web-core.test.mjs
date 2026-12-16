@@ -233,3 +233,32 @@ test('large chart sampling preserves outliers without exposing future points in 
  assert.ok(full.includes(318));
  assert.ok(full.length<1202);
 });
+
+test('portable findings retain their original evidence and remap only their dataset association',async()=>{
+ const {restoreFindings,mergeFindings}=await import('../web/findings.mjs');
+ const dates=['2024-01-02','2024-01-03','2024-01-04'];
+ const finding={type:'drawdown_case',finding_id:crypto.randomUUID(),peak:dates[0],trough:dates[1],annotation:'Check costs.',settings:{source:'Synthetic demo',rebalance:'Daily',analysis_start:dates[0],analysis_end:dates[2],dataset_id:'old'}};
+ const restored=restoreFindings([finding],dates);
+ assert.equal(restored[0].restored,true);
+ assert.throws(()=>restoreFindings([finding,finding],dates),/invalid type/);
+ assert.throws(()=>restoreFindings([{...finding,trough:'2040-01-01'}],dates),/outside/);
+ const merged=mergeFindings([finding],restored,'new');
+ assert.equal(merged.length,1);
+ assert.equal(merged[0].settings.dataset_id,'new');
+ assert.equal(finding.settings.dataset_id,'old');
+ assert.equal(merged[0].annotation,finding.annotation);
+ assert.equal(mergeFindings(Array.from({length:12},()=>({...finding,finding_id:crypto.randomUUID()})),restored,'new'),null);
+});
+
+test('benchmark groups pair same-day returns and include the exact band limits in quiet days',async()=>{
+ const {benchmarkDays}=await import('../web/benchmark-days.mjs');
+ const dates=['2024-01-01','2024-01-02','2024-01-03','2024-01-04','2024-01-05','2024-01-08'];
+ const result=benchmarkDays([-.02,.004,-.005,.025,0],[-.03,.005,-.005,.02,0],dates,.005);
+ assert.deepEqual(result.map(group=>group.days.map(row=>row.date)),[[dates[1]],[dates[2],dates[3],dates[5]],[dates[4]]]);
+ assert.equal(result[0].summary.above,1);
+ assert.equal(result[1].summary.tied,2);
+ assert.equal(result[1].summary.below,1);
+ assert.ok(Math.abs(result[0].summary.mean_gap-.01)<1e-12);
+ assert.equal(benchmarkDays([0],[0],dates.slice(0,2),0)[0].summary,null);
+ assert.throws(()=>benchmarkDays([0],[0],dates.slice(0,2),-.01),/daily comparison band/);
+});

@@ -3,6 +3,7 @@ import {sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,mont
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
 import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes,latestRiskFor} from './workspaces.mjs';
 import {priceDiagnostics,largePriceMoves} from './data-quality.mjs';
+import {findingLimit,findingTypes,mergeFindings} from './findings.mjs';
 
 async function ensureStudy(){
  if(state.study)return;
@@ -15,14 +16,30 @@ const panel=(title,body)=>'<section class="panel"><h2>'+esc(title)+'</h2>'+body+
 const fields=(weights,columns,prefix)=>columns.map((name,i)=>'<label>'+esc(name)+' (%)<input name="'+prefix+i+'" type="number" min="0" max="1000000000000" step="any" value="'+Number((weights[i]*100).toFixed(4))+'" required></label>').join('');
 const opt=(values,current)=>values.map(v=>'<option'+(v===current?' selected':'')+'>'+esc(v)+'</option>').join('');
 function settingsRecord(a){return {source:state.study.source,dataset_id:state.study.id,currency:state.study.currency,initial_value:state.study.capital,analysis_start:a.data.dates[0],analysis_end:a.data.dates.at(-1),rebalance:a.settings.policy,cost_bps_per_dollar_traded:a.settings.fee,periods_per_year:a.settings.ppy,annual_risk_free:a.settings.rf,loss_confidence:a.settings.confidence};}
-function save(record){state.evidence=[...state.evidence,record].slice(-12);}
+function save(record,status,message='Finding saved to the evidence notebook.'){
+ if(state.evidence.length>=findingLimit){errorBox(status,Error('This tab already holds 12 findings. Download your evidence and remove a finding to make room.'));return;}
+ state.evidence.push({...record,finding_id:crypto.randomUUID()});
+ status.className='status';status.textContent=message;
+}
+const findingsFor=study=>state.evidence.filter(record=>record.settings.dataset_id===study.id);
+const workspaceText=study=>JSON.stringify(workspace(study,state.notes,findingsFor(study)));
 function noteDraft(root,id,scope=''){
  const input=$('#'+id,root),key=state.study.id+':'+id+':'+scope;
  input.value=state.drafts[key]??input.defaultValue;
  input.oninput=()=>{state.drafts[key]=input.value;};
 }
 function downloadEvidence(){download('evidence_notebook.json',JSON.stringify(state.evidence,null,2));}
-function applyStudy(next){state.studyDraft=null;state.pinnedStudy=null;state.study={...next,id:crypto.randomUUID()};state.alternative=null;state.trial=null;state.simulation=null;state.replayCursor=0;state.notes=next.notes||'';}
+function applyStudy(next){
+ const {findings=[],notes='',...inputs}=next,id=crypto.randomUUID();
+ if(findings.length){
+  const merged=mergeFindings(state.evidence,findings,id);
+  if(!merged)throw Error('This workspace contains findings that would exceed this tab’s 12-finding limit.');
+  state.evidence=merged;
+  state.lastRemovedEvidence=null;
+ }
+ state.studyDraft=null;state.pinnedStudy=null;state.study={...inputs,id};
+ state.alternative=null;state.trial=null;state.simulation=null;state.replayCursor=0;state.notes=notes;
+}
 function sourceLine(a){
  const s=state.study,demo=s.source.startsWith('Synthetic');
  return '<div class="source"><span class="source-chip">'+(demo?'SYNTHETIC DEMO':'RESEARCH DATA')+'</span><span>'+esc(s.source)+' · '+a.data.dates[0]+' — '+a.data.dates.at(-1)+' · '+a.path.returns.length+' observations'+(demo?' · Not actual investment performance.':'')+'</span></div><p id="study-pending" class="notice" role="status" hidden>Showing the applied study. Sidebar edits have not been applied to these results.</p>';
@@ -140,14 +157,13 @@ function replay(a,root){
  $('#worst-dip',root).onclick=()=>{if(worst)seek(worst.trough);};
  $('#discovery-note',root).onfocus=stop;
  $('#alternative',root).onsubmit=e=>{e.preventDefault();stop();try{const fd=new FormData(e.currentTarget);state.alternative=normalize(a.weights.map((_,i)=>Number(fd.get('b'+i))));render('replay',root);}catch(error){errorBox($('#alternative-error',root),error);}};
- $('#save-discovery',root).onclick=()=>{const i=Number(range.value);save({type:'replay_discovery',settings:settingsRecord(a),date:a.data.dates[i],weights_a:a.weights,weights_b:state.alternative,value_a:a.path.wealth[i]*s.capital,value_b:b.wealth[i]*s.capital,annotation:$('#discovery-note',root).value});$('#discovery-status',root).textContent='Discovery saved to the evidence notebook.';};
+ $('#save-discovery',root).onclick=()=>{const i=Number(range.value);save({type:'replay_discovery',settings:settingsRecord(a),date:a.data.dates[i],weights_a:a.weights,weights_b:state.alternative,value_a:a.path.wealth[i]*s.capital,value_b:b.wealth[i]*s.capital,annotation:$('#discovery-note',root).value},$('#discovery-status',root),'Discovery saved to the evidence notebook.');};
  $('#download-timelines',root).onclick=()=>download('portfolio_timelines.csv',csv(['Date','Original value','Comparison value','Original drawdown','Comparison drawdown','Original daily return','Comparison daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,b.wealth[i]*s.capital,a.path.drawdown[i],b.drawdown[i],i?a.path.returns[i-1]:0,i?b.returns[i-1]:0])),'text/csv');
  update();return stop;
 }
 function evidence(a,root){
  const filter=state.evidenceFilter??={query:'',kind:'',same:false};
- const types=['replay_discovery','drawdown_case','return_breakdown','rolling_window','chronological_trial','allocation_transfer','rebalance_comparison'];
- root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its own dates, inputs and assumptions. Download before refreshing.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+types.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
+ root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its own dates, inputs and assumptions. Download before refreshing.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+findingTypes.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
  const query=$('#evidence-search',root),kind=$('#finding-type',root),same=$('#same-dataset',root);
  query.value=filter.query;kind.value=filter.kind;same.checked=filter.same;
  let shown=[];
@@ -161,7 +177,7 @@ function evidence(a,root){
    const wrap=document.createElement('details'),summary=document.createElement('summary'),annotation=document.createElement('p'),source=document.createElement('p'),raw=document.createElement('details'),rawLabel=document.createElement('summary'),pre=document.createElement('pre'),remove=document.createElement('button');
    summary.textContent=(i+1)+'. '+record.type.replaceAll('_',' ')+' · '+(record.date||record.end||record.trough||record.split_date||record.settings.analysis_end);
    annotation.textContent=record.annotation||'No annotation';annotation.className='finding-note';
-   source.textContent=record.settings.source+' · '+record.settings.analysis_start+' → '+record.settings.analysis_end+' · '+record.settings.rebalance;source.className='muted';
+   source.textContent=(record.restored?'Restored finding · ':'')+record.settings.source+' · '+record.settings.analysis_start+' → '+record.settings.analysis_end+' · '+record.settings.rebalance;source.className='muted';
    rawLabel.textContent='Inputs and evidence';pre.textContent=JSON.stringify(record,null,2);pre.className='evidence-json';raw.append(rawLabel,pre);
    remove.textContent='Remove this finding';remove.className='quiet';
    remove.onclick=()=>{state.lastRemovedEvidence={record,index:i};state.evidence.splice(i,1);list();};
@@ -169,13 +185,13 @@ function evidence(a,root){
   }
   if(!shown.length)entries.textContent='No findings match these filters.';
   $('#evidence-count',root).textContent='Showing '+shown.length+' of '+state.evidence.length+' saved findings.';
-  $('#undo-evidence',root).disabled=!state.lastRemovedEvidence||state.evidence.length>=12;
-  $('#undo-evidence',root).title=state.evidence.length>=12?'Remove a finding before restoring another.':'Restore the last removed finding.';
+  $('#undo-evidence',root).disabled=!state.lastRemovedEvidence||state.evidence.length>=findingLimit;
+  $('#undo-evidence',root).title=state.evidence.length>=findingLimit?'Remove a finding before restoring another.':'Restore the last removed finding.';
   $('#download-filtered',root).disabled=!shown.length;$('#download-index',root).disabled=!shown.length;
  }
  query.oninput=list;kind.onchange=list;same.onchange=list;
  $('#reset-evidence',root).onclick=()=>{query.value='';kind.value='';same.checked=false;list();};
- $('#undo-evidence',root).onclick=()=>{if(!state.lastRemovedEvidence||state.evidence.length>=12)return;const {record,index}=state.lastRemovedEvidence;state.evidence.splice(Math.min(index,state.evidence.length),0,record);state.lastRemovedEvidence=null;list();};
+ $('#undo-evidence',root).onclick=()=>{if(!state.lastRemovedEvidence||state.evidence.length>=findingLimit)return;const {record,index}=state.lastRemovedEvidence;state.evidence.splice(Math.min(index,state.evidence.length),0,record);state.lastRemovedEvidence=null;list();};
  $('#download-filtered',root).onclick=()=>download('filtered_evidence.json',JSON.stringify(shown.map(({record})=>record),null,2));
  $('#download-index',root).onclick=()=>download('findings_index.csv',csv(['Finding','Type','Date','Source','Annotation'],shown.map(({record,i})=>[i+1,record.type,record.date||record.end||record.trough||record.split_date||record.settings.analysis_end,record.settings.source,record.annotation||''])),'text/csv');
  $('#download-evidence',root).onclick=downloadEvidence;list();
@@ -191,7 +207,7 @@ function detective(a,root){
  function show(){const c=cases[Number($('#case',box).value)],impact=a.data.columns.map((_,j)=>sum(a.path.impacts.slice(c.peak+1,c.trough+1).map(r=>r[j]))*state.study.capital),cost=sum(a.path.impacts.slice(c.peak+1,c.trough+1).map(r=>r.at(-1)))*state.study.capital;
  $('#case-body',box).innerHTML='<div class="metrics">'+metric('Peak',a.data.dates[c.peak])+metric('Trough',a.data.dates[c.trough])+metric('Depth',pct(c.depth))+metric('Recovery',c.recovery===null?'Not in sample':a.data.dates[c.recovery])+'</div>'+table(['Holding / cost','Peak-to-trough impact · '+state.study.currency],[...a.data.columns.map((n,i)=>[n,num(impact[i],2)]),['Trading costs',num(cost,2)]])+chart([{name:'Value from case peak',values:a.path.wealth.slice(c.peak,c.end+1).map(v=>v/a.path.wealth[c.peak]*100)}],a.data.dates.slice(c.peak,c.end+1))+'<label>Case annotation<textarea id="case-note" maxlength="1000"></textarea></label><div class="inline-actions"><button id="save-case">Save case</button><button class="quiet" id="replay-case">Replay the trough</button></div><p id="case-status" role="status"></p>';
  noteDraft(box,'case-note',a.data.dates[c.peak]+':'+a.data.dates[c.trough]);
- $('#save-case',box).onclick=()=>{save({type:'drawdown_case',settings:settingsRecord(a),weights:a.weights,peak:a.data.dates[c.peak],trough:a.data.dates[c.trough],recovery:c.recovery===null?null:a.data.dates[c.recovery],depth:c.depth,dollar_impacts:impact.concat(cost),assets:a.data.columns,annotation:$('#case-note',box).value});$('#case-status',box).textContent='Case saved.';};
+ $('#save-case',box).onclick=()=>{save({type:'drawdown_case',settings:settingsRecord(a),weights:a.weights,peak:a.data.dates[c.peak],trough:a.data.dates[c.trough],recovery:c.recovery===null?null:a.data.dates[c.recovery],depth:c.depth,dollar_impacts:impact.concat(cost),assets:a.data.columns,annotation:$('#case-note',box).value},$('#case-status',box),'Case saved.');};
  $('#replay-case',box).onclick=()=>{state.replayCursor=c.trough;location.hash='/replay';};}
  $('#case',box).onchange=show;show();};
  root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.detectiveTab=b.dataset.tab;root.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderTab();});renderTab();
@@ -241,8 +257,7 @@ function returnBreakdown(a,box){
     '<label>Return breakdown note<textarea id="breakdown-note" maxlength="1000"></textarea></label><div class="inline-actions"><button id="save-breakdown">Save breakdown</button><button id="download-breakdown" class="quiet">Download breakdown CSV</button><button id="breakdown-replay" class="quiet">Replay the last date</button></div><p id="breakdown-saved" class="status" role="status"></p>';
    noteDraft(result,'breakdown-note',JSON.stringify([dates[start],dates[end],a.weights,a.settings,study.comparison]));
    $('#save-breakdown',result).onclick=()=>{
-    save({type:'return_breakdown',settings:settingsRecord(a),start:dates[start],end:dates[end],weights:a.weights,comparison:{label:comparison.label,weights:comparison.weights,policy:comparison.policy,fee:comparison.fee},portfolio_return:original.total,comparison_return:other.total,return_gap:gap,contributions:rows,annotation:$('#breakdown-note',result).value});
-    $('#breakdown-saved',result).textContent='Breakdown saved to the evidence notebook.';
+    save({type:'return_breakdown',settings:settingsRecord(a),start:dates[start],end:dates[end],weights:a.weights,comparison:{label:comparison.label,weights:comparison.weights,policy:comparison.policy,fee:comparison.fee},portfolio_return:original.total,comparison_return:other.total,return_gap:gap,contributions:rows,annotation:$('#breakdown-note',result).value},$('#breakdown-saved',result),'Breakdown saved to the evidence notebook.');
    };
    $('#download-breakdown',result).onclick=()=>download('return_breakdown.csv',csv(['Period start','Period end','Holding / cost','Portfolio contribution','Comparison contribution','Gap'],[...rows.map(row=>[dates[start],dates[end],row.name,row.portfolio,row.benchmark,row.gap]),[dates[start],dates[end],'Total return',original.total,other.total,gap]]),'text/csv');
    $('#breakdown-replay',result).onclick=()=>{state.replayCursor=end;location.hash='/replay';};
@@ -268,14 +283,14 @@ function consistency(a,box){
  const selected=()=>choices[Number($('#window-choice',box).value)];
  function display(){const w=selected();noteDraft(box,'window-note',a.data.dates[w.start]+':'+a.data.dates[w.end]);$('#window-chart',box).innerHTML=chart([{name:'Rebased value · 100',values:a.path.wealth.slice(w.start,w.end+1).map(v=>v/a.path.wealth[w.start]*100)}],a.data.dates.slice(w.start,w.end+1));}
  $('#window-choice',box).onchange=display;display();
- $('#save-window',box).onclick=()=>{const w=selected();save({type:'rolling_window',settings:settingsRecord(a),weights:a.weights,start:a.data.dates[w.start],end:a.data.dates[w.end],window_observations:w.end-w.start,return:w.return,drawdown:w.drawdown,budget,over_budget:w.over,annotation:$('#window-note',box).value});$('#window-status',box).textContent='Interval finding saved.';};
+ $('#save-window',box).onclick=()=>{const w=selected();save({type:'rolling_window',settings:settingsRecord(a),weights:a.weights,start:a.data.dates[w.start],end:a.data.dates[w.end],window_observations:w.end-w.start,return:w.return,drawdown:w.drawdown,budget,over_budget:w.over,annotation:$('#window-note',box).value},$('#window-status',box),'Interval finding saved.');};
  $('#window-replay',box).onclick=()=>{state.replayCursor=selected().end;location.hash='/replay';};
  $('#window-csv',box).onclick=()=>download('rolling_intervals.csv',csv(['Start','End','Return','Drawdown','Over budget'],windows.map(w=>[a.data.dates[w.start],a.data.dates[w.end],w.return,w.drawdown,w.over])),'text/csv');}
  $('#window',box).onchange=show;$('#window-budget',box).onchange=show;show();
 }
 function trial(a,box){
  const key=JSON.stringify([state.study.id,a.weights,a.settings,a.data.dates[0],a.data.dates.at(-1)]),locked=state.trial?.key===key?state.trial:null,n=a.assetReturns.length;
- box.innerHTML='<h2>Lock an idea, then inspect a later slice</h2><p class="muted">An exploratory historical split, not an independently unseen test: later dates may already be visible elsewhere. Both later portfolios start fresh at the split, without earlier wealth or drift.</p><form id="trial-form"><label>Earlier observations<input type="number" name="cut" min="10" max="'+(n-10)+'" value="'+(locked?.cut||Math.floor(n*.65))+'" required></label><h3>Comparison allocation</h3><div class="grid">'+fields(locked?.weights||a.weights.map(()=>1/a.weights.length),a.data.columns,'t')+'</div><label>My hypothesis<textarea id="trial-hypothesis" name="hypothesis" maxlength="1000">'+esc(locked?.hypothesis||'')+'</textarea></label><p><button>Lock this trial</button></p><p id="trial-error" role="status"></p></form><div id="trial-results"></div>';
+ box.innerHTML='<h2>Lock an idea, then inspect a later slice</h2><p class="muted">An exploratory historical split, not an independently unseen test: later dates may already be visible elsewhere. Both later portfolios start fresh at the split, without earlier wealth or drift.</p><form id="trial-form"><label>Earlier observations<input type="number" name="cut" min="10" max="'+(n-10)+'" value="'+(locked?.cut||Math.floor(n*.65))+'" required></label><h3>Comparison allocation</h3><div class="grid">'+fields(locked?.weights||a.weights.map(()=>1/a.weights.length),a.data.columns,'t')+'</div><label>My hypothesis<textarea id="trial-hypothesis" aria-label="My hypothesis" name="hypothesis" maxlength="1000">'+esc(locked?.hypothesis||'')+'</textarea></label><p><button>Lock this trial</button></p><p id="trial-error" role="status"></p></form><div id="trial-results"></div>';
  noteDraft(box,'trial-hypothesis',key);
  $('#trial-form',box).onsubmit=e=>{e.preventDefault();try{const fd=new FormData(e.currentTarget),cut=Number(fd.get('cut'));if(!Number.isInteger(cut)||cut<10||cut>n-10)throw Error('Keep at least 10 observations in both segments.');const weights=normalize(a.weights.map((_,i)=>Number(fd.get('t'+i))));state.trial={key,cut,weights,hypothesis:fd.get('hypothesis'),revealed:false};trial(a,box);}catch(error){errorBox($('#trial-error',box),error);}};
  if(!locked)return;const results=$('#trial-results',box),cut=locked.cut;
@@ -283,7 +298,7 @@ function trial(a,box){
  results.innerHTML='<h3>Earlier-period evidence</h3>'+table(['Asset','Return','Volatility'],earlier)+'<p>Locked hypothesis: '+esc(locked.hypothesis||'No hypothesis supplied')+'</p><button id="reveal-trial">Reveal later-period results</button>';
  const reveal=()=>{const r=a.assetReturns.slice(cut),dates=a.data.dates.slice(cut+1),pa=path(r,dates,a.weights,a.settings.policy,a.settings.fee),pb=path(r,dates,locked.weights,a.settings.policy,a.settings.fee),ma=metrics(pa.returns,a.settings.ppy,a.settings.rf,a.settings.confidence),mb=metrics(pb.returns,a.settings.ppy,a.settings.rf,a.settings.confidence);
  results.innerHTML=table(['Later-period measure','Original','Locked comparison'],[['Return',pct(ma.total_return),pct(mb.total_return)],['Drawdown',pct(ma.max_drawdown),pct(mb.max_drawdown)],['Volatility',pct(ma.annualized_volatility),pct(mb.annualized_volatility)]])+chart([{name:'Original',values:pa.wealth},{name:'Comparison',values:pb.wealth}],a.data.dates.slice(cut))+'<p class="muted">Same new starting capital at '+a.data.dates[cut]+'. Initial purchases are excluded, subsequent rebalance costs included. Not a forecast or a safety rating.</p><button id="save-trial">Save trial finding</button><p id="saved-trial-status"></p>';
- $('#save-trial',results).onclick=()=>{save({type:'chronological_trial',settings:settingsRecord(a),split_date:a.data.dates[cut],weights_a:a.weights,weights_b:locked.weights,metrics_a:ma,metrics_b:mb,annotation:locked.hypothesis});$('#saved-trial-status',results).textContent='Trial saved.';};};
+ $('#save-trial',results).onclick=()=>{save({type:'chronological_trial',settings:settingsRecord(a),split_date:a.data.dates[cut],weights_a:a.weights,weights_b:locked.weights,metrics_a:ma,metrics_b:mb,annotation:locked.hypothesis},$('#saved-trial-status',results),'Trial saved.');};};
  $('#reveal-trial',results).onclick=()=>{locked.revealed=true;reveal();};if(locked.revealed)reveal();
 }
 function tradeoff(a,root){
@@ -296,7 +311,7 @@ function tradeoff(a,root){
  box.innerHTML='<p class="muted">Hypothetical same-history comparison with identical starting capital, fees and policy. This is not a live-account switch or an optimized allocation. Initial purchases are excluded.</p>'+table(['Measure','Original','Experiment'],[['Total return',pct(original.total_return),pct(m.total_return)],['Deepest drawdown',pct(original.max_drawdown),pct(m.max_drawdown)],['Volatility',pct(original.annualized_volatility),pct(m.annualized_volatility)],['Ending value',money(a.path.wealth.at(-1)*capital,state.study.currency),money(b.wealth.at(-1)*capital,state.study.currency)],['Nominal rebalance costs',num(sum(a.path.costs)*capital,2),num(sum(b.costs)*capital,2)]])+chart([{name:'Original',values:a.path.wealth.map(v=>v*capital)},{name:'Experiment',values:b.wealth.map(v=>v*capital)}],a.data.dates)+chart([{name:'Experiment minus original · '+state.study.currency,values:gap}],a.data.dates,{height:210})+
  '<div class="metrics">'+metric('Observations ahead',ahead+' / '+a.path.returns.length)+metric('Longest stretch behind',longest+' observations')+metric('Original rough days improved',improved+' / '+dates.length)+metric('Mean rough-day return difference',pct(mean(dates.map(d=>b.returns[d.i]-d.v)),2)+' pts')+'</div><p class="muted">Rough dates are the original path’s lowest 5% daily returns, rounded up, selected retrospectively. They can be positive in a rising sample. Costs are nominal summed fees, not counterfactual ending-wealth drag. No measure predicts future protection.</p><label>Tradeoff finding<textarea id="transfer-note" maxlength="1000"></textarea></label><div class="inline-actions"><button id="save-transfer">Save tradeoff finding</button><button id="replay-transfer" class="quiet">Replay this experiment</button><button id="transfer-csv" class="quiet">Download both paths</button></div><p id="transfer-status" role="status"></p>';
  noteDraft(box,'transfer-note',JSON.stringify([a.weights,changed,a.settings,a.data.dates[0],a.data.dates.at(-1)]));
- $('#save-transfer',box).onclick=()=>{save({type:'allocation_transfer',settings:settingsRecord(a),weights_a:a.weights,weights_b:changed,metrics_a:original,metrics_b:m,from_asset:a.data.columns[Number(fd.get('from'))],to_asset:a.data.columns[Number(fd.get('to'))],amount:Number(fd.get('amount'))/100,rough_dates:dates.map(d=>a.data.dates[d.i+1]),annotation:$('#transfer-note',box).value});$('#transfer-status',box).textContent='Experiment saved.';};
+ $('#save-transfer',box).onclick=()=>{save({type:'allocation_transfer',settings:settingsRecord(a),weights_a:a.weights,weights_b:changed,metrics_a:original,metrics_b:m,from_asset:a.data.columns[Number(fd.get('from'))],to_asset:a.data.columns[Number(fd.get('to'))],amount:Number(fd.get('amount'))/100,rough_dates:dates.map(d=>a.data.dates[d.i+1]),annotation:$('#transfer-note',box).value},$('#transfer-status',box),'Experiment saved.');};
  $('#replay-transfer',box).onclick=()=>{state.alternative=changed;state.replayCursor=a.data.dates.length-1;location.hash='/replay';};
  $('#transfer-csv',box).onclick=()=>download('allocation_comparison.csv',csv(['Date','Original','Experiment'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*capital,b.wealth[i]*capital])),'text/csv');
  }catch(error){errorBox($('#transfer-error',root),error);}}
@@ -312,7 +327,7 @@ function tradeoff(a,root){
    if(!open||!host.isConnected)return;
    dispose=mountPolicyLab(host,{
     analysis:a,study:state.study,
-    saveFinding:record=>save({...record,settings:settingsRecord(a)}),
+    saveFinding:(record,status)=>save({...record,settings:settingsRecord(a)},status,'Policy comparison saved to the evidence notebook.'),
     bindNote:(results,fee)=>noteDraft(results,'policy-note',JSON.stringify([a.weights,a.settings,a.data.dates[0],a.data.dates.at(-1),fee])),
    });
   }catch{
@@ -325,6 +340,30 @@ function tradeoff(a,root){
 function risk(a,root){
  const current=a.path.weights.at(-1),risk=latestRiskFor(a);
  root.insertAdjacentHTML('beforeend',panel('Capital and risk are different questions',table(['Asset','Starting allocation','Latest allocation','Latest volatility risk share'],a.data.columns.map((n,i)=>[n,pct(a.weights[i]),pct(current[i]),pct(risk.shares[i])]))+'<p class="muted">Euler volatility shares use full-sample covariance at the latest modeled holdings. They are not realized return contributions or forecasts. Negative shares may reflect hedging; constant series have undefined correlations.</p>')+panel('Observed correlations',table(['Asset',...a.data.columns],risk.correlations.map((row,i)=>[a.data.columns[i],...row.map(v=>v===null?'—':v.toFixed(2))]))));
+ root.insertAdjacentHTML('beforeend',panel('How did the portfolio behave on different days?','<details id="benchmark-days"><summary>Compare rising, quiet, and falling days</summary><div id="benchmark-days-content"></div></details>'));
+ const details=$('#benchmark-days',root),host=$('#benchmark-days-content',root);
+ let active=true;
+ details.ontoggle=async()=>{
+  if(!details.open||!active)return;
+  details.ontoggle=null;
+  host.textContent='Opening the daily comparison…';
+  try{
+   const {mountBenchmarkDays}=await import('./benchmark-days.mjs');
+   if(!active||!host.isConnected)return;
+   const study=state.study;
+   const preferences=state.benchmarkDays??={band:.5,group:'down'};
+   mountBenchmarkDays(host,{
+    analysis:a,comparison:comparisonFor(study,a),preferences,
+    saveFinding:(record,status)=>save({...record,settings:settingsRecord(a)},status,'Daily comparison saved to the evidence notebook.'),
+    bindNote:(box,band,group)=>noteDraft(box,'benchmark-day-note',JSON.stringify([a.weights,a.settings,a.data.dates[0],a.data.dates.at(-1),study.comparison,band,group])),
+    replay:index=>{state.replayCursor=index;location.hash='/replay';},
+   });
+  }catch{
+   if(active&&host.isConnected)errorBox(host,Error('The daily comparison could not open. Reopen Risk & allocation to try again.'));
+  }
+ };
+ return ()=>{active=false;};
+
 }
 function stress(a,root){
  root.insertAdjacentHTML('beforeend',panel('Write a hypothetical rough day','<form id="shocks"><label>Allocation basis<select name="basis"><option>Latest holdings</option><option>Starting mix</option></select></label><div class="grid">'+a.data.columns.map((n,i)=>'<label>'+esc(n)+' shock (%)<input name="shock'+i+'" type="number" min="-100" max="500" value="'+(i<2?-20:-5)+'" step="any" required></label>').join('')+'</div><p><button>Apply hypothetical shock</button></p><p id="shock-error" role="status"></p></form><div id="shock-result"></div>')+
@@ -341,7 +380,7 @@ function stress(a,root){
  return ()=>worker?.terminate();
 }
 async function importer(root,signal){
- root.insertAdjacentHTML('beforeend',panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–12 assets), restore a saved study, or fetch historical securities. Files are processed in this tab.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
+ root.insertAdjacentHTML('beforeend',panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–12 assets), restore a saved study, or fetch historical securities. Files are processed in this tab.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><div id="workspace-actions"></div><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
  panel('Fetch adjusted historical prices','<form id="market"><label>Ticker symbols<input name="symbols" value="SPY, QQQ, IEF, GLD" maxlength="250" required></label><div class="grid"><label>From<input type="date" name="start" value="'+new Date(Date.now()-3*365*864e5).toISOString().slice(0,10)+'" required></label><label>Through (exclusive)<input type="date" name="end" value="'+new Date().toISOString().slice(0,10)+'" required></label></div><p><button>Load historical prices</button></p><p id="market-status" role="status"></p></form>')+
  panel('Bring a holdings export','<p class="muted">Bring a CSV or tab-separated holdings table from your broker, tracker, or spreadsheet. Review every row before requesting prices. This reconstructs hypothetical history from the reviewed mix, not your actual account returns.</p><div id="holdings-workspace"></div>'));
  const calendar=()=>Number($('#import-calendar',root).value);
@@ -361,8 +400,40 @@ async function importer(root,signal){
   }
  };
  let uploadVersion=0;
- $('#price-file',root).onchange=async e=>{const version=++uploadVersion;try{const f=e.target.files[0];if(!f)return;if(f.size>5000000)throw Error('Use a CSV under 5 MB.');const text=await f.text();if(signal?.aborted||version!==uploadVersion)return;const data=priceCSV(text,calendar());begin(data,'Uploaded CSV · '+f.name);}catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox($('#file-status',root),error);}};
- $('#workspace-file',root).onchange=async e=>{const version=++uploadVersion;try{const f=e.target.files[0];if(!f)return;if(f.size>maxWorkspaceBytes)throw Error('Use a workspace up to 10 MB.');const text=await f.text();if(signal?.aborted||version!==uploadVersion)return;applyStudy(restoreWorkspace(text));location.hash='/overview';}catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox($('#file-status',root),error);}};
+ const fileStatus=$('#file-status',root),workspaceActions=$('#workspace-actions',root);
+ function nextUpload(){
+  workspaceActions.replaceChildren();fileStatus.className='status';fileStatus.textContent='';
+  return ++uploadVersion;
+ }
+ $('#price-file',root).onchange=async e=>{
+  const version=nextUpload();
+  try{
+   const f=e.target.files[0];if(!f)return;
+   if(f.size>5000000)throw Error('Use a CSV under 5 MB.');
+   const text=await f.text();
+   if(signal?.aborted||version!==uploadVersion)return;
+   begin(priceCSV(text,calendar()),'Uploaded CSV · '+f.name);
+  }catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox(fileStatus,error);}
+ };
+ $('#workspace-file',root).onchange=async e=>{
+  const version=nextUpload();
+  try{
+   const f=e.target.files[0];if(!f)return;
+   if(f.size>maxWorkspaceBytes)throw Error('Use a workspace up to 10 MB.');
+   const text=await f.text();
+   if(signal?.aborted||version!==uploadVersion)return;
+   const candidate=restoreWorkspace(text);
+   if(!mergeFindings(state.evidence,candidate.findings,'preview')){
+    fileStatus.className='notice';
+    fileStatus.textContent='The workspace has saved findings, and importing them would exceed this tab’s limit. Open it in a fresh tab to keep its findings, or open its research inputs here.';
+    workspaceActions.innerHTML='<div class="inline-actions"><button type="button" id="download-open-findings" class="quiet">Download open findings</button><button type="button" id="restore-inputs-only">Open inputs without findings</button></div>';
+    $('#download-open-findings',workspaceActions).onclick=downloadEvidence;
+    $('#restore-inputs-only',workspaceActions).onclick=()=>{applyStudy({...candidate,findings:[]});location.hash='/overview';};
+    return;
+   }
+   applyStudy(candidate);location.hash='/overview';
+  }catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox(fileStatus,error);}
+ };
  async function fetchMarket(symbols,start,end,{signal:operationSignal}={}){const ppy=calendar(),response=await fetch('/api/prices?'+new URLSearchParams({symbols:symbols.join(','),start,end}),{signal:AbortSignal.any([AbortSignal.timeout(20000),signal,operationSignal].filter(Boolean))}),payload=await response.json();if(!response.ok)throw Error(payload.error||'Price provider unavailable. Try again or use a CSV.');const dates=[...new Set(Object.values(payload.prices).flatMap(p=>Object.keys(p)))].sort(),rows=dates.map(d=>symbols.map(symbol=>payload.prices[symbol]?.[d]??NaN));let first=rows.findIndex(r=>r.every(Number.isFinite)),last=rows.findLastIndex(r=>r.every(Number.isFinite));if(first<0)throw Error('Assets have no shared complete price dates.');if(calendar()!==ppy)throw Error('The calendar changed while prices were loading. Review it and load prices again.');return validatePrices({columns:symbols,dates:dates.slice(first,last+1),values:rows.slice(first,last+1)},ppy);}
  const market=$('#market',root),marketButton=$('button',market);let marketVersion=0,marketRequest=null;
  const changedMarket=()=>{marketVersion++;marketRequest?.abort();marketRequest=null;marketButton.disabled=false;$('#market-status',root).className='status';$('#market-status',root).textContent='Request changed. Load prices to use these inputs.';};
@@ -380,19 +451,19 @@ function dataChecks(a,root){
 }
 function dataView(a,root){
  const s=state.study;
- root.insertAdjacentHTML('beforeend',panel('Keep the research inputs','<label>Study name<input id="study-name" maxlength="80" value="'+esc(s.name)+'"></label><label>Research notes<textarea id="study-notes" maxlength="4000">'+esc(state.notes)+'</textarea></label><div class="inline-actions"><button id="save-workspace">Save research workspace</button><button class="quiet" id="save-prices">Aligned prices CSV</button><button class="quiet" id="save-results">Analysis JSON</button><button class="quiet" id="save-report">Offline HTML report</button><button class="quiet" id="save-pack">Complete research pack</button></div><p id="export-status" class="status" role="status"></p><p class="muted">Saved workspaces contain prices, weights and inputs. Restoring recalculates results; embedded results are not trusted. Source labels in a file do not certify authenticity. Uploaded data stays in this tab unless you explicitly attach a summary to AI.</p>')+panel('Saved evidence','<p>'+state.evidence.length+' findings in this tab. Records retain their own source, scope and assumptions.</p><button id="data-evidence" class="quiet">Download evidence notebook</button><p><a href="#/detective">Search and review your findings ↗</a></p>')+panel('Calculation conventions','<p>Daily simple returns. Self-financing fees on actual buys and sells, excluding initial purchases. Daily or calendar-month rebalancing uses only prior holdings. Annualized growth is geometric; volatility uses sample standard deviation. Drawdown includes starting capital. Historical VaR is an empirical signed loss quantile; expected shortfall averages the exact fractional loss tail.</p><p>No deposits, withdrawals, taxes, FX conversion or trading execution. Shared daily history and modeled paths are not actual account performance. Resampling does not represent unseen regimes.</p><p class="muted">Research data and conversations are session-only. Download before refreshing. The separately loaded full Python notebook retains additional original workflows.</p>'));
+ root.insertAdjacentHTML('beforeend',panel('Keep the research inputs','<label>Study name<input id="study-name" maxlength="80" value="'+esc(s.name)+'"></label><label>Research notes<textarea id="study-notes" aria-label="Research notes" maxlength="4000">'+esc(state.notes)+'</textarea></label><div class="inline-actions"><button id="save-workspace">Save research workspace</button><button class="quiet" id="save-prices">Aligned prices CSV</button><button class="quiet" id="save-results">Analysis JSON</button><button class="quiet" id="save-report">Offline HTML report</button><button class="quiet" id="save-pack">Complete research pack</button></div><p id="export-status" class="status" role="status"></p><p class="muted">Saved workspaces contain prices, weights, research notes and findings for this study. Restore recalculates current results and keeps saved findings as reference notes. Source labels in a file do not certify authenticity. Uploaded data stays in this tab unless you explicitly attach a summary to AI.</p>')+panel('Saved evidence','<p>'+state.evidence.length+(state.evidence.length===1?' finding':' findings')+' in this tab. Records retain their own source, scope and assumptions.</p><button id="data-evidence" class="quiet">Download evidence notebook</button><p><a href="#/detective">Search and review your findings ↗</a></p>')+panel('Calculation conventions','<p>Daily simple returns. Self-financing fees on actual buys and sells, excluding initial purchases. Daily or calendar-month rebalancing uses only prior holdings. Annualized growth is geometric; volatility uses sample standard deviation. Drawdown includes starting capital. Historical VaR is an empirical signed loss quantile; expected shortfall averages the exact fractional loss tail.</p><p>No deposits, withdrawals, taxes, FX conversion or trading execution. Shared daily history and modeled paths are not actual account performance. Resampling does not represent unseen regimes.</p><p class="muted">Research data and conversations are session-only. Download before refreshing. The separately loaded full Python notebook retains additional original workflows.</p>'));
  dataChecks(a,root);
  const update=()=>{s.name=$('#study-name',root).value;state.notes=$('#study-notes',root).value;};$('#study-name',root).oninput=update;$('#study-notes',root).oninput=update;
  const prices=()=>csv(['Date',...a.data.columns],a.data.dates.map((d,i)=>[d,...a.data.values[i]]));
- const result=()=>({settings:settingsRecord(a),weights:a.weights,metrics:a.metrics,evidence:state.evidence.filter(r=>r.settings.dataset_id===s.id)});
- const report=async()=>{const payload={study:{...s,weights:[...s.weights],settings:{...s.settings}},analysis:a,notes:state.notes,evidence:state.evidence.filter(r=>r.settings.dataset_id===s.id)};const {studyReport}=await import('./report.mjs');return studyReport(payload);};
+ const result=()=>({settings:settingsRecord(a),weights:a.weights,metrics:a.metrics,evidence:findingsFor(s)});
+ const report=async()=>{const payload={study:{...s,weights:[...s.weights],settings:{...s.settings}},analysis:a,notes:state.notes,evidence:findingsFor(s)};const {studyReport}=await import('./report.mjs');return studyReport(payload);};
  const exportWith=async(button,action)=>{const status=$('#export-status',root);button.disabled=true;status.textContent='Preparing your download…';try{await action();if(status.isConnected)status.textContent='Download prepared.';}catch(error){if(status.isConnected)errorBox(status,Error('Could not prepare this download. Your study is still in this tab; you can save a research workspace instead.'));}finally{button.disabled=false;}};
- $('#save-workspace',root).onclick=()=>{update();download('research_workspace.json',JSON.stringify(workspace(s,state.notes)));};
+ $('#save-workspace',root).onclick=()=>{update();download('research_workspace.json',workspaceText(s));};
  $('#save-prices',root).onclick=()=>download('adjusted_prices.csv',prices(),'text/csv');
  $('#save-results',root).onclick=()=>download('analysis.json',JSON.stringify(result(),null,2));
  $('#save-report',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();download('report.html',await report(),'text/html');});
  $('#data-evidence',root).onclick=downloadEvidence;
- $('#save-pack',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();const savedWorkspace=JSON.stringify(workspace(s,state.notes)),savedResult=JSON.stringify(result(),null,2),savedPrices=prices(),savedEvidence=JSON.stringify(state.evidence,null,2),savedReport=report();const [{zip},htmlReport]=await Promise.all([import('./archive.mjs'),savedReport]),pack=zip({'research_workspace.json':savedWorkspace,'analysis.json':savedResult,'adjusted_prices.csv':savedPrices,'daily_results.csv':csv(['Date','Value','Drawdown','Daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,a.path.drawdown[i],i?a.path.returns[i-1]:0])),'report.html':htmlReport,'evidence_notebook.json':savedEvidence});download('portfolio_research.zip',pack,'application/zip');});
+ $('#save-pack',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();const savedWorkspace=workspaceText(s),savedResult=JSON.stringify(result(),null,2),savedPrices=prices(),savedEvidence=JSON.stringify(state.evidence,null,2),savedReport=report();const [{zip},htmlReport]=await Promise.all([import('./archive.mjs'),savedReport]),pack=zip({'research_workspace.json':savedWorkspace,'analysis.json':savedResult,'adjusted_prices.csv':savedPrices,'daily_results.csv':csv(['Date','Value','Drawdown','Daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,a.path.drawdown[i],i?a.path.returns[i-1]:0])),'report.html':htmlReport,'evidence_notebook.json':savedEvidence});download('portfolio_research.zip',pack,'application/zip');});
 
 }
 let activeCleanup=()=>{},renderVersion=0;
@@ -411,5 +482,5 @@ export async function render(route,root,{signal}={}){
 
 export function saveResearchInputs(){
  if(!state.study)throw Error('No applied study is available to save.');
- download('research_workspace.json',JSON.stringify(workspace(state.study,state.notes)));
+ download('research_workspace.json',workspaceText(state.study));
 }

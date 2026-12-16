@@ -1,4 +1,5 @@
 import {validatePrices,normalize,dateOK,analyze,path,riskShares} from './engine.mjs';
+import {restoreFindings} from './findings.mjs';
 export const maxWorkspaceBytes=10*1024*1024;
 export function strictJSON(text){
  if(typeof text!=='string'||text.length>maxWorkspaceBytes||new TextEncoder().encode(text).length>maxWorkspaceBytes)throw Error('Use a workspace up to 10 MB.');
@@ -25,7 +26,7 @@ export function restoreWorkspace(raw){
  if(obj.comparison_asset!=null&&!data.columns.includes(obj.comparison_asset))throw Error('The comparison asset must belong to this dataset.');
  if(!['USD','EUR','GBP','INR','Units'].includes(obj.currency))throw Error('Unknown currency label.');
  const study={data,weights:normalize(obj.weights),settings,capital:bounded(obj.starting_value,1,1e12,'starting value'),currency:obj.currency,comparison:obj.comparison_asset??null,
-  start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes')};
+  start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes'),findings:restoreFindings(obj.findings,data.dates)};
  analysisFor(study);return study;
 }
 const analyses=new WeakMap(),comparisons=new WeakMap(),latestRisks=new WeakMap();
@@ -48,8 +49,8 @@ export function latestRiskFor(a){
  }
  return risk;
 }
-export function workspace(study,notes=''){
- return {format:'portfolio-lab-workspace',version:1,name:study.name||'Untitled study',source_label:study.source,notes,
+export function workspace(study,notes='',findings=[]){
+ return {format:'portfolio-lab-workspace',version:1,name:study.name||'Untitled study',source_label:study.source,notes,...(findings.length?{findings}:{}),
   prices:study.data,weights:study.weights,starting_value:study.capital,currency:study.currency,comparison_asset:study.comparison??null,
   settings:{periods_per_year:study.settings.ppy,rebalance:study.settings.policy,cost_bps_per_dollar_traded:study.settings.fee,
    annual_risk_free:study.settings.rf,loss_confidence:study.settings.confidence,analysis_start:study.start,analysis_end:study.end}};

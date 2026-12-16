@@ -167,3 +167,8 @@ body.theme-dark #app .research-sidebar input:not([type=checkbox]):not([type=rang
 
 #app .price-file{min-width:0;border:1px solid var(--line);padding:12px;margin:0 0 14px}
 #app .price-file legend{max-width:100%;overflow-wrap:anywhere;padding:0 5px;font-size:13px}
+
+#app .benchmark-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px}
+#app .benchmark-groups button{text-align:left;padding:13px 15px}
+#app .benchmark-groups span{display:block;margin-top:5px;font-size:12px;color:var(--muted)}
+#app .benchmark-groups button[aria-pressed=true]{background:var(--surface-2);border-color:var(--primary)}

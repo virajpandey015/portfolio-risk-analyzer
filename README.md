@@ -126,6 +126,14 @@ This is educational research software, not a trading system or investment recomm
 
 Developed with AI assistance. When presenting the project, describe your own work accurately and understand the assumptions and calculations. A useful extension is an original written experiment comparing allocations and explaining the results.
 
+## Separate price histories and policy comparisons
+
+In **Bring a portfolio → Combine separate price files**, review one CSV per asset, map the price columns, and preview the common calendar. The app keeps only dates available in every file and reports excluded rows, including gaps inside the shared range.
+
+In **Tradeoff Lab**, compare buy and hold, monthly, and daily rebalancing with the same starting portfolio and prices. The comparison shows trading volume, modeled charges, and the difference in ending value between charged and zero-fee paths.
+
+In **Risk Detective → Return breakdown**, choose any observation range and inspect which holdings and costs explain the portfolio’s relative return. The paths carry in their existing holdings and are rebased to the same starting level for that period. Contributions sum to the return gap before rounding. **Risk & allocation** can also group individual dates by the applied comparison’s daily move, with matched portfolio results and an export of the groups.
+
 ## Portfolio Time Machine
 
 Open **Time Machine** to replay two reconstructed allocations on identical dates and costs. Playback is opt-in, with pause, restart, observation scrubbing, and retrospective landmarks. Each timeline's card shows its value and drawdown at the selected observation; the drawdown bar is scaled to the deeper of the two worst dips and is not a forecast or safety rating. Daily dollar impacts reconcile to each portfolio's change, including trading costs.
@@ -144,11 +152,11 @@ Save up to 12 cases/trials in the session evidence notebook. Records retain thei
 
 ## Save and resume a research workspace
 
-In **Data & report**, name the study and download **Save research workspace** to keep validated daily prices, starting allocation/value, currency label, calendar, analysis range, comparison, rebalancing, fees, risk assumptions, and notes. **Download study card** produces a small offline HTML summary with escaped notes and actual reconstructed sample metrics.
+Use **Data & report → Save research workspace** to download the applied prices, allocation, comparison, assumptions, study notes, and saved findings for that study. **Offline HTML report** creates a readable copy of the analysis with charts and the numeric evidence. **Complete research pack** includes both files plus the aligned data and daily model results.
 
-Open the JSON through **Save & resume research**, using upload or paste. Restore validates the entire input before changing the session, then recalculates results without a provider request. It rejects malformed files, duplicate JSON keys, unsupported versions, nonfinite/negative prices, invalid allocations, and unusable date ranges. Maximum file size is 5 MB; at most 20,000 dates and 12 assets are accepted.
+Reopen a workspace through **Bring a portfolio → Saved research workspace**. The native site validates the file before changing the session and recalculates its results locally. Existing input-only workspaces still open. The limit is 10 MB, with at most 20,000 price dates and 12 assets.
 
-Workspaces contain portfolio and price data; share deliberately. Source labels in a file do not certify authenticity. Results embedded in arbitrary input files are not used. Cases, trial results, replay bookmarks, and simulations remain separate evidence downloads and are not imported as trusted results. A workspace preserves research inputs and notes, not accounts, credentials, broker access, or unsaved runtime state.
+Restored findings keep their recorded dates, assumptions, and notes. The active results always recalculate from inputs. If the tab cannot fit all restored findings, open the file in a fresh tab or keep the open findings and load just the research inputs. Workspace files can contain private portfolio data.
 
 ## Review and correct a holdings import
 
@@ -162,7 +170,7 @@ The branch uses softer ivory surfaces, muted green accents, quieter table and ch
 
 The homepage adds low-intensity starlight and drifting motes to its existing train smoke, tea steam, cloud drift, and lamp glow. Smoke and ambient details remain anchored to the artwork's crop/pan plane. Motion is deliberately slow; nothing blinks rapidly or plays sound. Pause stops the scene, and a session-only room-light button cycles Evening, Warm lamp, and Moonlit artwork grades without changing portfolio data or calculations. Smaller headings and a two-column ambience-control row leave more room on narrow or short screens.
 
-Browser tools were unavailable during this styling pass; GitHub checks can verify application regressions, not final visual alignment or device rendering. The separate branch still needs a configured preview deployment for live visual review.
+Browser checks cover the mobile notebook, navigation, motion settings, and reduced-motion rendering in Chromium, Firefox, and WebKit.
 
 ## Homepage research paths and optional rain
 
