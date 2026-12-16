@@ -1,7 +1,7 @@
 import {state} from './state.mjs';
 import {$,esc,pct,num,table,download,errorBox} from './ui.mjs';
 import {csv,normalize} from './engine.mjs';
-import {decodeHoldings,detectHoldings,readHoldings,reviewHoldings} from './holdings.mjs';
+import {decodeTable,detectHoldings,readHoldings,reviewHoldings} from './holdings.mjs';
 export function mountHoldings(root,{fetchMarket,begin,signal}){
  const d=state.holdingsImport??={text:'',draftText:'',source:'Pasted holdings',config:null,rows:null,basis:'Position value',comma:false,currency:'USD'};
  let revision=0,request=null,busy=false,upload=0,current=null;
@@ -59,7 +59,7 @@ export function mountHoldings(root,{fetchMarket,begin,signal}){
  }
  function load(text,source){revision++;request?.abort();request=null;busy=false;d.unreviewedFile=false;d.text=text;d.draftText=text;d.source=source;d.config=detectHoldings(text);d.rows=null;d.symbol=null;d.amount=null;$('#holdings-paste',root).value=text;$('#holdings-source',root).textContent=source;status.textContent='';status.className='status';map(true);}
  $('#holdings-template',root).onclick=()=>download('holdings_template.csv','Symbol,Market Value\nSPY,6000\nIEF,3000\nGLD,1000\n','text/csv');
- $('#holdings-file',root).onchange=async e=>{const f=e.target.files[0],ticket=++upload;if(!f)return;d.unreviewedFile=true;changed();try{if(f.size>5*1024*1024)throw Error('Use a holdings file under 5 MB.');const text=decodeHoldings(await f.arrayBuffer());if(ticket!==upload||signal?.aborted)return;load(text,'Uploaded holdings · '+f.name);}catch(error){if(!signal?.aborted)errorBox(status,error);}};
+ $('#holdings-file',root).onchange=async e=>{const f=e.target.files[0],ticket=++upload;if(!f)return;d.unreviewedFile=true;changed();try{if(f.size>5*1024*1024)throw Error('Use a holdings file under 5 MB.');const text=decodeTable(await f.arrayBuffer());if(ticket!==upload||signal?.aborted)return;load(text,'Uploaded holdings · '+f.name);}catch(error){if(!signal?.aborted)errorBox(status,error);}};
  $('#holdings-paste',root).oninput=e=>{d.draftText=e.target.value;changed();};
  $('#preview-holdings',root).onclick=()=>{try{load($('#holdings-paste',root).value,'Pasted holdings');}catch(error){errorBox(status,error);}};
  document.querySelector('#import-calendar').addEventListener('change',changed,{signal});

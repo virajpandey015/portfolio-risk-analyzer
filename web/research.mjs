@@ -1,7 +1,7 @@
 import {state,defaults} from './state.mjs';
 import {sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,monthly,riskShares,csv,csvRows,priceCSV,validatePrices,transfer,holdingAmount} from './engine.mjs';
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
-import {analysisFor,restoreWorkspace,workspace,comparisonFor} from './workspaces.mjs';
+import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes} from './workspaces.mjs';
 import {priceDiagnostics,largePriceMoves} from './data-quality.mjs';
 
 async function ensureStudy(){
@@ -39,7 +39,7 @@ const titles={overview:'Overview',replay:'Time Machine',detective:'Risk Detectiv
 const pageHeader=route=>'<header class="page-head"><h1>'+esc(titles[route])+'</h1><p>'+esc(descriptions[route])+'</p></header>';
 function bindToolbar(root,route){
  const form=$('#study-form');if(!form)return;
- const applied=JSON.stringify(Object.fromEntries(new FormData(form))),draft=state.studyDraft;
+ const original=Object.fromEntries(new FormData(form)),applied=JSON.stringify(original),draft=state.studyDraft;
  if(draft?.dataset===state.study.id)for(const [name,value] of Object.entries(draft.values)){const input=form.elements.namedItem(name);if(input)input.value=value;}
  function sync(){
   const values=Object.fromEntries(new FormData(form)),pending=JSON.stringify(values)!==applied;
@@ -50,7 +50,7 @@ function bindToolbar(root,route){
  form.oninput=sync;form.onchange=sync;sync();
  $('#reset-study').onclick=()=>{state.studyDraft=null;render(route,root);};
  $('#price-source').onchange=e=>{if(e.target.value!=='current')location.hash='/import';};
- form.onsubmit=e=>{e.preventDefault();try{const fd=new FormData(form),old=state.study,weights=normalize(old.data.columns.map((_,i)=>Number(fd.get('w'+i))));
+ form.onsubmit=e=>{e.preventDefault();try{const fd=new FormData(form),old=state.study,weights=old.data.columns.some((_,i)=>fd.get('w'+i)!==original['w'+i])?normalize(old.weights.map((weight,i)=>fd.get('w'+i)===original['w'+i]?weight*100:Number(fd.get('w'+i)))):old.weights;
   const candidate={...old,weights,capital:Number(fd.get('capital')),currency:fd.get('currency'),comparison:fd.get('comparison')||null,start:fd.get('start'),end:fd.get('end'),settings:{ppy:Number(fd.get('ppy')),policy:fd.get('policy'),fee:Number(fd.get('fee')),rf:Number(fd.get('rf'))/100,confidence:Number(fd.get('confidence'))}};
   if(!Number.isFinite(candidate.capital)||candidate.capital<1||candidate.capital>1e12||candidate.start>=candidate.end)throw Error('Check starting capital and analysis dates.');
   analysisFor(candidate);state.study=candidate;state.studyDraft=null;render(route,root);
@@ -139,7 +139,7 @@ function replay(a,root){
 }
 function evidence(a,root){
  const filter=state.evidenceFilter??={query:'',kind:'',same:false};
- const types=['replay_discovery','drawdown_case','return_breakdown','rolling_window','chronological_trial','allocation_transfer'];
+ const types=['replay_discovery','drawdown_case','return_breakdown','rolling_window','chronological_trial','allocation_transfer','rebalance_comparison'];
  root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its own dates, inputs and assumptions. Download before refreshing.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+types.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
  const query=$('#evidence-search',root),kind=$('#finding-type',root),same=$('#same-dataset',root);
  query.value=filter.query;kind.value=filter.kind;same.checked=filter.same;
@@ -294,6 +294,26 @@ function tradeoff(a,root){
  $('#transfer-csv',box).onclick=()=>download('allocation_comparison.csv',csv(['Date','Original','Experiment'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*capital,b.wealth[i]*capital])),'text/csv');
  }catch(error){errorBox($('#transfer-error',root),error);}}
  $('#transfer',root).onsubmit=e=>{e.preventDefault();compare();};compare();
+ root.insertAdjacentHTML('beforeend',panel('What does rebalancing cost?','<details id="policy-lab"><summary>Compare buy and hold, monthly, and daily policies</summary><div id="policy-lab-content"></div></details>'));
+ const details=$('#policy-lab',root),host=$('#policy-lab-content',root);
+ let open=true,dispose=()=>{};
+ details.ontoggle=async()=>{
+  if(!details.open||!open)return;
+  details.ontoggle=null;host.textContent='Opening the policy comparison…';
+  try{
+   const {mountPolicyLab}=await import('./policy-lab.mjs');
+   if(!open||!host.isConnected)return;
+   dispose=mountPolicyLab(host,{
+    analysis:a,study:state.study,
+    saveFinding:record=>save({...record,settings:settingsRecord(a)}),
+    bindNote:(results,fee)=>noteDraft(results,'policy-note',JSON.stringify([a.weights,a.settings,a.data.dates[0],a.data.dates.at(-1),fee])),
+   });
+  }catch{
+   if(open&&host.isConnected)errorBox(host,Error('The comparison could not open. Reopen Tradeoff Lab to try again.'));
+  }
+ };
+ return ()=>{open=false;dispose();};
+
 }
 function risk(a,root){
  const current=a.path.weights.at(-1),risk=riskShares(a.assetReturns,current,a.settings.ppy);
@@ -314,14 +334,28 @@ function stress(a,root){
  return ()=>worker?.terminate();
 }
 async function importer(root,signal){
- root.insertAdjacentHTML('beforeend',panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–12 assets), restore a saved study, or fetch historical securities. Files are processed in this tab.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p>')+
+ root.insertAdjacentHTML('beforeend',panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–12 assets), restore a saved study, or fetch historical securities. Files are processed in this tab.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
  panel('Fetch adjusted historical prices','<form id="market"><label>Ticker symbols<input name="symbols" value="SPY, QQQ, IEF, GLD" maxlength="250" required></label><div class="grid"><label>From<input type="date" name="start" value="'+new Date(Date.now()-3*365*864e5).toISOString().slice(0,10)+'" required></label><label>Through (exclusive)<input type="date" name="end" value="'+new Date().toISOString().slice(0,10)+'" required></label></div><p><button>Load historical prices</button></p><p id="market-status" role="status"></p></form>')+
  panel('Bring a holdings export','<p class="muted">Bring a CSV or tab-separated holdings table from your broker, tracker, or spreadsheet. Review every row before requesting prices. This reconstructs hypothetical history from the reviewed mix, not your actual account returns.</p><div id="holdings-workspace"></div>'));
  const calendar=()=>Number($('#import-calendar',root).value);
  function begin(data,source,weights=null,capital=10000,currency='USD'){const candidate={id:crypto.randomUUID(),data:validatePrices(data,calendar()),weights:weights||data.columns.map(()=>1/data.columns.length),capital,currency,settings:{...defaults,ppy:calendar()},start:data.dates[0],end:data.dates.at(-1),source,name:'My portfolio notebook'};analysisFor(candidate);applyStudy(candidate);location.hash='/overview';}
+ const combine=$('#combine-price-files',root);
+ combine.ontoggle=async()=>{
+  if(!combine.open)return;
+  combine.ontoggle=null;
+  const host=$('#price-file-combiner',root);
+  host.textContent='Opening the price file tools…';
+  try{
+   const {mountPriceFiles}=await import('./price-files.mjs');
+   if(signal?.aborted)return;
+   mountPriceFiles(host,{calendar,calendarInput:$('#import-calendar',root),begin,signal});
+  }catch{
+   if(!signal?.aborted)errorBox(host,Error('The price file tools could not open. Reopen Bring your portfolio and try again.'));
+  }
+ };
  let uploadVersion=0;
  $('#price-file',root).onchange=async e=>{const version=++uploadVersion;try{const f=e.target.files[0];if(!f)return;if(f.size>5000000)throw Error('Use a CSV under 5 MB.');const text=await f.text();if(signal?.aborted||version!==uploadVersion)return;const data=priceCSV(text,calendar());begin(data,'Uploaded CSV · '+f.name);}catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox($('#file-status',root),error);}};
- $('#workspace-file',root).onchange=async e=>{const version=++uploadVersion;try{const f=e.target.files[0];if(!f)return;if(f.size>5*1024*1024)throw Error('Use a workspace under 5 MB.');const text=await f.text();if(signal?.aborted||version!==uploadVersion)return;applyStudy(restoreWorkspace(text));location.hash='/overview';}catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox($('#file-status',root),error);}};
+ $('#workspace-file',root).onchange=async e=>{const version=++uploadVersion;try{const f=e.target.files[0];if(!f)return;if(f.size>maxWorkspaceBytes)throw Error('Use a workspace up to 10 MB.');const text=await f.text();if(signal?.aborted||version!==uploadVersion)return;applyStudy(restoreWorkspace(text));location.hash='/overview';}catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox($('#file-status',root),error);}};
  async function fetchMarket(symbols,start,end,{signal:operationSignal}={}){const ppy=calendar(),response=await fetch('/api/prices?'+new URLSearchParams({symbols:symbols.join(','),start,end}),{signal:AbortSignal.any([AbortSignal.timeout(20000),signal,operationSignal].filter(Boolean))}),payload=await response.json();if(!response.ok)throw Error(payload.error||'Price provider unavailable. Try again or use a CSV.');const dates=[...new Set(Object.values(payload.prices).flatMap(p=>Object.keys(p)))].sort(),rows=dates.map(d=>symbols.map(symbol=>payload.prices[symbol]?.[d]??NaN));let first=rows.findIndex(r=>r.every(Number.isFinite)),last=rows.findLastIndex(r=>r.every(Number.isFinite));if(first<0)throw Error('Assets have no shared complete price dates.');if(calendar()!==ppy)throw Error('The calendar changed while prices were loading. Review it and load prices again.');return validatePrices({columns:symbols,dates:dates.slice(first,last+1),values:rows.slice(first,last+1)},ppy);}
  const market=$('#market',root),marketButton=$('button',market);let marketVersion=0,marketRequest=null;
  const changedMarket=()=>{marketVersion++;marketRequest?.abort();marketRequest=null;marketButton.disabled=false;$('#market-status',root).className='status';$('#market-status',root).textContent='Request changed. Load prices to use these inputs.';};
@@ -346,12 +380,12 @@ function dataView(a,root){
  const result=()=>({settings:settingsRecord(a),weights:a.weights,metrics:a.metrics,evidence:state.evidence.filter(r=>r.settings.dataset_id===s.id)});
  const report=async()=>{const payload={study:{...s,weights:[...s.weights],settings:{...s.settings}},analysis:a,notes:state.notes,evidence:state.evidence.filter(r=>r.settings.dataset_id===s.id)};const {studyReport}=await import('./report.mjs');return studyReport(payload);};
  const exportWith=async(button,action)=>{const status=$('#export-status',root);button.disabled=true;status.textContent='Preparing your download…';try{await action();if(status.isConnected)status.textContent='Download prepared.';}catch(error){if(status.isConnected)errorBox(status,Error('Could not prepare this download. Your study is still in this tab; you can save a research workspace instead.'));}finally{button.disabled=false;}};
- $('#save-workspace',root).onclick=()=>{update();download('research_workspace.json',JSON.stringify(workspace(s,state.notes),null,2));};
+ $('#save-workspace',root).onclick=()=>{update();download('research_workspace.json',JSON.stringify(workspace(s,state.notes)));};
  $('#save-prices',root).onclick=()=>download('adjusted_prices.csv',prices(),'text/csv');
  $('#save-results',root).onclick=()=>download('analysis.json',JSON.stringify(result(),null,2));
  $('#save-report',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();download('report.html',await report(),'text/html');});
  $('#data-evidence',root).onclick=downloadEvidence;
- $('#save-pack',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();const savedWorkspace=JSON.stringify(workspace(s,state.notes),null,2),savedResult=JSON.stringify(result(),null,2),savedPrices=prices(),savedEvidence=JSON.stringify(state.evidence,null,2),savedReport=report();const [{zip},htmlReport]=await Promise.all([import('./archive.mjs'),savedReport]),pack=zip({'research_workspace.json':savedWorkspace,'analysis.json':savedResult,'adjusted_prices.csv':savedPrices,'daily_results.csv':csv(['Date','Value','Drawdown','Daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,a.path.drawdown[i],i?a.path.returns[i-1]:0])),'report.html':htmlReport,'evidence_notebook.json':savedEvidence});download('portfolio_research.zip',pack,'application/zip');});
+ $('#save-pack',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();const savedWorkspace=JSON.stringify(workspace(s,state.notes)),savedResult=JSON.stringify(result(),null,2),savedPrices=prices(),savedEvidence=JSON.stringify(state.evidence,null,2),savedReport=report();const [{zip},htmlReport]=await Promise.all([import('./archive.mjs'),savedReport]),pack=zip({'research_workspace.json':savedWorkspace,'analysis.json':savedResult,'adjusted_prices.csv':savedPrices,'daily_results.csv':csv(['Date','Value','Drawdown','Daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,a.path.drawdown[i],i?a.path.returns[i-1]:0])),'report.html':htmlReport,'evidence_notebook.json':savedEvidence});download('portfolio_research.zip',pack,'application/zip');});
 
 }
 let activeCleanup=()=>{},renderVersion=0;
@@ -370,5 +404,5 @@ export async function render(route,root,{signal}={}){
 
 export function saveResearchInputs(){
  if(!state.study)throw Error('No applied study is available to save.');
- download('research_workspace.json',JSON.stringify(workspace(state.study,state.notes),null,2));
+ download('research_workspace.json',JSON.stringify(workspace(state.study,state.notes)));
 }

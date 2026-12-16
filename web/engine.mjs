@@ -34,11 +34,15 @@ export function path(returns,dates,weights,policy='Buy and hold',fee=0,initialWe
  if(returns.length<2||dates.length!==returns.length||returns.some(r=>r.length!==w.length||r.some(v=>!Number.isFinite(v)||v<=-1)))throw Error('Use aligned finite daily returns above −100%.');
  const initial=initialWeights===null?w:normalize(initialWeights);if(initial.length!==w.length)throw Error('Initial holdings must match the assets.');
  let holdings=[...initial],previous=1,peak=1;
- const out={wealth:[1],drawdown:[0],returns:[],weights:[],impacts:[w.map(()=>0).concat(0)],costs:[]};
+ const out={wealth:[1],drawdown:[0],returns:[],weights:[],impacts:[w.map(()=>0).concat(0)],costs:[],traded:0,tradeEvents:0};
  for(let i=0;i<returns.length;i++){
   let cost=0;
   if(i>0&&(policy==='Daily'||(policy==='Monthly'&&dates[i].slice(0,7)!==dates[i-1].slice(0,7)))){
-   for(let k=0;k<12;k++)cost=sum(w.map((v,j)=>Math.abs((previous-cost)*v-holdings[j])))*fee/10000;
+   const tradedAt=amount=>w.reduce((total,weight,j)=>total+Math.abs(amount*weight-holdings[j]),0);
+   if(fee)for(let k=0;k<12;k++)cost=tradedAt(previous-cost)*fee/10000;
+   const traded=tradedAt(previous-cost);
+   out.traded+=traded;
+   if(traded/previous>1e-10)out.tradeEvents++;
    holdings=w.map(v=>(previous-cost)*v);
   }
   const impact=holdings.map((v,j)=>v*returns[i][j]);

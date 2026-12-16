@@ -487,3 +487,70 @@ test('return breakdown compares observed dates, saves evidence and reconciles it
  assert.deepEqual(errors,[]);
  await ctx.close();
 });
+
+test('separate price files preview common dates, invalidate stale previews and load locally',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],prices=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',request=>{if(request.url().includes('/api/prices'))prices.push(request.url());});
+ const days=[];
+ for(let i=0;days.length<38;i++){
+  const d=new Date(Date.UTC(2024,0,1+i));
+  if(![0,6].includes(d.getUTCDay()))days.push(d.toISOString().slice(0,10));
+ }
+ const file=(name,text)=>({name,mimeType:'text/csv',buffer:Buffer.from(text)});
+ const good=[file('One.csv','Date,Close,Adjusted Close\n'+days.map((d,i)=>[d,70+i,100+i].join(',')).join('\n')),file('Two.csv','Date;Price\n'+days.slice(2).map((d,i)=>d+';'+(50+i)+',25').join('\n'))];
+ await page.goto(base+'/#/import');
+ await page.getByText('Combine separate price files',{exact:true}).click();
+ const input=page.getByLabel('Separate daily price files',{exact:true});
+ await input.setInputFiles(good);
+ await page.locator('#price-files-options').waitFor({state:'visible',timeout:5000}).catch(async error=>{error.message+=' / '+await page.locator('#price-files-status').innerText();throw error;});
+ await page.getByLabel('Decimal convention',{exact:true}).nth(1).selectOption('comma');
+ await page.getByRole('button',{name:'Preview aligned prices',exact:true}).click();
+ await page.getByText(/36 shared rows/).waitFor();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download aligned CSV',exact:true}).click();
+ const text=await readFile(await (await download).path(),'utf8');
+ assert.ok(text.includes('"2024-01-03","102","50.25"'));
+ await input.setInputFiles([good[0],file('Invalid.csv','Bad,Row\na,b')]);
+ await page.getByText(/Invalid.csv: Use a CSV/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Use these aligned prices',exact:true}).count(),0);
+ await input.setInputFiles(good);
+ await page.getByLabel('Decimal convention',{exact:true}).nth(1).selectOption('comma');
+ await page.getByRole('button',{name:'Preview aligned prices',exact:true}).click();
+ await page.getByLabel('Asset name',{exact:true}).nth(1).fill('Second asset');
+ assert.equal(await page.getByRole('button',{name:'Use these aligned prices',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Preview aligned prices',exact:true}).click();
+ await page.getByLabel('These are comparable, adjusted prices or total return series in a common currency.').check();
+ await page.getByRole('button',{name:'Use these aligned prices',exact:true}).click();
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ assert.match(await page.locator('.source').innerText(),/Aligned price files · One, Second asset/);
+ assert.deepEqual(prices,[]);
+ assert.deepEqual(errors,[]);
+ await context.close();
+});
+
+test('policy lab compares identical inputs with fees in a worker and saves its evidence',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),workers=[],errors=[];
+ page.on('worker',worker=>workers.push(worker.url()));
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/#/tradeoff');
+ await page.getByText('Compare buy and hold, monthly, and daily policies',{exact:true}).click();
+ await page.getByLabel('Test fee per dollar traded (bps)',{exact:true}).fill('25');
+ await page.getByRole('button',{name:'Compare policies',exact:true}).click();
+ await page.getByText('All three paths use the same starting mix and 25 bps per dollar traded.',{exact:true}).waitFor();
+ assert.equal(workers.length,1);
+ assert.match(workers[0],/policy-worker/);
+ const comparison=page.locator('#policy-results');
+ assert.equal(await comparison.getByRole('row').count(),4);
+ assert.ok(await comparison.getByRole('columnheader',{name:'Ending value lost to fees',exact:true}).isVisible());
+ await page.getByLabel('Chart measure',{exact:true}).selectOption('drawdown');
+ assert.ok(await comparison.locator('svg').isVisible());
+ await page.getByLabel('Policy comparison note',{exact:true}).fill('Check if trading drag explains the net result.');
+ await page.getByRole('button',{name:'Save policy comparison',exact:true}).click();
+ await page.getByRole('link',{name:'Risk Detective',exact:true}).click();
+ await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();
+ await page.getByRole('combobox',{name:'Finding type',exact:true}).selectOption('rebalance_comparison');
+ assert.match(await page.locator('#evidence-list').innerText(),/rebalance comparison/);
+ assert.deepEqual(errors,[]);
+ await context.close();
+});

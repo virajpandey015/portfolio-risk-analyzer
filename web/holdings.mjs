@@ -3,9 +3,9 @@ export const tickerOK=s=>typeof s==='string'&&/^[A-Z0-9^][A-Z0-9.^=-]{0,19}$/.te
 const compact=s=>s.toLowerCase().replace(/[^a-z]/g,'');
 const symbolNames=new Set(['symbol','ticker','tickersymbol','securitysymbol']);
 const amountNames=new Set(['value','marketvalue','currentvalue','positionvalue','amount','weight','allocation','shares','quantity','units']);
-export function decodeHoldings(buffer){
+export function decodeTable(buffer){
  const bytes=new Uint8Array(buffer),encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
- try{return new TextDecoder(encoding,{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');}catch{throw Error('Save this holdings export as UTF-8 or UTF-16 CSV and try again.');}
+ try{return new TextDecoder(encoding,{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');}catch{throw Error('Save this file as UTF-8 or UTF-16 CSV and try again.');}
 }
 export function detectHoldings(text){
  let best={delimiter:',',header:1,score:-1};

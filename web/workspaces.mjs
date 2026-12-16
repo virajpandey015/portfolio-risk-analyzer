@@ -1,13 +1,15 @@
 import {validatePrices,normalize,dateOK,analyze,path} from './engine.mjs';
+export const maxWorkspaceBytes=10*1024*1024;
 export function strictJSON(text){
- if(typeof text!=='string'||new TextEncoder().encode(text).length>5*1024*1024)throw Error('Use a JSON file under 5 MB.');
- let i=0;const space=()=>{while(/\s/.test(text[i]||'')&&i<text.length)i++;};
+ if(typeof text!=='string'||text.length>maxWorkspaceBytes||new TextEncoder().encode(text).length>maxWorkspaceBytes)throw Error('Use a workspace up to 10 MB.');
+ let i=0;const space=()=>{while(i<text.length&&' \t\r\n'.includes(text[i]))i++;};
+ const number=/-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
  function string(){const start=i++;while(i<text.length){if(text[i]==='\\'){i+=2;continue;}if(text[i++]==='"')return JSON.parse(text.slice(start,i));}throw Error('Unclosed JSON string.');}
  function value(depth=0){if(depth>30)throw Error('JSON nesting is too deep.');space();const c=text[i];
  if(c==='"')return string();
  if(c==='{'||c==='['){const object=c==='{',out=object?Object.create(null):[],keys=new Set();i++;space();if(text[i]===(object?'}':']')){i++;return out;}while(i<text.length){let key;if(object){space();if(text[i]!=='"')throw Error('Invalid JSON key.');key=string();if(keys.has(key))throw Error('Duplicate JSON keys are not allowed.');keys.add(key);space();if(text[i++]!==':')throw Error('Invalid JSON object.');}const v=value(depth+1);if(object)out[key]=v;else out.push(v);space();if(text[i]===(object?'}':']')){i++;return out;}if(text[i++]!==',')throw Error('Invalid JSON separator.');}throw Error('Unclosed JSON.');}
  for(const [word,v] of [['true',true],['false',false],['null',null]])if(text.slice(i,i+word.length)===word){i+=word.length;return v;}
- const match=text.slice(i).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/);if(!match)throw Error('Invalid JSON value.');i+=match[0].length;const n=Number(match[0]);if(!Number.isFinite(n))throw Error('Nonfinite numbers are not allowed.');return n;
+ number.lastIndex=i;const match=number.exec(text);if(!match)throw Error('Invalid JSON value.');i=number.lastIndex;const n=Number(match[0]);if(!Number.isFinite(n))throw Error('Nonfinite numbers are not allowed.');return n;
  }const out=value();space();if(i!==text.length)throw Error('Unexpected trailing JSON data.');return out;
 }
 function bounded(v,low,high,label){if(typeof v!=='number'||!Number.isFinite(v)||v<low||v>high)throw Error('Invalid '+label+'.');return v;}
