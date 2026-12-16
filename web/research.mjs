@@ -176,9 +176,9 @@ function replay(a,root){
  $('#download-timelines',root).onclick=()=>download('portfolio_timelines.csv',csv(['Date','Original value','Comparison value','Original drawdown','Comparison drawdown','Original daily return','Comparison daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,b.wealth[i]*s.capital,a.path.drawdown[i],b.drawdown[i],i?a.path.returns[i-1]:0,i?b.returns[i-1]:0])),'text/csv');
  update();return stop;
 }
-function evidence(a,root){
+function evidence(a,root,openTab){
  const filter=state.evidenceFilter??={query:'',kind:'',same:false};
- root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its own dates, inputs and assumptions. Download before refreshing.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+findingTypes.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
+ root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its original dates and assumptions. Reopening a date or scenario uses the currently applied study.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+findingTypes.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
  const query=$('#evidence-search',root),kind=$('#finding-type',root),same=$('#same-dataset',root);
  query.value=filter.query;kind.value=filter.kind;same.checked=filter.same;
  let shown=[];
@@ -196,7 +196,33 @@ function evidence(a,root){
    rawLabel.textContent='Inputs and evidence';pre.textContent=JSON.stringify(record,null,2);pre.className='evidence-json';raw.append(rawLabel,pre);
    remove.textContent='Remove this finding';remove.className='quiet';
    remove.onclick=()=>{state.lastRemovedEvidence={record,index:i};state.evidence.splice(i,1);list();};
-   wrap.append(summary,annotation,source,raw,remove);entries.append(wrap);
+   const actions=document.createElement('div');actions.className='inline-actions';
+   const action=(label,onclick,href=null)=>{
+    const control=document.createElement(href?'a':'button');
+    if(href)control.href=href;else control.type='button';
+    control.textContent=label;control.className=href?'btn quiet':'quiet';control.onclick=onclick;
+    actions.append(control);
+   };
+   if(record.settings.dataset_id===state.study.id){
+    const dates=a.data.dates,day=record.date||record.trough||record.end||record.split_date||record.lowest_gap?.date;
+    const observation=dates.indexOf(day);
+    if(observation>=0)action('Replay '+day,()=>{state.replayCursor=observation;},'#/replay');
+    if(record.type==='return_breakdown'&&dates.includes(record.start)&&dates.includes(record.end)){
+     action('Reopen return breakdown',()=>{
+      state.breakdown={dataset:state.study.id,start:record.start,end:record.end};
+      openTab('breakdown');
+      const heading=$('h2',root);heading.tabIndex=-1;heading.focus();
+     });
+    }
+    if(record.type==='shock_scenario'&&observation>=0&&Array.isArray(record.shocks)&&record.shocks.length===a.weights.length&&record.shocks.every(value=>Number.isFinite(value)&&value>=-1&&value<=5)){
+     action('Load these shock inputs',()=>{
+      state.shockSnapshot={study:state.study.id,date:day};
+      state.shockDraft={scope:state.study.id+':'+day,basis:'replay',shocks:record.shocks.map(value=>String(Number((value*100).toPrecision(15))))};
+     },'#/stress');
+    }
+   }
+   actions.append(remove);
+   wrap.append(summary,annotation,source,raw,actions);entries.append(wrap);
   }
   if(!shown.length)entries.textContent='No findings match these filters.';
   $('#evidence-count',root).textContent='Showing '+shown.length+' of '+state.evidence.length+' saved findings.';
@@ -215,7 +241,7 @@ function detective(a,root){
  const tabs=[['cases','Case files'],['breakdown','Return breakdown'],['consistency','Consistency Lens'],['trial','Holdout challenge'],['evidence','Evidence notebook']];
  root.insertAdjacentHTML('beforeend','<div class="inline-actions">'+tabs.map(([id,label])=>'<button class="quiet" data-tab="'+id+'" aria-pressed="'+(state.detectiveTab===id)+'">'+label+'</button>').join('')+'</div><section class="panel" id="detective-panel"></section>');
  const box=$('#detective-panel',root);
- const renderTab=()=>{box.replaceChildren();if(state.detectiveTab==='evidence'){evidence(a,box);return;}if(state.detectiveTab==='breakdown'){returnBreakdown(a,box);return;}if(state.detectiveTab==='consistency'){consistency(a,box);return;}if(state.detectiveTab==='trial'){trial(a,box);return;}
+ const renderTab=()=>{box.replaceChildren();if(state.detectiveTab==='evidence'){evidence(a,box,activate);return;}if(state.detectiveTab==='breakdown'){returnBreakdown(a,box);return;}if(state.detectiveTab==='consistency'){consistency(a,box);return;}if(state.detectiveTab==='trial'){trial(a,box);return;}
  const cases=episodes(a.path.wealth);box.innerHTML='<h2>Follow a drawdown</h2><p>Which holdings contributed to the decline? These are retrospective cases, not explanations of market news.</p>';
  if(!cases.length){box.insertAdjacentHTML('beforeend','<p>No drawdown episode in this sample. A rising past does not establish future safety.</p>');return;}
  box.insertAdjacentHTML('beforeend','<label>Choose a case<select id="case">'+cases.slice(0,8).map((c,i)=>'<option value="'+i+'">'+a.data.dates[c.peak]+' → '+a.data.dates[c.trough]+' · '+pct(c.depth)+'</option>').join('')+'</select></label><div id="case-body"></div>');
@@ -225,7 +251,13 @@ function detective(a,root){
  $('#save-case',box).onclick=()=>{save({type:'drawdown_case',settings:settingsRecord(a),weights:a.weights,peak:a.data.dates[c.peak],trough:a.data.dates[c.trough],recovery:c.recovery===null?null:a.data.dates[c.recovery],depth:c.depth,dollar_impacts:impact.concat(cost),assets:a.data.columns,annotation:$('#case-note',box).value},$('#case-status',box),'Case saved.');};
  $('#replay-case',box).onclick=()=>{state.replayCursor=c.trough;location.hash='/replay';};}
  $('#case',box).onchange=show;show();};
- root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.detectiveTab=b.dataset.tab;root.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));renderTab();});renderTab();
+ const buttons=root.querySelectorAll('[data-tab]');
+ function activate(id){
+  state.detectiveTab=id;
+  buttons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tab===id)));
+  renderTab();
+ }
+ buttons.forEach(button=>button.onclick=()=>activate(button.dataset.tab));renderTab();
 }
 function returnBreakdown(a,box){
  const dates=a.data.dates,study=state.study,last=dates.length-1,comparison=comparisonFor(study,a);

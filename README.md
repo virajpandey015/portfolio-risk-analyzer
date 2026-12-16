@@ -156,7 +156,7 @@ Use **Data & report → Save research workspace** to download the applied prices
 
 Reopen a workspace through **Bring a portfolio → Saved research workspace**. The native site validates the file before changing the session and recalculates its results locally. Existing input-only workspaces still open. The limit is 10 MB, with at most 20,000 price dates and 12 assets.
 
-Restored findings keep their recorded dates, assumptions, and notes. The active results always recalculate from inputs. If the tab cannot fit all restored findings, open the file in a fresh tab or keep the open findings and load just the research inputs. Workspace files can contain private portfolio data.
+Restored findings keep their recorded dates, assumptions, and notes. Findings from the active study can reopen their price dates, return breakdown, or shock inputs. The active results always recalculate from inputs. If the tab cannot fit all restored findings, open the file in a fresh tab or keep the open findings and load just the research inputs. Workspace files can contain private portfolio data.
 
 ## Review and correct a holdings import
 

@@ -485,7 +485,9 @@ test('return breakdown compares observed dates, saves evidence and reconciles it
  await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();
  await page.getByRole('combobox',{name:'Finding type',exact:true}).selectOption('return_breakdown');
  assert.match(await page.locator('#evidence-list').innerText(),/return breakdown/);
- await page.getByRole('button',{name:'Return breakdown',exact:true}).click();
+ await page.locator('#evidence-list > details > summary').click();
+ await page.getByRole('button',{name:'Reopen return breakdown',exact:true}).click();
+ assert.equal(await page.getByLabel('Period start',{exact:true}).inputValue(),'2022-01-10');
  assert.equal(await page.getByLabel('Return breakdown note',{exact:true}).inputValue(),'Reconcile the full gap before interpreting the drivers.');
  await page.getByRole('button',{name:'Replay the last date',exact:true}).click();
  assert.equal(await page.getByLabel('Jump to date').inputValue(),'2022-02-04');
@@ -737,6 +739,11 @@ test('a replay snapshot can stress both holdings paths and save the selected dat
  await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();
  await page.getByRole('combobox',{name:'Finding type',exact:true}).selectOption('shock_scenario');
  assert.match(await page.locator('#evidence-list').innerText(),/shock scenario.*2022-02-04/);
+ await page.locator('#evidence-list > details > summary').click();
+ await page.getByRole('link',{name:'Load these shock inputs',exact:true}).click();
+ assert.equal(await page.getByLabel('Allocation basis',{exact:true}).inputValue(),'replay');
+ const shocks=await page.locator('#shocks input[type=number]').evaluateAll(inputs=>inputs.map(input=>Number(input.value)));
+ assert.deepEqual(shocks.sort((a,b)=>a-b),[-25,0,0,0]);
  assert.deepEqual(errors,[]);
  await context.close();
 });
