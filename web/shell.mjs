@@ -1,6 +1,7 @@
 const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page'),tabs=document.querySelector('.notebook-tabs');
 const routeTitles={overview:'Overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Bring your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
 let cleanup=()=>{},ticket=0,controller=null;
+const homeTitle=document.title;
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
 function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
 function revealCurrentTab(){
@@ -15,7 +16,7 @@ async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,route=location.hash.replace(/^#\//,'')||'home',focusOrigin=document.activeElement;
  cleanup();cleanup=()=>{};
- if(!Object.hasOwn(routeTitles,route)){home.hidden=false;app.hidden=true;document.title='Portfolio Lab · The after-hours notebook';if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
+ if(!Object.hasOwn(routeTitles,route)){home.hidden=false;app.hidden=true;document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
  home.hidden=true;app.hidden=false;
  document.querySelectorAll('.notebook-tabs a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  document.querySelectorAll('[data-desk]').forEach(a=>a.setAttribute('aria-current',a.dataset.desk===(['assistant','game'].includes(route)?route:'research')?'page':'false'));
@@ -50,7 +51,10 @@ function warmNotebook(){
  if(home.hidden||document.visibilityState!=='visible'||connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
  import('./research.mjs').then(module=>module.preload()).catch(()=>{});
 }
-function scheduleWarmup(){if('requestIdleCallback' in window)requestIdleCallback(warmNotebook,{timeout:1200});else setTimeout(warmNotebook,300);}
+function mountLab(){import('./home-lab.mjs').then(module=>module.mount(document.querySelector('#lab'))).catch(()=>{});}
+function scheduleWarmup(){mountLab();if('requestIdleCallback' in window)requestIdleCallback(warmNotebook,{timeout:1200});else setTimeout(warmNotebook,300);}
+// The bar floats once the headline has scrolled under it.
+const bar=document.querySelector('.home-bar');new IntersectionObserver(([entry])=>bar.classList.toggle('float',!entry.isIntersecting&&entry.boundingClientRect.top<0),{rootMargin:'-64px 0px 0px'}).observe(document.querySelector('.hero h1'));
 if(document.readyState==='complete')scheduleWarmup();else window.addEventListener('load',scheduleWarmup,{once:true});
 
 document.querySelector('#rain').onclick=e=>{const raining=document.body.classList.toggle('rainy');e.target.setAttribute('aria-pressed',String(raining));e.target.textContent='Rain at the window · '+(raining?'On':'Off');};

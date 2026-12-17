@@ -174,7 +174,7 @@ Browser checks cover the mobile notebook, navigation, motion settings, and reduc
 
 ## Homepage research paths and optional rain
 
-Below the illustrated cover, three native, keyboard-accessible entry cards lead to Time Machine, Risk Detective, and saving/exporting a study. These shortcuts preserve the current data source and allocation. A fresh notebook starts with the explicitly labeled invented demo. Overview also links directly to replay, investigation, and export.
+The illustrated cover carries a live lab card: a stocks/bonds slider replays the invented demo through the same engine as the notebook (`web/home-lab.mjs`, loaded after first paint; a static snapshot shows without JavaScript and is checked by `tests/web-core.test.mjs`). Below it come why it matters, how it works, four keyboard-accessible entry cards (Time Machine, Risk Detective, AI studio, Portfolio game), trust notes, an FAQ and a closing call to action. The entry cards preserve the current data source and allocation. A fresh notebook starts with the explicitly labeled invented demo. Overview also links directly to replay, investigation, and export.
 
 A session-only **Rain at the window** option adds sparse decorative streaks inside the artwork's window region. A faint sky trail appears occasionally, alongside the existing smoke, steam, stars, and drifting motes. Both follow the scene pause control and reduced-motion preference. Rain does not represent live weather or portfolio risk. There are no new audio, external media, or tracking requests.
 
