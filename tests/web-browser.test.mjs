@@ -431,7 +431,8 @@ test('navigation resets the reading position and focuses the new page heading wi
  await page.locator('.research-links').scrollIntoViewIfNeeded();assert.ok(await page.evaluate(()=>scrollY>0));
  await page.getByRole('link',{name:'Replay this mix',exact:true}).click();await page.getByLabel('Jump to date',{exact:true}).waitFor();
  await page.waitForFunction(()=>document.activeElement===document.querySelector('#page h1'));assert.equal(await page.evaluate(()=>scrollY),0);assert.equal(await page.locator('#page').getAttribute('aria-live'),null);
- await page.getByRole('button',{name:'Next observation',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Next observation',exact:true}).evaluate(el=>el===document.activeElement),true);
+ // Keyboard activation: WebKit, like Safari on macOS, does not focus buttons on mouse click.
+ await page.getByRole('button',{name:'Next observation',exact:true}).press('Enter');assert.equal(await page.getByRole('button',{name:'Next observation',exact:true}).evaluate(el=>el===document.activeElement),true);
  await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();await page.waitForFunction(()=>document.activeElement?.textContent==='Risk & allocation');
  assert.equal(await page.locator('#page table thead th:not([scope=col])').count(),0);await page.locator('.skip').focus();await page.locator('.skip').press('Enter');assert.ok(page.url().endsWith('#/risk'));assert.equal(await page.locator('#app').isVisible(),true);assert.equal(await page.getByRole('heading',{name:'Risk & allocation',exact:true}).evaluate(el=>el===document.activeElement),true);await context.close();
 });
