@@ -28,7 +28,7 @@ test('cold homepage and normal research use no external CDN or Python runtime',a
  const context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base);const mix=page.getByLabel('Move money between stocks and bonds');await mix.fill('20');
- assert.equal(await page.locator('#lab [data-k=drop]').innerText(),'−2.8%');
+ await page.locator('#lab [data-k=drop]',{hasText:'−2.8%'}).waitFor({timeout:3000});
  await page.getByRole('link',{name:'Try the demo →'}).first().click();
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));
