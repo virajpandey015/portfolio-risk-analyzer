@@ -3,7 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [codex-deployments]
-    paths: [web/live-check.json]
+concurrency:
+  group: portfolio-live-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

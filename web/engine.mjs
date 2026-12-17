@@ -25,6 +25,18 @@ export function validatePrices(data,ppy=252,minimum=31) {
  if(gaps.some(g=>g>7)||median>(ppy===252?2:1))throw Error('Use daily observations, not weekly/monthly or widely spaced data.');
  return {columns,dates:rows.map(r=>r.d),values:rows.map(r=>r.v)};
 }
+export function alignPriceSeries(columns,series,ppy){
+ if(columns.length!==series.length||!series.length)throw Error('Provide one daily series per asset.');
+ const dates=[...series[0].keys()].filter(date=>series.every(prices=>prices.has(date))).sort();
+ if(dates.length<31)throw Error('Only '+dates.length+' price dates appear for every asset. At least 31 common daily dates are needed.');
+ const data=validatePrices({columns,dates,values:dates.map(date=>series.map(prices=>prices.get(date)))},ppy);
+ const coverage=series.map((prices,i)=>{
+  const ownDates=[...prices.keys()].sort();
+  const within=ownDates.filter(date=>date>=dates[0]&&date<=dates.at(-1)).length;
+  return {name:data.columns[i],start:ownDates[0],end:ownDates.at(-1),total:prices.size,excluded:prices.size-dates.length,inside:within-dates.length};
+ });
+ return {data,coverage};
+}
 export function assetReturns(data) {
  return data.values.slice(1).map((row,i)=>row.map((v,j)=>v/data.values[i][j]-1));
 }
@@ -34,11 +46,15 @@ export function path(returns,dates,weights,policy='Buy and hold',fee=0,initialWe
  if(returns.length<2||dates.length!==returns.length||returns.some(r=>r.length!==w.length||r.some(v=>!Number.isFinite(v)||v<=-1)))throw Error('Use aligned finite daily returns above −100%.');
  const initial=initialWeights===null?w:normalize(initialWeights);if(initial.length!==w.length)throw Error('Initial holdings must match the assets.');
  let holdings=[...initial],previous=1,peak=1;
- const out={wealth:[1],drawdown:[0],returns:[],weights:[],impacts:[w.map(()=>0).concat(0)],costs:[]};
+ const out={wealth:[1],drawdown:[0],returns:[],weights:[],impacts:[w.map(()=>0).concat(0)],costs:[],traded:0,tradeEvents:0};
  for(let i=0;i<returns.length;i++){
   let cost=0;
   if(i>0&&(policy==='Daily'||(policy==='Monthly'&&dates[i].slice(0,7)!==dates[i-1].slice(0,7)))){
-   for(let k=0;k<12;k++)cost=sum(w.map((v,j)=>Math.abs((previous-cost)*v-holdings[j])))*fee/10000;
+   const tradedAt=amount=>w.reduce((total,weight,j)=>total+Math.abs(amount*weight-holdings[j]),0);
+   if(fee)for(let k=0;k<12;k++)cost=tradedAt(previous-cost)*fee/10000;
+   const traded=tradedAt(previous-cost);
+   out.traded+=traded;
+   if(traded/previous>1e-10)out.tradeEvents++;
    holdings=w.map(v=>(previous-cost)*v);
   }
   const impact=holdings.map((v,j)=>v*returns[i][j]);
@@ -84,6 +100,22 @@ export function episodes(wealth) {
  }
  if(active)found.push(active);return found.sort((a,b)=>a.depth-b.depth);
 }
+export function pathPeriod(p,start,end) {
+ const base=p.wealth[start];
+ if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>=p.wealth.length)throw Error('Choose at least two price dates in the study.');
+ const contributions=p.impacts[0].map(()=>0);
+ let peak=base,drawdown=0;
+ const values=[1];
+ for(let i=start+1;i<=end;i++){
+  const value=p.wealth[i];
+  values.push(value/base);
+  peak=Math.max(peak,value);
+  drawdown=Math.min(drawdown,value/peak-1);
+  p.impacts[i].forEach((impact,j)=>{contributions[j]+=impact/base;});
+ }
+ if(!values.every(Number.isFinite)||!contributions.every(Number.isFinite))throw Error('This period exceeds the supported numeric range.');
+ return {values,total:values.at(-1)-1,drawdown,contributions};
+}
 export function rolling(wealth,window,budget=.2) {
  if(!Number.isInteger(window)||window<2||window>=wealth.length||!Number.isFinite(budget)||budget<0||budget>1)throw Error('Choose a supported interval and drawdown budget.');
  const out=[];
@@ -100,22 +132,37 @@ export function monthly(returns,dates) {
  return [...cells.values()].map((v,i,a)=>({month:v.month,return:Math.expm1(v.log),n:v.n,edge:i===0||i===a.length-1}));
 }
 export function riskShares(returns,weights,ppy=252) {
- const n=returns.length,m=weights.length,means=weights.map((_,j)=>mean(returns.map(r=>r[j])));
- const cov=weights.map((_,i)=>weights.map((_,j)=>sum(returns.map(r=>(r[i]-means[i])*(r[j]-means[j])))/(n-1)));
+ const n=returns.length,m=weights.length;
+ const means=weights.map((_,j)=>returns.reduce((total,row)=>total+row[j],0)/n);
+ const cov=weights.map(()=>Array(m).fill(0));
+ for(let i=0;i<m;i++)for(let j=i;j<m;j++){
+  let total=0;
+  for(const row of returns)total+=(row[i]-means[i])*(row[j]-means[j]);
+  cov[i][j]=cov[j][i]=total/(n-1);
+ }
  const marginal=cov.map(row=>sum(row.map((v,j)=>v*weights[j]))),variance=sum(marginal.map((v,i)=>v*weights[i]));
  return {cov,shares:weights.map((w,i)=>variance>1e-24?w*marginal[i]/variance:null),
          correlations:cov.map((row,i)=>row.map((v,j)=>cov[i][i]>1e-24&&cov[j][j]>1e-24?v/Math.sqrt(cov[i][i]*cov[j][j]):null)),
          volatility:Math.sqrt(Math.max(0,variance)*ppy)};
 }
-export function csvRows(text) {
+export function csvRows(text,delimiter=',') {
+ if(![',',';','\t'].includes(delimiter))throw Error('Use a comma, semicolon or tab delimiter.');
  if(typeof text!=='string'||new TextEncoder().encode(text).length>5000000)throw Error('Use a UTF-8 CSV under 5 MB.');
- text=text.replace(/^\uFEFF/,'');let rows=[],row=[],cell='',quote=false;
- for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quote&&text[i+1]==='"'){cell+='"';i++;}else quote=!quote;}
- else if(c===','&&!quote){row.push(cell);cell='';}
- else if((c==='\n'||c==='\r')&&!quote){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}
- else cell+=c;}
- if(quote)throw Error('CSV has an unclosed quoted field.');
- row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;
+ text=text.replace(/^\uFEFF/,'');let rows=[],row=[],cell='',quoted=false,closed=false;
+ const field=()=>{row.push(cell);cell='';closed=false;};
+ const record=()=>{field();if(row.some(v=>v.trim()))rows.push(row);row=[];};
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(c==='"'){
+   if(quoted){if(text[i+1]==='"'){cell+='"';i++;}else{quoted=false;closed=true;}}
+   else if(!closed&&!cell.length)quoted=true;
+   else throw Error('CSV quotes must surround an entire field.');
+  }else if(!quoted&&c===delimiter)field();
+  else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;record();}
+  else if(closed){if(c!==' '&&c!=='\t')throw Error('Unexpected text after a quoted CSV field.');}
+  else cell+=c;
+ }
+ if(quoted)throw Error('CSV has an unclosed quoted field.');record();return rows;
 }
 export function priceCSV(text,ppy=252) {
  const rows=csvRows(text),header=rows.shift();if(!header||header[0].trim().toLowerCase()!=='date')throw Error('Use Date as the first column, then one price column per asset.');

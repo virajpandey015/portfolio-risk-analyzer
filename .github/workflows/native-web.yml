@@ -5,6 +5,10 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,12 +21,14 @@ jobs:
       - run: python web/build.py
       - run: node --test tests/web-core.test.mjs
       - run: npm install --no-save --package-lock=false @playwright/test
-      - run: npx playwright install --with-deps chromium
-      - run: node --test tests/web-browser.test.mjs
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node --test --test-timeout=60000 tests/web-browser.test.mjs
+        env:
+          TEST_BROWSER: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-web-checks
+          name: native-web-checks-${{ matrix.browser }}
           path: |
             dist/performance-manifest.json
             test-results/

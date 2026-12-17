@@ -80,3 +80,194 @@ test('display formatting keeps the minus before currency and replay axes fixed',
  assert.equal(first.match(/points="([^"]*)"/)[1].split(' ').length,1);
  assert.equal(last.match(/points="([^"]*)"/)[1].split(' ').length,3);
 });
+
+test('holdings review detects export formats, reports every bad row and combines duplicates',async()=>{
+ const {decodeTable,detectHoldings,readHoldings,reviewHoldings}=await import('../web/holdings.mjs');
+ const text='Account export\nSymbol;Market Value\nSPY;"1.234,50"\nSPY;"765,50"\nIEF;"500,00"';
+ assert.deepEqual(detectHoldings(text),{delimiter:';',header:2});const parsed=readHoldings(text,detectHoldings(text));assert.deepEqual(parsed.names,['Symbol','Market Value']);
+ const rows=parsed.body.map((r,i)=>({row:i+3,symbol:r[0],amount:r[1],include:true}));
+ const good=reviewHoldings(rows,{comma:true});assert.deepEqual(good.holdings,[{symbol:'SPY',amount:2000},{symbol:'IEF',amount:500}]);assert.deepEqual(good.weights,[.8,.2]);assert.equal(good.combined,1);
+ const bad=reviewHoldings([...rows,{row:6,symbol:'Bad symbol',amount:'oops',include:true},{row:7,symbol:'TOTAL',amount:'100',include:false}],{comma:true});
+ assert.equal(bad.issues.length,2);assert.deepEqual(bad.holdings,[]);assert.equal(bad.excluded,1);
+ assert.equal(reviewHoldings(rows.map(r=>({...r,include:false}))).issues.length,1);
+ assert.throws(()=>readHoldings('Symbol,Value\nSPY,10,extra'),/has 3 columns/);
+ assert.throws(()=>readHoldings('Symbol,Symbol\nSPY,10'),/unique/);
+ assert.deepEqual(detectHoldings('Ticker\tShares\nSPY\t10'),{delimiter:'\t',header:1});
+ const raw=new Uint8Array([255,254,...Array.from('Symbol,Value').flatMap(c=>[c.charCodeAt(0),0])]);assert.equal(decodeTable(raw.buffer),'Symbol,Value');
+ assert.throws(()=>decodeTable(new Uint8Array([255]).buffer),/UTF-8 or UTF-16/);
+});
+
+
+test('CSV rejects malformed quotes instead of silently changing amounts',async()=>{
+ const {csvRows}=await import('../web/engine.mjs');
+ assert.deepEqual(csvRows('Symbol;Value;Note\nSPY;"1.234,50";"First line\nsecond ""quoted"" line"',';'),[['Symbol','Value','Note'],['SPY','1.234,50','First line\nsecond "quoted" line']]);
+ for(const raw of ['Symbol,Value\nSPY,1""000','Symbol,Value\nSPY,"100"oops','Symbol,Value\nSPY,"100'])assert.throws(()=>csvRows(raw),/CSV|quoted/);
+ assert.deepEqual(csvRows('A,B\r\n"one" ,two\r\n'),[['A','B'],['one','two']]);
+});
+
+
+test('chart ticks remain readable for small differences, flat values and large portfolios',async()=>{
+ const {chart}=await import('../web/ui.mjs');
+ const dates=['2024-01-01','2024-01-02'];
+ assert.ok(chart([{name:'Relative value',values:[1,1.005]}],dates).includes('1.005'));
+ assert.ok(chart([{name:'Flat',values:[0,0]}],dates,{percent:true}).includes('0.10%'));
+ const large=chart([{name:'Large value',values:[1e12,1.1e12]}],dates);assert.ok(large.includes('1.0e12'));assert.ok(!large.includes('Infinity'));
+ assert.match(chart([],dates),/No chart observations/);assert.throws(()=>chart([{name:'Invalid',values:[1,NaN]}],dates),/finite/);
+});
+
+test('reports use the selected comparison and remain self-contained with escaped notes',async()=>{
+ const {analyze}=await import('../web/engine.mjs'),{comparisonFor}=await import('../web/workspaces.mjs'),{studyReport}=await import('../web/report.mjs');
+ const dates=[];for(let i=0;dates.length<40;i++){const d=new Date(Date.UTC(2024,0,1+i));if(![0,6].includes(d.getUTCDay()))dates.push(d.toISOString().slice(0,10));}
+ const data={columns:['A<img src=x>','B'],dates,values:dates.map((_,i)=>[100+i,100])},settings={ppy:252,policy:'Daily',fee:100,rf:.04,confidence:.95},a=analyze(data,[.8,.2],settings),study={id:'test',data,settings,weights:[.8,.2],start:dates[0],end:dates.at(-1),capital:10000,currency:'USD',comparison:'B',name:'Study <img src=x>',source:'Uploaded <script>unsafe</script>'};
+ const comparison=comparisonFor(study,a);assert.equal(comparison.label,'B (buy and hold)');assert.equal(comparison.fee,0);assert.equal(comparison.path.wealth.at(-1),1);
+ assert.throws(()=>comparisonFor({...study,comparison:'Missing'},a),/belong/);
+ const html=studyReport({study,analysis:a,notes:'<script>unsafe()</script>\nA saved note.'});
+ assert.ok(html.includes('Results at a glance'));assert.ok(html.includes('&lt;img src=x&gt;'));assert.ok(html.includes('&lt;script&gt;unsafe()&lt;/script&gt;'));
+ assert.ok(!/<script|<img|chart-inspect|aria-describedby=/.test(html));assert.equal((html.match(/<svg /g)||[]).length,2);assert.ok(html.includes('B (buy and hold)'));
+});
+
+test('data checks retain real observation indices and cap examples without losing the count',async()=>{
+ const {priceDiagnostics,largePriceMoves}=await import('../web/data-quality.mjs');
+ const a={data:{columns:['A','B'],dates:['2024-01-05','2024-01-08','2024-01-09'],values:[[100,100],[200,100],[200,25]]},assetReturns:[[1,0],[0,-.75]],path:{returns:[.5,-.375]},settings:{confidence:.95}};
+ const d=priceDiagnostics(a);assert.equal(d.largeMoveCount,2);assert.equal(d.longestGapDays,3);assert.deepEqual(d.examples.map(r=>[r.index,r.asset,r.change]),[[1,'A',1],[2,'B',-.75]]);assert.ok(Math.abs(d.tailObservations-.1)<1e-12);
+ const many={...a,data:{columns:['A','B'],dates:Array.from({length:101},(_,i)=>new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10)),values:Array.from({length:101},()=>[1,2])},assetReturns:Array.from({length:100},()=>[1,-.75]),path:{returns:Array(100).fill(0)}};
+ assert.equal(priceDiagnostics(many).largeMoveCount,200);assert.equal(priceDiagnostics(many).examples.length,100);assert.equal([...largePriceMoves(many)].length,200);
+});
+
+test('period contributions include drift and fees and reconcile to the return gap',async()=>{
+ const {pathPeriod}=await import('../web/engine.mjs');
+ const dates=['2024-01-02','2024-01-03','2024-02-01','2024-02-02'];
+ const returns=[[.2,0],[-.05,.1],[-.2,.05],[.03,-.09]];
+ const portfolio=path(returns,dates,[.75,.25],'Monthly',75);
+ const benchmark=path(returns,dates,[0,1],'Buy and hold',0);
+ const a=pathPeriod(portfolio,2,4),b=pathPeriod(benchmark,2,4);
+ assert.equal(a.values[0],1);
+ assert.equal(a.values.length,3);
+ assert.equal(a.total,portfolio.wealth[4]/portfolio.wealth[2]-1);
+ assert.ok(a.contributions.at(-1)<0);
+ assert.equal(b.contributions[0],0);
+ assert.equal(b.contributions.at(-1),0);
+ assert.ok(Math.abs(b.contributions[1]-(1.05*.91-1))<1e-12);
+ const gap=a.contributions.reduce((total,value,i)=>total+value-b.contributions[i],0);
+ assert.ok(Math.abs(gap-(a.total-b.total))<1e-12);
+ assert.ok(a.drawdown<0);
+ assert.throws(()=>pathPeriod(portfolio,2,2),/two price dates/);
+});
+
+test('price file alignment keeps only common dates and reports missing rows without filling',async()=>{
+ const {parsePriceTable,alignPriceTables}=await import('../web/price-files.mjs');
+ const dates=[];
+ for(let i=0;dates.length<38;i++){
+  const date=new Date(Date.UTC(2024,0,1+i));
+  if(![0,6].includes(date.getUTCDay()))dates.push(date.toISOString().slice(0,10));
+ }
+ const first=parsePriceTable('Date,Close,Adjusted Close\n'+dates.map((date,i)=>date+','+(50+i)+','+(100+i)).join('\n'));
+ const second=parsePriceTable('Date;Adjusted Close\n'+dates.slice(2).filter(date=>date!==dates[10]).map(date=>date+';50,5').join('\n'));
+ assert.equal(first.guess,2);
+ const files=[{...first,name:'A',price:first.guess},{...second,name:'B',price:second.guess,decimalComma:true}];
+ const {data,coverage}=alignPriceTables(files,252);
+ assert.equal(data.dates.length,35);
+ assert.deepEqual(data.values[0],[102,50.5]);
+ assert.equal(data.dates.includes(dates[10]),false);
+ assert.deepEqual(coverage.map(({excluded,inside})=>[excluded,inside]),[[3,1],[0,0]]);
+ assert.throws(()=>alignPriceTables([files[0],{...files[1],name:'A'}],252),/distinct/);
+ assert.throws(()=>alignPriceTables([files[0],{...files[1],rows:[...second.rows,second.rows[0]]}],252),/duplicate date/);
+});
+
+test('maximum-size legacy and compact workspaces can be restored',async()=>{
+ const {restoreWorkspace,workspace}=await import('../web/workspaces.mjs');
+ const dates=Array.from({length:20000},(_,i)=>new Date(Date.UTC(1950,0,1+i)).toISOString().slice(0,10));
+ const columns=Array.from({length:12},(_,i)=>'Series '+(i+1));
+ const values=dates.map((_,i)=>columns.map((__,j)=>Math.exp(-14+Math.sin(i*.01+j)*.12)));
+ const study={data:{dates,columns,values},weights:columns.map(()=>1/12),settings:{ppy:365,policy:'Buy and hold',fee:0,rf:.04,confidence:.95},capital:10000,currency:'USD',start:dates[0],end:dates.at(-1),source:'Long daily sample',name:'Large study'};
+ const legacy=JSON.stringify(workspace(study,'Preserve the notes.'),null,2);
+ assert.ok(Buffer.byteLength(legacy)>5*1024*1024);
+ const restored=restoreWorkspace(legacy);
+ assert.deepEqual(restored.data.values.at(-1),study.data.values.at(-1));
+ assert.equal(restored.data.dates.length,20000);
+ assert.equal(restored.notes,'Preserve the notes.');
+ assert.deepEqual(restoreWorkspace(JSON.stringify(workspace(restored,restored.notes))).data.columns,columns);
+});
+
+test('policy comparisons reuse the same history and expose compounding and zero-fee trades',async()=>{
+ const {comparePolicies}=await import('../web/policy-worker.mjs');
+ const input={dates:['2024-01-30','2024-01-31','2024-02-01','2024-02-02'],returns:[[.1,-.1],[.1,-.1],[-.1,.1],[-.1,.1]],weights:[.5,.5],settings:{ppy:252,rf:.04,confidence:.95},fee:100};
+ const [hold,monthly,daily]=comparePolicies(input);
+ assert.equal(hold.traded,0);
+ assert.equal(hold.gross,hold.ending);
+ assert.equal(monthly.tradeEvents,1);
+ assert.equal(daily.tradeEvents,3);
+ assert.ok(monthly.gross>monthly.ending);
+ assert.ok(daily.gross>daily.ending);
+ assert.ok(Math.abs(monthly.fees-monthly.traded*.01)<1e-12);
+ const free=comparePolicies({...input,fee:0});
+ assert.equal(free[2].fees,0);
+ assert.ok(free[2].traded>0);
+ assert.equal(free[2].ending,daily.gross);
+ assert.equal(free[1].ending,monthly.gross);
+});
+
+test('practice uses the locked allocations and preserves cash under fictional shocks',async()=>{
+ const {practiceOutcome}=await import('../web/game-practice.mjs');
+ const submission={companies:[{name:'A'},{name:'B'},{name:'C'}],allocation_percent:{A:50,B:15,C:10,Cash:25},hypothetical_capital:10000};
+ const broad=practiceOutcome(submission,'broad','A'),company=practiceOutcome(submission,'single','A');
+ assert.equal(broad.change,-1500);
+ assert.equal(broad.ending_value,8500);
+ assert.equal(company.change,-1750);
+ assert.equal(company.holdings.find(row=>row.name==='Cash').impact,0);
+ assert.equal(submission.allocation_percent.A,50);
+ assert.throws(()=>practiceOutcome(submission,'single','D'),/Choose a practice scenario/);
+});
+
+test('large chart sampling preserves outliers without exposing future points in replay',async()=>{
+ const {chart}=await import('../web/ui.mjs');
+ const values=Array(2001).fill(100),dates=values.map((_,index)=>String(index));
+ values[503]=120;values[504]=80;
+ const series=[{name:'Sample',values}];
+ const ys=markup=>markup.match(/points="([^"]*)"/)[1].split(' ').map(point=>Number(point.split(',')[1]));
+ const through=ys(chart(series,dates,{through:503}));
+ assert.ok(through.includes(42));
+ assert.ok(!through.includes(318));
+ const full=ys(chart(series,dates));
+ assert.ok(full.includes(42));
+ assert.ok(full.includes(318));
+ assert.ok(full.length<1202);
+});
+
+test('portable findings retain their original evidence and remap only their dataset association',async()=>{
+ const {restoreFindings,mergeFindings}=await import('../web/findings.mjs');
+ const dates=['2024-01-02','2024-01-03','2024-01-04'];
+ const finding={type:'drawdown_case',finding_id:crypto.randomUUID(),peak:dates[0],trough:dates[1],annotation:'Check costs.',settings:{source:'Synthetic demo',rebalance:'Daily',cost_bps_per_dollar_traded:5,analysis_start:dates[0],analysis_end:dates[2],dataset_id:'old'}};
+ const restored=restoreFindings([finding],dates);
+ assert.equal(restored[0].restored,true);
+ assert.throws(()=>restoreFindings([finding,finding],dates),/invalid type/);
+ assert.throws(()=>restoreFindings([{...finding,trough:'2040-01-01'}],dates),/outside/);
+ const merged=mergeFindings([finding],restored,'new');
+ assert.equal(merged.length,1);
+ assert.equal(merged[0].settings.dataset_id,'new');
+ assert.equal(finding.settings.dataset_id,'old');
+ assert.equal(merged[0].annotation,finding.annotation);
+ assert.equal(mergeFindings(Array.from({length:12},()=>({...finding,finding_id:crypto.randomUUID()})),restored,'new'),null);
+});
+
+test('benchmark groups pair same-day returns and include the exact band limits in quiet days',async()=>{
+ const {benchmarkDays}=await import('../web/benchmark-days.mjs');
+ const dates=['2024-01-01','2024-01-02','2024-01-03','2024-01-04','2024-01-05','2024-01-08'];
+ const result=benchmarkDays([-.02,.004,-.005,.025,0],[-.03,.005,-.005,.02,0],dates,.005);
+ assert.deepEqual(result.map(group=>group.days.map(row=>row.date)),[[dates[1]],[dates[2],dates[3],dates[5]],[dates[4]]]);
+ assert.equal(result[0].summary.above,1);
+ assert.equal(result[1].summary.tied,2);
+ assert.equal(result[1].summary.below,1);
+ assert.ok(Math.abs(result[0].summary.mean_gap-.01)<1e-12);
+ assert.equal(benchmarkDays([0],[0],dates.slice(0,2),0)[0].summary,null);
+ assert.throws(()=>benchmarkDays([0],[0],dates.slice(0,2),-.01),/daily comparison band/);
+});
+
+test('one-day shock contributions reconcile and a total loss stops at zero',async()=>{
+ const {shockOutcome}=await import('../web/stress-view.mjs');
+ const result=shockOutcome([.6,.25,.15],[-.3,.12,0],10000);
+ assert.equal(result.ending,8500);
+ assert.ok(Math.abs(result.dollars.reduce((a,b)=>a+b,0)-result.impact)<1e-9);
+ assert.equal(shockOutcome([1,1,1],[-1,-1,-1],10000).ending,0);
+ assert.throws(()=>shockOutcome([.6,.4],[-1.1,0],10000),/between/);
+});

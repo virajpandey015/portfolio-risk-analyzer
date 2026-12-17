@@ -1,7 +1,11 @@
 import {state} from './state.mjs';
 import {characters,depths,styles,profile,deal,pick,submit} from './characters.mjs';
-import {$,esc,pct,num,table,download,errorBox,richText} from './ui.mjs';
-let session=crypto.randomUUID(),statusPromise=null;
+import {$,esc,table,download,errorBox,richText} from './ui.mjs';
+import {mountStudyGuide} from './study-guide.mjs';
+import {mountRoundPractice} from './game-practice.mjs';
+import {analysisFor} from './workspaces.mjs';
+const session=crypto.randomUUID(),pendingChats=new Map(),chatErrors=new Map();
+let statusPromise=null;
 const persona=()=>profile(state.character,state.profiles[state.character]);
 function choices(root,refresh){
  root.insertAdjacentHTML('beforeend','<div class="character-grid" role="group" aria-label="Teaching characters">'+characters.map(c=>'<button data-character="'+c.id+'" aria-pressed="'+(state.character===c.id)+'">'+c.icon+' '+c.name+'</button>').join('')+'</div><div id="character-summary"></div><details><summary>Customize this character</summary><form id="profile"><div class="grid"><label>Character name<input name="name" maxlength="24" required value="'+esc(persona().name)+'"></label><label>Explanation depth<select name="depth">'+depths.map(d=>'<option'+(d===persona().depth?' selected':'')+'>'+d+'</option>').join('')+'</select></label><label>Teaching style<select name="style">'+styles.map(d=>'<option'+(d===persona().style?' selected':'')+'>'+d+'</option>').join('')+'</select></label></div><p><button class="quiet">Save character</button></p><p id="profile-status" role="status"></p></form></details>');
@@ -10,8 +14,21 @@ function choices(root,refresh){
  $('#profile',root).onsubmit=e=>{e.preventDefault();try{const fd=new FormData(e.currentTarget);state.profiles[state.character]=profile(state.character,{name:fd.get('name'),depth:fd.get('depth'),style:fd.get('style')});$('#character-summary',root).textContent=persona().icon+' '+persona().name+' · '+persona().focus;$('#profile-status',root).textContent='Character updated for this session.';}catch(error){errorBox($('#profile-status',root),error);}};
  root.insertAdjacentHTML('beforeend','<p class="muted">Eight AI teaching characters, one shared accuracy standard. Depth changes the explanation, not facts, reliability or underlying model. No live market feed or broker access.</p>');
 }
-async function connected(){statusPromise??=fetch('/api/coach').then(r=>r.ok?r.json():{enabled:false}).catch(()=>{statusPromise=null;return {enabled:false};});return (await statusPromise).enabled;}
-async function ask(payload){const response=await fetch('/api/coach',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':session},body:JSON.stringify({...payload,consent:true}),signal:AbortSignal.timeout(45000)}),data=await response.json();if(!response.ok)throw Error(data.error||'The assistant is unavailable.');return data.text;}
+async function connected(){
+ statusPromise??=fetch('/api/coach',{signal:AbortSignal.timeout(7000)}).then(response=>{
+  if(!response.ok)throw Error('Connection check failed.');
+  return response.json();
+ }).catch(()=>{statusPromise=null;return {enabled:false};});
+ return (await statusPromise).enabled===true;
+}
+async function ask(payload,signal){
+ const timeout=AbortSignal.timeout(45000);
+ const response=await fetch('/api/coach',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':session},body:JSON.stringify({...payload,consent:true}),signal:signal?AbortSignal.any([signal,timeout]):timeout});
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error||'The assistant is unavailable.');
+ if(typeof data.text!=='string'||!data.text.trim())throw Error('The assistant returned an empty reply. Try sending again.');
+ return data.text;
+}
 function speech(root,text,p){
  if(!('speechSynthesis' in window)){root.textContent='Read-aloud is unavailable in this browser.';return;}
  root.innerHTML='<div class="inline-actions"><button class="quiet" data-speak>Listen to this reply</button><button class="quiet" data-stop>Stop voice</button></div><p class="muted">Optional browser voice. Availability depends on your device; some browsers use a system speech service. No microphone or autoplay.</p>';
@@ -19,20 +36,71 @@ function speech(root,text,p){
 }
 async function studio(root,signal){
  choices(root,()=>render('assistant',root));const p=persona(),history=state.chats[p.id]??=[];
- root.insertAdjacentHTML('beforeend','<section class="panel"><p class="notice" id="ai-connection">Checking the AI connection…</p><label class="check"><input type="checkbox" id="ai-consent"'+(state.aiConsent?' checked':'')+'>Send my messages to OpenAI to generate replies</label><div id="context"></div><button class="quiet" id="fresh-chat">Start a fresh chat with this character</button><p class="muted">Earlier replies may refer to earlier studies. Start fresh when you want a clean context. Chats are session-only. AI can be mistaken; this is educational help, not personalized investment instructions.</p><div class="chat-log" id="chat-log" aria-live="polite"></div><form id="chat-form"><label>Message your assistant<textarea id="message" maxlength="5000" required></textarea></label><p><button id="send-message" disabled>Send message</button></p><p id="chat-status" class="status" role="status"></p></form><div id="speech"></div><button class="quiet" id="chat-download">Download conversation</button></section>');
+ root.insertAdjacentHTML('beforeend','<section class="panel" id="chat-studio"><p class="notice" id="ai-connection">Checking the AI connection…</p><label class="check"><input type="checkbox" id="ai-consent"'+(state.aiConsent?' checked':'')+'>Send my messages to OpenAI to generate replies</label><div id="context"></div><button class="quiet" id="fresh-chat">Start a fresh chat with this character</button><p class="muted">Earlier replies may refer to earlier studies. Start fresh when you want a clean context. Chats are session-only. AI can be mistaken; this is educational help, not personalized investment instructions.</p><div class="chat-log" id="chat-log" aria-live="polite"></div><form id="chat-form"><label>Message your assistant<textarea id="message" maxlength="5000" required></textarea></label><p><button id="send-message" disabled>Send message</button></p><p id="chat-status" class="status" role="status"></p></form><div id="speech"></div><button class="quiet" id="chat-download">Download conversation</button></section>');
  const message=$('#message',root);message.value=state.drafts[p.id]||'';message.oninput=()=>state.drafts[p.id]=message.value;
  function show(){const log=$('#chat-log',root);log.replaceChildren();history.forEach(item=>{const div=document.createElement('div'),label=document.createElement('strong'),body=document.createElement('div');if(item.role==='assistant')richText(body,item.content);else body.textContent=item.content;div.className='chat-message '+item.role;label.textContent=item.role==='assistant'?p.name+' · AI':'You';div.append(label,body);log.append(div);});log.scrollTop=log.scrollHeight;if(history.at(-1)?.role==='assistant')speech($('#speech',root),history.at(-1).content,p);}
  show();
+ const study=state.study,a=study?analysisFor(study):null;
+ $('#chat-studio',root).insertAdjacentHTML('beforebegin','<section class="panel" id="study-guide" aria-label="Built-in study guide"></section>');
+ mountStudyGuide($('#study-guide',root),study,a);
  let context=null;
- if(state.study){const {analysisFor}=await import('./workspaces.mjs');if(signal?.aborted)return;const a=analysisFor(state.study);context={source:state.study.source,analysis_start:a.data.dates[0],analysis_end:a.data.dates.at(-1),starting_weights:Object.fromEntries(a.data.columns.map((c,i)=>[c,a.weights[i]])),rebalance:a.settings.policy,cost_bps:a.settings.fee,periods_per_year:a.settings.ppy,metrics:a.metrics,limitations:'Historical reconstruction, not actual account performance or a forecast. Source labels may be user supplied.'};$('#context',root).innerHTML='<label class="check"><input type="checkbox" id="attach-context">Attach this study summary</label><details><summary>Preview before sharing</summary><pre id="context-preview" style="white-space:pre-wrap;font-size:12px"></pre></details>';$('#context-preview',root).textContent=JSON.stringify(context,null,2);}
- const consent=$('#ai-consent',root),send=$('#send-message',root);let enabled=false,pending=Boolean(state.pendingChats?.[p.id]);
- state.pendingChats??={};
- const toggle=()=>send.disabled=!enabled||!consent.checked||pending;consent.onchange=()=>{state.aiConsent=consent.checked;toggle();};
- $('#fresh-chat',root).onclick=()=>{state.chats[p.id]=[];state.drafts[p.id]='';render('assistant',root);};
+ if(a){
+  context={source:study.source,analysis_start:a.data.dates[0],analysis_end:a.data.dates.at(-1),starting_weights:Object.fromEntries(a.data.columns.map((c,i)=>[c,a.weights[i]])),rebalance:a.settings.policy,cost_bps:a.settings.fee,periods_per_year:a.settings.ppy,metrics:a.metrics,limitations:'Historical reconstruction, not actual account performance or a forecast. Source labels may be user supplied.'};
+  $('#context',root).innerHTML='<label class="check"><input type="checkbox" id="attach-context">Attach this study summary</label><details><summary>Preview before sharing</summary><pre id="context-preview" style="white-space:pre-wrap;font-size:12px"></pre></details>';
+  $('#context-preview',root).textContent=JSON.stringify(context,null,2);
+ }
+ const consent=$('#ai-consent',root),send=$('#send-message',root),status=$('#chat-status',root);
+ let enabled=false;
+ const toggle=()=>{send.disabled=!enabled||!consent.checked||pendingChats.has(p.id);};
+ consent.onchange=()=>{state.aiConsent=consent.checked;toggle();};
+ $('#fresh-chat',root).onclick=()=>{
+  pendingChats.get(p.id)?.abort();
+  pendingChats.delete(p.id);chatErrors.delete(p.id);
+  state.chats[p.id]=[];state.drafts[p.id]='';
+  render('assistant',root);
+ };
  $('#chat-download',root).onclick=()=>download('assistant_conversation.json',JSON.stringify({character:persona(),conversation:history},null,2));
- $('#chat-form',root).onsubmit=async e=>{e.preventDefault();if(!enabled||!consent.checked||pending)return;const question=message.value.trim();if(!question)return;pending=true;state.pendingChats[p.id]=true;toggle();$('#chat-status',root).className='status';$('#chat-status',root).textContent='Working through your question…';try{const text=await ask({mode:'chat',character:persona(),history:history.slice(-12),question,context:$('#attach-context',root)?.checked?context:null});history.push({role:'user',content:question},{role:'assistant',content:text});if(history.length>40)history.splice(0,history.length-40);state.drafts[p.id]='';if(!signal?.aborted){message.value='';$('#chat-status',root).textContent='';show();}}catch(error){if(!signal?.aborted)errorBox($('#chat-status',root),error);}finally{pending=false;state.pendingChats[p.id]=false;window.dispatchEvent(new CustomEvent('portfolio-chat-update',{detail:p.id}));if(!signal?.aborted)toggle();}};
- const refresh=event=>{if(event.detail!==p.id||signal?.aborted)return;pending=Boolean(state.pendingChats[p.id]);if(!pending){show();}toggle();};window.addEventListener('portfolio-chat-update',refresh);
- enabled=await connected();if(signal?.aborted){window.removeEventListener('portfolio-chat-update',refresh);return;}$('#ai-connection',root).textContent=enabled?'AI connected. Messages are sent only when you choose Send.':'Live AI is not connected yet. The owner must add the server-side API connection. Character customization and the card game still work.';toggle();return ()=>window.removeEventListener('portfolio-chat-update',refresh);
+ function showStatus(){
+  const error=chatErrors.get(p.id);
+  if(error){errorBox(status,error);return;}
+  status.className='status';
+  status.textContent=pendingChats.has(p.id)?'Working through your question…':'';
+ }
+ showStatus();
+ $('#chat-form',root).onsubmit=async e=>{
+  e.preventDefault();
+  if(!enabled||!consent.checked||pendingChats.has(p.id))return;
+  const submitted=message.value,question=submitted.trim();
+  if(!question)return;
+  const request=new AbortController();
+  pendingChats.set(p.id,request);chatErrors.delete(p.id);
+  toggle();showStatus();
+  try{
+   const text=await ask({mode:'chat',character:persona(),history:history.slice(-12),question,context:$('#attach-context',root)?.checked?context:null},request.signal);
+   if(request.signal.aborted)return;
+   history.push({role:'user',content:question},{role:'assistant',content:text});
+   if(history.length>40)history.splice(0,history.length-40);
+   if(state.drafts[p.id]===submitted)state.drafts[p.id]='';
+  }catch(error){
+   if(!request.signal.aborted)chatErrors.set(p.id,error);
+  }finally{
+   if(pendingChats.get(p.id)===request){
+    pendingChats.delete(p.id);
+    window.dispatchEvent(new CustomEvent('portfolio-chat-update',{detail:p.id}));
+   }
+  }
+ };
+ const refresh=event=>{
+  if(event.detail!==p.id||signal?.aborted)return;
+  message.value=state.drafts[p.id]||'';
+  showStatus();show();toggle();
+ };
+ window.addEventListener('portfolio-chat-update',refresh);
+ enabled=await connected();
+ if(signal?.aborted){window.removeEventListener('portfolio-chat-update',refresh);return;}
+ $('#ai-connection',root).textContent=enabled?'AI connected. Messages are sent only when you choose Send.':'Live AI is currently unavailable. The built-in study guide and the portfolio game’s practice scenarios still work.';
+ toggle();
+ return ()=>window.removeEventListener('portfolio-chat-update',refresh);
 }
 async function gameView(root,signal){
  state.game??=deal();const game=state.game;choices(root,()=>render('game',root));
@@ -52,18 +120,20 @@ async function gameView(root,signal){
  }
  const submission=game.submission;
  round.innerHTML='<section class="panel"><span class="pill">'+(submission.on_time?'Plan locked · within 15 minutes':'Plan locked · overtime practice')+'</span><p>Elapsed: '+Math.floor(submission.elapsed_seconds/60)+'m '+submission.elapsed_seconds%60+'s</p><details open><summary>Read your submitted plan</summary><p id="submitted-plan" style="white-space:pre-wrap"></p>'+table(['Company / cash','Allocation'],Object.entries(submission.allocation_percent).map(([name,v])=>[name,v.toFixed(1)+'%']))+'</details><p class="notice" id="game-connection">Checking the AI connection…</p><label class="check"><input id="game-consent" type="checkbox"'+(game.consent?' checked':'')+'>Send this locked plan and its company cards to OpenAI for feedback</label><button id="review-plan" disabled>Ask '+esc(persona().name)+' to review</button><p class="status" id="review-status" role="status"></p><div id="review"></div><div class="inline-actions"><button class="quiet" id="download-round">Download this round</button><button class="quiet" id="new-round">Deal a new round</button></div><p class="muted">A new deal replaces the current round. Download first to keep it. Feedback reviews reasoning and missing evidence, not predicted performance.</p></section>';
+ round.insertAdjacentHTML('beforeend','<div id="game-practice"></div>');
+ mountRoundPractice($('#game-practice',round),game);
  $('#submitted-plan',round).textContent=submission.plan;const consent=$('#game-consent',round),review=$('#review-plan',round);let enabled=false,pending=Boolean(game.pending);
  function show(){if(!game.feedback)return;const display=$('#review',round);display.replaceChildren();const heading=document.createElement('h3'),text=document.createElement('div'),voice=document.createElement('div');heading.textContent=game.feedback.character.name+' · AI review';text.className='chat-message';richText(text,game.feedback.text);display.append(heading,text,voice);speech(voice,game.feedback.text,game.feedback.character);review.hidden=true;}
  const toggle=()=>review.disabled=!enabled||!consent.checked||pending||game.pending;consent.onchange=()=>{game.consent=consent.checked;toggle();};
  review.onclick=async()=>{if(!enabled||!consent.checked||pending||game.pending||game.feedback)return;pending=true;game.pending=true;toggle();const character={...persona()};$('#review-status',round).textContent='Reading your plan…';try{const text=await ask({mode:'game',character,submission});game.feedback={character,text};if(round.isConnected){$('#review-status',round).textContent='Feedback can be mistaken; check claims against reliable evidence.';show();}}catch(error){if(round.isConnected)errorBox($('#review-status',round),error);}finally{pending=false;game.pending=false;window.dispatchEvent(new Event('portfolio-game-update'));if(round.isConnected)toggle();}};
- $('#download-round',round).onclick=()=>download('portfolio_card_round.json',JSON.stringify({submission,feedback:game.feedback},null,2));
- $('#new-round',round).onclick=()=>{state.game=deal();render('game',root);};const refresh=()=>{if(!round.isConnected)return;pending=Boolean(game.pending);show();toggle();};window.addEventListener('portfolio-game-update',refresh);show();enabled=await connected();if(signal?.aborted){window.removeEventListener('portfolio-game-update',refresh);return;}$('#game-connection',round).textContent=enabled?'AI review is available after you consent.':'AI review is not connected yet. Your locked plan can still be downloaded.';toggle();return ()=>window.removeEventListener('portfolio-game-update',refresh);
+ $('#download-round',round).onclick=()=>download('portfolio_card_round.json',JSON.stringify({submission,feedback:game.feedback,practice:game.practice},null,2));
+ $('#new-round',round).onclick=()=>{state.game=deal();render('game',root);};const refresh=()=>{if(!round.isConnected)return;pending=Boolean(game.pending);show();toggle();};window.addEventListener('portfolio-game-update',refresh);show();enabled=await connected();if(signal?.aborted){window.removeEventListener('portfolio-game-update',refresh);return;}$('#game-connection',round).textContent=enabled?'AI review is available after you consent.':'Live AI review is currently unavailable. The practice scenarios below use your locked allocation.';toggle();return ()=>window.removeEventListener('portfolio-game-update',refresh);
 }
 let cleanup=()=>{},version=0;
 export async function render(route,root,{signal:externalSignal}={}){
  const current=++version,signal={get aborted(){return externalSignal?.aborted||current!==version;}};
  cleanup();cleanup=()=>{};if('speechSynthesis' in window)speechSynthesis.cancel();
- root.innerHTML='<h1>'+esc(route==='game'?'Three cards. Fifteen minutes.':'A second pair of questions.')+'</h1>';
+ root.innerHTML='<header class="page-head"><h1>'+esc(route==='game'?'Portfolio game':'AI studio')+'</h1><p>'+esc(route==='game'?'Three company cards, fifteen minutes, and a written investment plan.':'Explore research questions with your chosen teaching character.')+'</p></header>';
  const dispose=await (route==='game'?gameView(root,signal):studio(root,signal))||(()=>{});
  if(signal.aborted){dispose();return ()=>{};}cleanup=dispose;
  return ()=>{dispose();if('speechSynthesis' in window)speechSynthesis.cancel();};
