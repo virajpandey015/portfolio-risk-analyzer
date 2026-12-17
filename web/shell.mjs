@@ -37,7 +37,6 @@ async function navigate(){
  }
 }
 document.querySelector('#motion').onclick=e=>{const paused=document.body.classList.toggle('paused'),button=e.currentTarget,label=paused?'Resume scene motion':'Pause scene motion';button.querySelector('.visually-hidden').textContent=label;button.querySelector('.motion-glyph').textContent=paused?'▷':'Ⅱ';button.title=label;button.setAttribute('aria-pressed',String(paused));};
-let light=0;document.querySelector('#lighting').onclick=e=>{light=(light+1)%3;document.body.classList.toggle('light-warm',light===1);document.body.classList.toggle('light-moon',light===2);e.target.textContent='Room light · '+['Evening','Warm lamp','Moonlit'][light];};
 const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const route=a.hash.slice(2);if(!Object.hasOwn(routeTitles,route))return;const file=moduleFor(route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
 document.addEventListener('pointerover',prewarm,{passive:true});document.addEventListener('focusin',prewarm);
 window.addEventListener('hashchange',navigate);navigate();
