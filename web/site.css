@@ -300,6 +300,7 @@ body.theme-dark #app .research-sidebar input:not([type=checkbox]):not([type=rang
 .home-foot .wordmark{margin-right:auto;font:600 16px Georgia,serif;text-decoration:none;color:#f2e8d1}
 .home-foot a{color:#d9cfb6}
 .home-foot p{flex-basis:100%;margin:8px 0 0;line-height:1.6}
+.home-foot .disclaimer strong{color:#f2e8d1}
 @media(max-width:1000px){.hero{grid-template-columns:1fr;align-content:start;padding-top:96px}.hero h1{font-size:clamp(2.5rem,7.4vw,4rem)}.lab{max-width:560px}.path-grid{grid-template-columns:repeat(2,1fr)}.feature{grid-template-columns:1fr}.feature:nth-child(3) figure{order:0}.faq .wrap{grid-template-columns:1fr}.faq .intro{position:static}.trust ul{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.home-bar{gap:12px}.home-bar nav{display:none}.steps,.path-grid,.trust ul{grid-template-columns:1fr}.closing{background-image:linear-gradient(#0b1d25c7,#0b1d25eb),url(room-small.webp)}.lab-stats{grid-template-columns:1fr 1fr}.lab-stats div:last-child{grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){.home-bar.float{animation:none}.path-card{transition:none}.path-card:hover,.path-card:active{transform:none}}
