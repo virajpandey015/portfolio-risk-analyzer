@@ -13,6 +13,28 @@ OUT = ROOT / "dist"
 WEB = ROOT / "web"
 
 
+def candles(prices,width=18):
+    """Decorative candlestick tile from the demo's first series: ~3-day candles, mirrored so the strip loops seamlessly."""
+    count = 80
+    groups = [prices[i*len(prices)//count:(i+1)*len(prices)//count+1] for i in range(count)]
+    groups += [g[::-1] for g in reversed(groups)]
+    low,high = min(prices),max(prices)
+    y = lambda v: 880-(v-low)/(high-low)*480
+    out,average = [],[]
+    for i,g in enumerate(groups):
+        x,o,c = i*width+width/2,g[0],g[-1]
+        colour = "#3FB68B" if c >= o else "#F07A5A"
+        top,bottom = sorted([y(o),y(c)])
+        out.append(f'<line x1="{x:.0f}" y1="{y(max(g)):.1f}" x2="{x:.0f}" y2="{y(min(g)):.1f}" stroke="{colour}"/>'
+                   f'<rect x="{x-4:.0f}" y="{top:.1f}" width="8" height="{max(bottom-top,1):.1f}" fill="{colour}"/>'
+                   f'<rect x="{x-4:.0f}" y="{1000-abs(c/o-1)*2400:.1f}" width="8" height="{abs(c/o-1)*2400:.1f}" fill="{colour}" opacity=".35"/>')
+        average.append(f'{x:.0f},{y(sum(g)/len(g)):.1f}')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {len(groups)*width} 1000" preserveAspectRatio="none">'
+            + '<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FB68B" stop-opacity=".22"/><stop offset="1" stop-color="#3FB68B" stop-opacity="0"/></linearGradient></defs>'
+            + f'<polygon points="0,1000 {" ".join(average)} {len(groups)*width},1000" fill="url(#a)"/>'
+            + "".join(out) + f'<polyline points="{" ".join(average)}" fill="none" stroke="#3FB68B" stroke-width="2"/></svg>')
+
+
 def build():
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -28,7 +50,7 @@ def build():
     names["demo.json"] = "demo."+revision+".json"
     (assets / names["demo.json"]).write_text(json.dumps(demo,separators=(",",":")))
     image = Image.open(ROOT / "static/art/after-hours-study.png").convert("RGB")
-    for name,width,quality in [("room",1600,72),("room-small",800,67)]:
+    for name,width,quality in [("room",1600,72)]:
         resized = image.copy()
         resized.thumbnail((width,10000),Image.Resampling.LANCZOS)
         temporary = assets / (name+".webp")
@@ -36,6 +58,13 @@ def build():
         digest = hashlib.sha256(temporary.read_bytes()).hexdigest()[:12]
         names[name+".webp"] = name+"."+digest+".webp"
         temporary.rename(assets/names[name+".webp"])
+    # Self-hosted homepage fonts and the backdrop candles, content-hashed like the images.
+    binaries = {p.name:p.read_bytes() for p in sorted((WEB/"fonts").glob("*.woff2"))}
+    binaries["candles.svg"] = candles([row[0] for row in demo["values"]]).encode()
+    for name,body in binaries.items():
+        stem,suffix = name.rsplit(".",1)
+        names[name] = stem+"."+hashlib.sha256(body).hexdigest()[:12]+"."+suffix
+        (assets/names[name]).write_bytes(body)
     def rewrite(text):
         for old,new in names.items():
             text = text.replace(old,new)
@@ -60,8 +89,7 @@ def build():
         "gzip_bytes":len(gzip.compress((assets/filename).read_bytes()))} for name,filename in names.items()}}
     (OUT/"performance-manifest.json").write_text(json.dumps(manifest,indent=2))
     print(json.dumps({"revision":revision,"native_home_gzip_bytes":sum(manifest["assets"][n]["gzip_bytes"] for n in ("site.css","shell.mjs"))+
-        len(gzip.compress((OUT/"index.html").read_bytes())),"desktop_art_bytes":manifest["assets"]["room.webp"]["bytes"],
-        "mobile_art_bytes":manifest["assets"]["room-small.webp"]["bytes"]}))
+        len(gzip.compress((OUT/"index.html").read_bytes())),"desktop_art_bytes":manifest["assets"]["room.webp"]["bytes"]}))
 
 if __name__ == "__main__":
     build()
