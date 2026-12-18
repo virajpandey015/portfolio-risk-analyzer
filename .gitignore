@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local tooling and test output
+node_modules/
+test-results/
+.gstack/
