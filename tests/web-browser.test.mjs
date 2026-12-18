@@ -20,7 +20,7 @@ test('homepage is readable without JavaScript and startup payload is bounded',as
  await page.screenshot({path:results+'/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
- assert.ok(manifest.assets['shell.mjs'].gzip_bytes+manifest.assets['site.css'].gzip_bytes<18000);
+ assert.ok(manifest.assets['shell.mjs'].gzip_bytes+manifest.assets['site.css'].gzip_bytes+manifest.assets['void-field.mjs'].gzip_bytes<20000);
  assert.ok(manifest.assets['room.webp'].bytes<350000);assert.ok(manifest.assets['room-small.webp'].bytes<120000);
  console.log('Payload budgets: '+JSON.stringify({shellGzip:manifest.assets['shell.mjs'].gzip_bytes,cssGzip:manifest.assets['site.css'].gzip_bytes,desktopArt:manifest.assets['room.webp'].bytes,mobileArt:manifest.assets['room-small.webp'].bytes}));
 });
@@ -33,6 +33,7 @@ test('cold homepage and normal research use no external CDN or Python runtime',a
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));
  assert.ok(requests.every(url=>url.startsWith(base)));
+ assert.ok(!requests.some(url=>/room(-small)?\.[a-f0-9]+\.webp/.test(url)));
  await page.getByRole('link',{name:'Tradeoff Lab',exact:true}).click();await page.getByRole('button',{name:'Compare this change'}).waitFor();await page.getByRole('button',{name:'Save tradeoff finding'}).click();
  await page.getByRole('link',{name:'Risk Detective',exact:true}).click();await page.getByRole('button',{name:'Consistency Lens',exact:true}).click();await page.getByRole('button',{name:'Save window finding'}).click();
  await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();await page.getByPlaceholder('Asset, date, note, or assumption').fill('allocation_transfer');
@@ -104,22 +105,30 @@ test('late idle demo loading cannot overwrite a restored study',async()=>{
  await context.close();
 });
 
-test('room animation, rain, pause and reduced-motion remain accessible',async()=>{
- const context=await browser.newContext(),page=await context.newPage();await page.goto(base);
- await page.locator('.train-puff').first().waitFor({state:'attached'});
- assert.equal(await page.locator('.train-puff').count(),5);
- assert.equal(await page.locator('.room-star').count(),4);
- await page.getByRole('button',{name:'Rain at the window · Off',exact:true}).click();
- assert.equal(await page.getByRole('button',{name:'Rain at the window · On',exact:true}).getAttribute('aria-pressed'),'true');
- assert.equal(await page.locator('.window-rain').evaluate(el=>getComputedStyle(el).display),'block');
- await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
- assert.equal(await page.locator('.scene img').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
- assert.equal(await page.locator('.train-puff').first().evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+test('the market void changes continuously, pauses, and honours reduced motion',async()=>{
+ const context=await browser.newContext({viewport:{width:800,height:600}}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base);
+ const canvas=page.locator('#stock-void'),pause=page.getByRole('button',{name:'Pause scene motion',exact:true});
+ await pause.waitFor();
+ const frame=await canvas.evaluate(el=>el.toDataURL());
+ await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,frame);
+ await pause.click();
+ const paused=await canvas.evaluate(el=>el.toDataURL());
+ await page.waitForTimeout(250);
+ assert.equal(await canvas.evaluate(el=>el.toDataURL()),paused);
+ await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();
+ await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,paused);
  await page.emulateMedia({reducedMotion:'reduce'});
- assert.equal(await page.locator('.train-puff').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+ await page.getByRole('button',{name:'Background motion off (reduced motion)',exact:true}).waitFor();
+ const reduced=await canvas.evaluate(el=>el.toDataURL());
+ await page.waitForTimeout(250);
+ assert.equal(await canvas.evaluate(el=>el.toDataURL()),reduced);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);
  await context.close();
 });
+
 
 test('replay date navigation and scoped draft notes survive leaving the view',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
@@ -200,7 +209,7 @@ test('integrated paper UI keeps notes optional and replay steady in dark mode',a
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
  await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
- assert.equal(await page.locator('.scene img').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+ assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');
  await page.getByRole('link',{name:'Try the demo →'}).first().click();
  await page.locator('.analyst-note').waitFor();
  assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
