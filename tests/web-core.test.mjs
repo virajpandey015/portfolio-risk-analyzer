@@ -5,6 +5,8 @@ import {strictJSON} from '../web/workspaces.mjs';
 import {deal,pick,submit,companies,profile} from '../web/characters.mjs';
 import {simulate} from '../web/simulation-worker.mjs';
 import coach,{validateBody} from '../api/coach.mjs';
+import {study,chart,mixFor} from '../web/home-lab.mjs';
+import {readFileSync} from 'node:fs';
 
 test('hand calculations, initial loss drawdown, fees and constant ratios',()=>{
  const m=metrics([.1,-.1],252,.04,.95);assert.ok(Math.abs(m.total_return+.01)<1e-12);assert.ok(Math.abs(m.max_drawdown+.1)<1e-12);
@@ -270,4 +272,15 @@ test('one-day shock contributions reconcile and a total loss stops at zero',asyn
  assert.ok(Math.abs(result.dollars.reduce((a,b)=>a+b,0)-result.impact)<1e-9);
  assert.equal(shockOutcome([1,1,1],[-1,-1,-1],10000).ending,0);
  assert.throws(()=>shockOutcome([.6,.4],[-1.1,0],10000),/between/);
+});
+
+test('homepage lab snapshot matches the engine on the demo prices',()=>{
+ const [head,...rows]=readFileSync(new URL('../examples/synthetic_prices.csv',import.meta.url),'utf8').trim().split('\n').map(line=>line.split(','));
+ const data={columns:head.slice(1),dates:rows.map(r=>r[0]),values:rows.map(r=>r.slice(1).map(Number))};
+ assert.deepEqual(mixFor(60),[.4,.2,.3,.1]);
+ const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8'),r=study(data,60);
+ // Stale snapshot? Paste chart(study(data,60)) into the lab <svg> and update the three stats in web/index.html.
+ assert.ok(html.includes(chart(r)),'lab chart snapshot is stale');
+ for(const v of [r.end,r.drop,r.top])assert.ok(html.includes('>'+v+'</dd>'),v+' missing from the homepage');
+ assert.deepEqual([r.end,r.drop,r.top],['$9,571','−13.8%','Equity · 58%']);
 });

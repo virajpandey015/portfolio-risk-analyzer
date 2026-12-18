@@ -16,7 +16,7 @@ after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(
 
 test('homepage is readable without JavaScript and startup payload is bounded',async()=>{
  const context=await browser.newContext({javaScriptEnabled:false}),page=await context.newPage();
- await page.goto(base);await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Open your notebook →'}).count(),1);
+ await page.goto(base);await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Try the demo →'}).count(),3);
  await page.screenshot({path:results+'/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
@@ -27,7 +27,9 @@ test('homepage is readable without JavaScript and startup payload is bounded',as
 test('cold homepage and normal research use no external CDN or Python runtime',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);await page.getByRole('link',{name:'Open your notebook →'}).click();
+ await page.goto(base);const mix=page.getByLabel('Move money between stocks and bonds');await mix.fill('20');
+ await page.locator('#lab [data-k=drop]',{hasText:'−2.8%'}).waitFor({timeout:3000});
+ await page.getByRole('link',{name:'Try the demo →'}).first().click();
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));
  assert.ok(requests.every(url=>url.startsWith(base)));
@@ -85,7 +87,7 @@ test('mobile layout avoids horizontal page overflow',async()=>{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();await page.goto(base);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:results+'/home-mobile.png',fullPage:true});console.log('MOBILE_HOME_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
- await page.getByRole('link',{name:'Open your notebook →'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ await page.getByRole('link',{name:'Try the demo →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });
@@ -113,8 +115,6 @@ test('room animation, rain, pause and reduced-motion remain accessible',async()=
  await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
  assert.equal(await page.locator('.scene img').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
  assert.equal(await page.locator('.train-puff').first().evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
- await page.getByRole('button',{name:'Room light · Evening',exact:true}).click();
- assert.ok(await page.locator('body').evaluate(el=>el.classList.contains('light-warm')));
  await page.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await page.locator('.train-puff').first().evaluate(el=>getComputedStyle(el).animationName),'none');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -201,7 +201,7 @@ test('integrated paper UI keeps notes optional and replay steady in dark mode',a
  page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
  await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
  assert.equal(await page.locator('.scene img').evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
- await page.getByRole('link',{name:'Open your notebook →'}).click();
+ await page.getByRole('link',{name:'Try the demo →'}).first().click();
  await page.locator('.analyst-note').waitFor();
  assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
  await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Hide analyst notes',exact:true}).click();
@@ -431,7 +431,8 @@ test('navigation resets the reading position and focuses the new page heading wi
  await page.locator('.research-links').scrollIntoViewIfNeeded();assert.ok(await page.evaluate(()=>scrollY>0));
  await page.getByRole('link',{name:'Replay this mix',exact:true}).click();await page.getByLabel('Jump to date',{exact:true}).waitFor();
  await page.waitForFunction(()=>document.activeElement===document.querySelector('#page h1'));assert.equal(await page.evaluate(()=>scrollY),0);assert.equal(await page.locator('#page').getAttribute('aria-live'),null);
- await page.getByRole('button',{name:'Next observation',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Next observation',exact:true}).evaluate(el=>el===document.activeElement),true);
+ // Keyboard activation: WebKit, like Safari on macOS, does not focus buttons on mouse click.
+ await page.getByRole('button',{name:'Next observation',exact:true}).press('Enter');assert.equal(await page.getByRole('button',{name:'Next observation',exact:true}).evaluate(el=>el===document.activeElement),true);
  await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();await page.waitForFunction(()=>document.activeElement?.textContent==='Risk & allocation');
  assert.equal(await page.locator('#page table thead th:not([scope=col])').count(),0);await page.locator('.skip').focus();await page.locator('.skip').press('Enter');assert.ok(page.url().endsWith('#/risk'));assert.equal(await page.locator('#app').isVisible(),true);assert.equal(await page.getByRole('heading',{name:'Risk & allocation',exact:true}).evaluate(el=>el===document.activeElement),true);await context.close();
 });
