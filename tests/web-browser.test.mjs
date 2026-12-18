@@ -16,7 +16,7 @@ after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(
 
 test('homepage is readable without JavaScript and startup payload is bounded',async()=>{
  const context=await browser.newContext({javaScriptEnabled:false}),page=await context.newPage();
- await page.goto(base);await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Try the demo →'}).count(),3);
+ await page.goto(base);await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Try the demo →'}).count(),3);
  await page.screenshot({path:results+'/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
@@ -111,8 +111,15 @@ test('the market void changes continuously, pauses, and honours reduced motion',
  await page.goto(base);
  const canvas=page.locator('#stock-void'),pause=page.getByRole('button',{name:'Pause scene motion',exact:true});
  await pause.waitFor();
- const frame=await canvas.evaluate(el=>el.toDataURL());
- await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,frame);
+ const changedPixels=await canvas.evaluate(async el=>{
+  const ctx=el.getContext('2d'),initial=ctx.getImageData(0,0,el.width,el.height).data;
+  await new Promise(resolve=>setTimeout(resolve,1200));
+  const later=ctx.getImageData(0,0,el.width,el.height).data;
+  let changed=0;
+  for(let i=3;i<initial.length;i+=4)if(Math.abs(initial[i]-later[i])>32)changed++;
+  return changed;
+ });
+ assert.ok(changedPixels>200,'Many visible chart pixels should move or fade within a second.');
  await pause.click();
  const paused=await canvas.evaluate(el=>el.toDataURL());
  await page.waitForTimeout(250);
@@ -120,10 +127,12 @@ test('the market void changes continuously, pauses, and honours reduced motion',
  await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();
  await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,paused);
  await page.emulateMedia({reducedMotion:'reduce'});
- await page.getByRole('button',{name:'Background motion off (reduced motion)',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Play scene motion (reduced motion)',exact:true}).waitFor();
  const reduced=await canvas.evaluate(el=>el.toDataURL());
  await page.waitForTimeout(250);
  assert.equal(await canvas.evaluate(el=>el.toDataURL()),reduced);
+ await page.getByRole('button',{name:'Play scene motion (reduced motion)',exact:true}).click();
+ await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,reduced);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);
  await context.close();

@@ -168,7 +168,7 @@ The Ready to apply preview shows the validated normalized allocation where amoun
 
 The branch uses softer ivory surfaces, muted green accents, quieter table and chart framing, rounded controls, and more consistent spacing. Metrics and charts do not animate into place on every calculation update. Navigation and focus outlines remain native, and reduced-motion preferences disable decorative animation.
 
-The native homepage uses a continuous dark background with softly glowing, invented stock trends. Each path fades in and out independently; the animation pauses when the notebook or another tab is active. The pause control and reduced-motion preference stop the field. The original illustrated window remains available in the classic Python notebook.
+The native homepage uses a continuous dark background with softly glowing, invented stock trends. Each path traces across the void, drifts and fades over a few seconds before a fresh random path takes its place. Animation stops when the notebook or another tab is active. The pause control stops the field. Reduced motion starts with a still field and offers an explicit Play motion control. The original illustrated window remains available in the classic Python notebook.
 
 ## Homepage research paths
 
