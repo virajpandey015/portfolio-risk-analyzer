@@ -5,7 +5,7 @@ import {strictJSON} from '../web/workspaces.mjs';
 import {deal,pick,submit,companies,profile} from '../web/characters.mjs';
 import {simulate} from '../web/simulation-worker.mjs';
 import coach,{validateBody} from '../api/coach.mjs';
-import {study,chart,mixFor} from '../web/home-lab.mjs';
+import {study,views,mixFor} from '../web/home-lab.mjs';
 import {readFileSync} from 'node:fs';
 
 test('hand calculations, initial loss drawdown, fees and constant ratios',()=>{
@@ -274,13 +274,24 @@ test('one-day shock contributions reconcile and a total loss stops at zero',asyn
  assert.throws(()=>shockOutcome([.6,.4],[-1.1,0],10000),/between/);
 });
 
-test('homepage lab snapshot matches the engine on the demo prices',()=>{
+test('homepage snapshot and sample figures match the engine on the demo prices',()=>{
  const [head,...rows]=readFileSync(new URL('../examples/synthetic_prices.csv',import.meta.url),'utf8').trim().split('\n').map(line=>line.split(','));
  const data={columns:head.slice(1),dates:rows.map(r=>r[0]),values:rows.map(r=>r.slice(1).map(Number))};
  assert.deepEqual(mixFor(60),[.4,.2,.3,.1]);
  const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8'),r=study(data,60);
- // Stale snapshot? Paste chart(study(data,60)) into the lab <svg> and update the three stats in web/index.html.
- assert.ok(html.includes(chart(r)),'lab chart snapshot is stale');
- for(const v of [r.end,r.drop,r.top])assert.ok(html.includes('>'+v+'</dd>'),v+' missing from the homepage');
- assert.deepEqual([r.end,r.drop,r.top],['$9,571','−13.8%','Equity · 58%']);
+ // Stale snapshot? Paste views.overview(study(data,60)) into #pw-panel and recheck the card and method figures in web/index.html.
+ assert.ok(html.includes(views.overview(r)),'product window snapshot is stale');
+ assert.deepEqual([r.end,r.drop,r.growth,r.low,r.top],['$9,571','−13.8%','−4.3%','$9,370','Equity · 58%']);
+ const usd=v=>(v<0?'−':'+')+'$'+Math.round(Math.abs(v)).toLocaleString('en-US'),stocks=r.by[0]+r.by[1],rest=r.by[2]+r.by[3];
+ const peak=10000*r.wealth[r.peak],trough=10000*r.wealth[r.trough];
+ assert.equal(Math.round(stocks+rest),Math.round(trough-peak));
+ for(const v of [usd(stocks),usd(rest),usd(r.shocks[0][1]),usd(trough-peak),'$'+Math.round(peak).toLocaleString('en-US'),'$'+Math.round(trough).toLocaleString('en-US'),'Not by year end'])assert.ok(html.includes(v),v+' missing from the homepage');
+ assert.equal(r.recovery,null);assert.deepEqual([r.dates[r.peak],r.dates[r.trough]],['2022-09-22','2022-12-14']);
+ // Hand-typed figures: the ticker's drawdown and the backdrop's price axis (same scale as candles() in web/build.py).
+ assert.ok(html.includes('Max drawdown '+r.drop),'ticker drawdown is stale');
+ const first=data.values.map(row=>row[0]),low=Math.min(...first),high=Math.max(...first);
+ // The axis is 235vh tall, so a label at y% sits at y*2.35vh; it runs down to a 0.00 baseline.
+ const labels=[...html.matchAll(/<text x="100%" y="([\d.]+)%" dx="-24" dy="-7">([\d.]+)</g)].map(m=>[Number(m[1])*2.35,Number(m[2])]);
+ assert.ok(labels.length>10&&labels.at(-1)[1]===0,'axis should end at 0.00');
+ for(const [vh,label] of labels)assert.ok(Math.abs(label-Math.max(0,low+(880-10*vh)/480*(high-low)))<0.011,'axis label '+label+' at '+vh.toFixed(1)+'vh is stale');
 });

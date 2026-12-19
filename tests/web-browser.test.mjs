@@ -16,13 +16,13 @@ after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(
 
 test('homepage is readable without JavaScript and startup payload is bounded',async()=>{
  const context=await browser.newContext({javaScriptEnabled:false}),page=await context.newPage();
- await page.goto(base);await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Try the demo →'}).count(),3);
+ await page.goto(base);await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Try the demo →'}).count(),1);assert.equal(await page.locator('#lab [data-k=drop]').innerText(),'−13.8%');assert.equal(await page.getByRole('tablist').isVisible(),false);
  await page.screenshot({path:results+'/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
  assert.ok(manifest.assets['shell.mjs'].gzip_bytes+manifest.assets['site.css'].gzip_bytes+manifest.assets['void-field.mjs'].gzip_bytes<20000);
- assert.ok(manifest.assets['room.webp'].bytes<350000);assert.ok(manifest.assets['room-small.webp'].bytes<120000);
- console.log('Payload budgets: '+JSON.stringify({shellGzip:manifest.assets['shell.mjs'].gzip_bytes,cssGzip:manifest.assets['site.css'].gzip_bytes,desktopArt:manifest.assets['room.webp'].bytes,mobileArt:manifest.assets['room-small.webp'].bytes}));
+ assert.ok(manifest.assets['room.webp'].bytes<350000);
+ console.log('Payload budgets: '+JSON.stringify({shellGzip:manifest.assets['shell.mjs'].gzip_bytes,cssGzip:manifest.assets['site.css'].gzip_bytes,desktopArt:manifest.assets['room.webp'].bytes}));
 });
 test('cold homepage and normal research use no external CDN or Python runtime',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
@@ -87,10 +87,10 @@ test('card timer and draft survive navigation; failed review preserves locked pl
 test('mobile layout avoids horizontal page overflow',async()=>{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();await page.goto(base);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:results+'/home-mobile.png',fullPage:true});console.log('MOBILE_HOME_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
+ await page.screenshot({path:results+'/home-mobile.png',fullPage:true});
  await page.getByRole('link',{name:'Try the demo →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
+ await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });
 
 test('late idle demo loading cannot overwrite a restored study',async()=>{
@@ -138,6 +138,28 @@ test('the market void changes continuously, pauses, and honours reduced motion',
  await context.close();
 });
 
+
+
+test('homepage product window, motion and fonts stay local and accessible',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),fonts=[],errors=[];
+ page.on('request',r=>{if(r.resourceType()==='font')fonts.push(r.url());});page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
+ const tabs=page.getByRole('tablist',{name:'Workspace views'});await tabs.waitFor();
+ await tabs.getByRole('tab',{name:'Risk Detective'}).click();await page.locator('#pw-panel',{hasText:'Not by year end'}).waitFor();
+ await page.keyboard.press('ArrowRight');assert.equal(await tabs.getByRole('tab',{name:'Stress lab'}).getAttribute('aria-selected'),'true');
+ await page.locator('#pw-panel',{hasText:'Stocks fall 20%'}).waitFor();
+ await tabs.getByRole('tab',{name:'Overview'}).click();const chart=page.locator('#pw-panel .lab-chart');await chart.scrollIntoViewIfNeeded();
+ const box=await chart.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ const tip=page.locator('#pw-panel .lab-tip.on');await tip.waitFor();const tb=await tip.boundingBox();
+ assert.match(await tip.textContent(),/^\d{1,2} [A-Z][a-z]{2} 2022 · \$\d{1,2},\d{3}$/);assert.ok(tb.x>=box.x-1&&tb.x+tb.width<=box.x+box.width+1&&tb.y>=box.y-1,'crosshair label sits outside the chart');
+ await page.mouse.move(0,0);await tip.waitFor({state:'hidden'});
+ await page.evaluate(()=>document.fonts.ready);assert.ok(fonts.length>0&&fonts.every(url=>url.startsWith(base)&&url.endsWith('.woff2')));
+ assert.equal(await page.locator('.lp-tape > div').evaluate(el=>getComputedStyle(el).animationName),'lp-mq');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ for(const selector of ['.lp-tape > div','.lp-w > span','.lp-needle'])assert.equal(await page.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),'none');
+ assert.equal(await page.locator('.lp-candles').first().evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);await context.close();
+});
 
 test('replay date navigation and scoped draft notes survive leaving the view',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
@@ -217,8 +239,6 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
 test('integrated paper UI keeps notes optional and replay steady in dark mode',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
- await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
- assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');
  await page.getByRole('link',{name:'Try the demo →'}).first().click();
  await page.locator('.analyst-note').waitFor();
  assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);

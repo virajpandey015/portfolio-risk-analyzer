@@ -51,12 +51,13 @@ function warmNotebook(){
  if(home.hidden||document.visibilityState!=='visible'||connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
  import('./research.mjs').then(module=>module.preload()).catch(()=>{});
 }
+const lpNav=document.querySelector('.lp-nav'),lpAxis=document.querySelector('.lp-axis');
+// The nav turns solid once you scroll; the backdrop's price axis pans down with the page and ends at its 0.00 baseline.
+if(lpNav){let queued=false;const onScroll=()=>{queued=false;lpNav.classList.toggle('lp-top',scrollY<24);const room=document.documentElement.scrollHeight-innerHeight;if(lpAxis)lpAxis.style.transform='translateY('+(-135*(room>0?Math.min(1,scrollY/room):0)).toFixed(2)+'vh)';};
+ onScroll();addEventListener('scroll',()=>{if(!queued){queued=true;requestAnimationFrame(onScroll);}},{passive:true});addEventListener('resize',onScroll);}
 function mountLab(){import('./home-lab.mjs').then(module=>module.mount(document.querySelector('#lab'))).catch(()=>{});}
 function scheduleWarmup(){mountLab();if('requestIdleCallback' in window)requestIdleCallback(warmNotebook,{timeout:1200});else setTimeout(warmNotebook,300);}
-// The bar floats once the headline has scrolled under it.
-const bar=document.querySelector('.home-bar');new IntersectionObserver(([entry])=>bar.classList.toggle('float',!entry.isIntersecting&&entry.boundingClientRect.top<0),{rootMargin:'-64px 0px 0px'}).observe(document.querySelector('.hero h1'));
 if(document.readyState==='complete')scheduleWarmup();else window.addEventListener('load',scheduleWarmup,{once:true});
-
 
 document.querySelector('#notes').onclick=e=>{const hidden=document.body.classList.toggle('hide-notes');e.currentTarget.textContent=hidden?'Show analyst notes':'Hide analyst notes';e.currentTarget.setAttribute('aria-pressed',String(hidden));};
 
