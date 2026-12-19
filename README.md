@@ -204,6 +204,6 @@ Live answers require an owner-managed OpenAI API connection and explicit user co
 
 ## Shared live website and Varun’s interface improvements
 
-Both collaborators can push directly to `codex-deployments`; successful production builds automatically update https://portfolio-notebook-lab.vercel.app/. Pull the latest branch before starting. Work in `web/` for the fast public interface and `api/` for server endpoints. Python interface changes appear in the optional `/classic/` notebook. Other branches keep preview builds until their changes are integrated here.
+Both collaborators can push directly to `viraj-work`; successful production builds automatically update https://portfolio-notebook-lab.vercel.app/. Pull the latest branch before starting. Work in `web/` for the fast public interface and `api/` for server endpoints. Python interface changes appear in the optional `/classic/` notebook. Other branches keep preview builds until their changes are integrated here.
 
 Varun’s earlier paper-card design, sans-serif section labels and numbers, calmer button interactions, readable dark-mode controls/tables/charts, true minus and currency formatting, mobile navigation and metric layout, and fixed-frame replay are integrated into the native website. The original Python presentation and replay improvements are retained in the full notebook, alongside the newer research, import, AI and game tools. Analyst notes are calculated from study data; they are not AI responses or advice.

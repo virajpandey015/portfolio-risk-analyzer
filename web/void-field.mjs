@@ -102,6 +102,7 @@ export function mountVoid(home){
   cancelAnimationFrame(frame);frame=0;previous=0;elapsed=0;
   if(active())frame=requestAnimationFrame(tick);
   const off=stopped();
+  home.classList.toggle('scene-paused',paused);
   button.setAttribute('aria-pressed',String(off));
   button.setAttribute('aria-label',off?(reduce.matches&&!overrideReduced?'Play scene motion (reduced motion)':'Resume scene motion'):'Pause scene motion');
   button.querySelector('.motion-label').textContent=off?'Play motion':'Pause motion';
