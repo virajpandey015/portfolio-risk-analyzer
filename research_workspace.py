@@ -199,7 +199,7 @@ def study_card(result, weights, settings, name, notes):
             f'<p>Starting value: {settings["initial_value"]:,.2f}. Rebalancing: {escape(settings["rebalance"])}. Costs: {settings["cost_bps_per_dollar_traded"]:g} bps per dollar traded.</p>'
             f'<table><thead><tr><th>Asset</th><th>Starting weight</th></tr></thead><tbody>{rows}</tbody></table>'
             f'<h2>My research notes</h2><pre>{escape(notes or "No notes recorded.")}</pre>'
-            '<p>Historical reconstruction, not actual account performance or a forecast. Synthetic examples use invented data. This card is a summary; the research pack contains detailed assumptions and observations.</p></body></html>')
+            '<p>Historical reconstruction, not actual account performance or a forecast. Synthetic examples use sample data. This card is a summary; the research pack contains detailed assumptions and observations.</p></body></html>')
 
 
 def save_panel(prices, result, weights, settings, compare):

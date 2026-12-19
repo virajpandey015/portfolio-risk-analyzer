@@ -20,7 +20,7 @@ test('homepage is readable without JavaScript and startup payload is bounded',as
  await page.screenshot({path:results+'/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
- assert.ok(manifest.assets['shell.mjs'].gzip_bytes+manifest.assets['site.css'].gzip_bytes<18000);
+ assert.ok(manifest.assets['shell.mjs'].gzip_bytes+manifest.assets['site.css'].gzip_bytes+manifest.assets['void-field.mjs'].gzip_bytes<20000);
  assert.ok(manifest.assets['room.webp'].bytes<350000);
  console.log('Payload budgets: '+JSON.stringify({shellGzip:manifest.assets['shell.mjs'].gzip_bytes,cssGzip:manifest.assets['site.css'].gzip_bytes,desktopArt:manifest.assets['room.webp'].bytes}));
 });
@@ -33,6 +33,7 @@ test('cold homepage and normal research use no external CDN or Python runtime',a
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));
  assert.ok(requests.every(url=>url.startsWith(base)));
+ assert.ok(!requests.some(url=>/room(-small)?\.[a-f0-9]+\.webp/.test(url)));
  await page.getByRole('link',{name:'Tradeoff Lab',exact:true}).click();await page.getByRole('button',{name:'Compare this change'}).waitFor();await page.getByRole('button',{name:'Save tradeoff finding'}).click();
  await page.getByRole('link',{name:'Risk Detective',exact:true}).click();await page.getByRole('button',{name:'Consistency Lens',exact:true}).click();await page.getByRole('button',{name:'Save window finding'}).click();
  await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();await page.getByPlaceholder('Asset, date, note, or assumption').fill('allocation_transfer');
@@ -86,10 +87,10 @@ test('card timer and draft survive navigation; failed review preserves locked pl
 test('mobile layout avoids horizontal page overflow',async()=>{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();await page.goto(base);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:results+'/home-mobile.png',fullPage:true});console.log('MOBILE_HOME_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));
+ await page.screenshot({path:results+'/home-mobile.png',fullPage:true});
  await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});console.log('MOBILE_WORKSPACE_PREVIEW:'+ (await page.screenshot({type:'jpeg',quality:65})).toString('base64'));await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
+ await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});await page.getByRole('button',{name:'Research controls',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });
 
 test('late idle demo loading cannot overwrite a restored study',async()=>{
@@ -103,6 +104,41 @@ test('late idle demo loading cannot overwrite a restored study',async()=>{
  assert.ok((await page.locator('.source').innerText()).includes('Restored study test'));assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
  await context.close();
 });
+
+test('the market void changes continuously, pauses, and honours reduced motion',async()=>{
+ const context=await browser.newContext({viewport:{width:800,height:600}}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base);
+ const canvas=page.locator('#stock-void'),pause=page.getByRole('button',{name:'Pause scene motion',exact:true});
+ await pause.waitFor();
+ const changedPixels=await canvas.evaluate(async el=>{
+  const ctx=el.getContext('2d'),initial=ctx.getImageData(0,0,el.width,el.height).data;
+  await new Promise(resolve=>setTimeout(resolve,1200));
+  const later=ctx.getImageData(0,0,el.width,el.height).data;
+  let changed=0;
+  for(let i=3;i<initial.length;i+=4)if(Math.abs(initial[i]-later[i])>32)changed++;
+  return changed;
+ });
+ assert.ok(changedPixels>200,'Many visible chart pixels should move or fade within a second.');
+ await pause.click();
+ const paused=await canvas.evaluate(el=>el.toDataURL());
+ await page.waitForTimeout(250);
+ assert.equal(await canvas.evaluate(el=>el.toDataURL()),paused);
+ await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();
+ await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,paused);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.getByRole('button',{name:'Play scene motion (reduced motion)',exact:true}).waitFor();
+ const reduced=await canvas.evaluate(el=>el.toDataURL());
+ await page.waitForTimeout(250);
+ assert.equal(await canvas.evaluate(el=>el.toDataURL()),reduced);
+ await page.getByRole('button',{name:'Play scene motion (reduced motion)',exact:true}).click();
+ await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,reduced);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);
+ await context.close();
+});
+
+
 
 test('homepage product window, motion and fonts stay local and accessible',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),fonts=[],errors=[];

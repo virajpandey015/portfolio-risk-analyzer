@@ -23,7 +23,7 @@ The default example contains **invented assets and synthetic prices**, not actua
 
 ## Workflow
 
-Choose **Enter the lab** on the full-screen window homepage. The sidebar’s **Window view** button returns to the scenery while retaining your current working session. Pause the scene from the homepage if preferred.
+Choose **Enter the lab** on the dark animated homepage. The sidebar’s **Window view** button returns to the scenery while retaining your current working session. Pause the scene from the homepage if preferred.
 
 1. **Choose data.** Demo, market history, or a CSV. Choose a 252-observation weekday calendar or a 365-observation every-day calendar.
 2. **Enter holdings.** Percentages or position values. Entries are explicitly scaled proportionally to a fully invested, long-only allocation. Position values determine starting capital. Currency is a display label; no FX conversion occurs.
@@ -168,18 +168,11 @@ The Ready to apply preview shows the validated normalized allocation where amoun
 
 The branch uses softer ivory surfaces, muted green accents, quieter table and chart framing, rounded controls, and more consistent spacing. Metrics and charts do not animate into place on every calculation update. Navigation and focus outlines remain native, and reduced-motion preferences disable decorative animation.
 
-The homepage adds low-intensity starlight and drifting motes to its existing train smoke, tea steam, cloud drift, and lamp glow. Smoke and ambient details remain anchored to the artwork's crop/pan plane. Motion is deliberately slow; nothing blinks rapidly or plays sound. Pause stops the scene, and a session-only room-light button cycles Evening, Warm lamp, and Moonlit artwork grades without changing portfolio data or calculations. Smaller headings and a two-column ambience-control row leave more room on narrow or short screens.
+The native homepage uses a continuous dark background with softly glowing, invented stock trends. Each path traces across the void, drifts and fades over a few seconds before a fresh random path takes its place. Animation stops when the notebook or another tab is active. The pause control stops the field. Reduced motion starts with a still field and offers an explicit Play motion control. The original illustrated window remains available in the classic Python notebook.
 
-Browser checks cover the mobile notebook, navigation, motion settings, and reduced-motion rendering in Chromium, Firefox, and WebKit.
+## Homepage research paths
 
-## Homepage research paths and optional rain
-
-The illustrated cover carries a live lab card: a stocks/bonds slider replays the invented demo through the same engine as the notebook (`web/home-lab.mjs`, loaded after first paint; a static snapshot shows without JavaScript and is checked by `tests/web-core.test.mjs`). Below it come why it matters, how it works, four keyboard-accessible entry cards (Time Machine, Risk Detective, AI studio, Portfolio game), trust notes, an FAQ and a closing call to action. The entry cards preserve the current data source and allocation. A fresh notebook starts with the explicitly labeled invented demo. Overview also links directly to replay, investigation, and export.
-
-A session-only **Rain at the window** option adds sparse decorative streaks inside the artwork's window region. A faint sky trail appears occasionally, alongside the existing smoke, steam, stars, and drifting motes. Both follow the scene pause control and reduced-motion preference. Rain does not represent live weather or portfolio risk. There are no new audio, external media, or tracking requests.
-
-As with the previous visual pass, branch tests verify behavior and regression checks; browser tools are still unavailable for device-level visual review. The branch preview is not yet connected to hosting.
-
+The homepage carries a live lab card: a stocks/bonds slider replays the invented demo through the same engine as the notebook (`web/home-lab.mjs`, loaded after first paint; a static snapshot shows without JavaScript and is checked by `tests/web-core.test.mjs`). It also includes four entry cards, research examples, an explanation of the tools, and an FAQ.
 
 ### Consistency Lens
 Inside Risk Detective, the Consistency lens shows a monthly return calendar and rolling-window evidence. Monthly cells compound available daily portfolio returns, including modeled rebalancing costs; missing months remain blank and sample-edge months may be partial. Calendar completeness is not certified.
@@ -209,8 +202,10 @@ In the game, reveal three of ten randomly dealt company cards, allocate an imagi
 Live answers require an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Drafts, chats, customizations, and rounds are session-only; downloads preserve them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.
 
 
-## Shared live website and Varun’s interface improvements
+## Shared live website and collaborator updates
 
-Both collaborators can push directly to `codex-deployments`; successful production builds automatically update https://portfolio-notebook-lab.vercel.app/. Pull the latest branch before starting. Work in `web/` for the fast public interface and `api/` for server endpoints. Python interface changes appear in the optional `/classic/` notebook. Other branches keep preview builds until their changes are integrated here.
+The public website is https://portfolio-notebook-lab.vercel.app/. Viraj and Codex push to `viraj-work`; Varun and Claude push to `varun-work`. Pull and merge the latest `main` into your working branch before editing. On either push, GitHub automatically combines the current branches, builds and tests the website, and updates `main`. Vercel publishes the successful production build to the public URL. The Public Vercel browser check verifies the published revision.
+
+If GitHub reports conflicting edits or failed tests, resolve the failure and push again. The workflow also checks for outstanding updates every 30 minutes. Work in `web/` for the fast public interface and `api/` for server endpoints. Python interface changes appear in the optional `/classic/` notebook.
 
 Varun’s earlier paper-card design, sans-serif section labels and numbers, calmer button interactions, readable dark-mode controls/tables/charts, true minus and currency formatting, mobile navigation and metric layout, and fixed-frame replay are integrated into the native website. The original Python presentation and replay improvements are retained in the full notebook, alongside the newer research, import, AI and game tools. Analyst notes are calculated from study data; they are not AI responses or advice.

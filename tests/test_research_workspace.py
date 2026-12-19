@@ -10,7 +10,7 @@ from research_workspace import dump_workspace, load_workspace, apply_workspace, 
 
 def sample():
     prices = demo_prices().iloc[:300]
-    settings = {"source":"Synthetic demo · invented assets","initial_value":23000.,"currency":"EUR",
+    settings = {"source":"Synthetic demo · sample assets","initial_value":23000.,"currency":"EUR",
                 "periods_per_year":252,"rebalance":"Monthly","cost_bps_per_dollar_traded":7.,
                 "annual_risk_free":.0325,"loss_confidence":.9,
                 "analysis_start":str(prices.index[20].date()),"analysis_end":str(prices.index[-1].date())}

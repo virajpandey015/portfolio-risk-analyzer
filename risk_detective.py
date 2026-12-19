@@ -93,7 +93,7 @@ def _line_chart(a, b, title, rebased=False):
 def render_detective(result, weights, value, settings, context_id):
     st.subheader("Risk Detective")
     st.write("Open a case. Follow the money. Then test an idea on a later slice of history.")
-    st.caption("Historical arithmetic explains which holdings contributed, not why markets moved. Demo cases use invented prices. No allocation is recommended, optimized, or guaranteed.")
+    st.caption("Historical arithmetic explains which holdings contributed, not why markets moved. Demo cases use sample prices. No allocation is recommended, optimized, or guaranteed.")
     key = sha256(json.dumps({**settings, "weights": list(map(float, weights))}, sort_keys=True).encode()).hexdigest()[:16]
     a, impacts = replay_frame(result.asset_returns, weights, settings["rebalance"], settings["cost_bps_per_dollar_traded"], value, result.prices.index[0])
     equal = np.repeat(1/len(weights), len(weights))

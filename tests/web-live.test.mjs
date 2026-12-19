@@ -20,14 +20,16 @@ test('public release loads anonymously without browser Python',async()=>{
  }
  assert.equal(deployed,expected,'The public address did not move to this release.');
  const response=await fetch(config.url),html=await response.text();
- console.log('Anonymous HTTP check: '+JSON.stringify({status:response.status,redirected:response.redirected,hostname:new URL(response.url).hostname,native:html.includes('A LITTLE ROOM TO THINK'),title:html.match(/<title[^>]*>([^<]*)/i)?.[1],stlite:html.includes('@stlite/browser'),contentType:response.headers.get('content-type'),cache:response.headers.get('x-vercel-cache'),bytes:html.length,snippet:html.slice(0,240)}));
+ console.log('Anonymous HTTP check: '+JSON.stringify({status:response.status,redirected:response.redirected,hostname:new URL(response.url).hostname,native:html.includes('id="stock-void"'),title:html.match(/<title[^>]*>([^<]*)/i)?.[1],stlite:html.includes('@stlite/browser'),contentType:response.headers.get('content-type'),cache:response.headers.get('x-vercel-cache'),bytes:html.length,snippet:html.slice(0,240)}));
  assert.equal(response.status,200);
  const browser=await chromium.launch({headless:true}),context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  try{
- await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('A LITTLE ROOM TO THINK'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'Portfolio Lab.'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
+ await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('id="stock-void"'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
  const paints=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])));
- assert.equal(await page.locator('.train-puff').count(),5);await page.getByRole('button',{name:'Rain at the window · Off',exact:true}).click();assert.equal(await page.locator('.window-rain').evaluate(el=>getComputedStyle(el).display),'block');
+ const openingFrame=await page.locator('#stock-void').evaluate(el=>el.toDataURL());
+ await page.waitForFunction(frame=>document.querySelector('#stock-void').toDataURL()!==frame,openingFrame);
+ await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#stock-void').count(),1);
  const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  const notebookOpenMs=Date.now()-start;assert.equal(await page.getByRole('heading',{name:'A newer version is available',exact:true}).count(),0);
  assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();

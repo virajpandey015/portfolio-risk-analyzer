@@ -1,0 +1,61 @@
+name: Publish collaborator updates
+on:
+  push:
+    branches: [viraj-work, varun-work]
+  workflow_dispatch:
+  schedule:
+    - cron: '*/30 * * * *'
+concurrency:
+  group: portfolio-production-sync
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge the latest work from both developers
+        id: merge
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git fetch origin main viraj-work varun-work
+          git merge --ff-only origin/main
+          for branch in viraj-work varun-work; do
+            git merge --no-edit "origin/$branch"
+          done
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.merge.outputs.changed == 'true'
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        if: steps.merge.outputs.changed == 'true'
+        with:
+          node-version: '24'
+      - name: Build and check the combined website
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          python -m pip install -r requirements-build.txt
+          python web/build.py
+          node --test tests/web-core.test.mjs
+          npm install --no-save --package-lock=false @playwright/test
+          npx playwright install --with-deps chromium
+          node --test --test-timeout=60000 tests/web-browser.test.mjs
+      - name: Publish the tested commit
+        if: steps.merge.outputs.changed == 'true'
+        run: git push origin HEAD:main
+      # GITHUB_TOKEN pushes do not start other Actions workflows.
+      - name: Check the public deployment
+        if: steps.merge.outputs.changed == 'true'
+        run: gh workflow run live-web.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

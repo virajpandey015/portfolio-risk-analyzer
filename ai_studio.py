@@ -15,7 +15,7 @@ def portfolio_context(result,weights,settings):
                    "loss_confidence":settings["loss_confidence"],
                    "starting_weights":dict(zip(result.prices.columns,map(float,weights))),
                    "observations":len(result.portfolio),"metrics":result.metrics,
-                   "limitations":"No live prices, economic causes, account balances, account transactions, or performance forecasts. Demo prices are invented. No full price table is attached."})
+                   "limitations":"No live prices, economic causes, account balances, account transactions, or performance forecasts. Demo prices are sample data. No full price table is attached."})
 
 
 def _clear(character):

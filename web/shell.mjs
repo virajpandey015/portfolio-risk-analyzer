@@ -1,7 +1,8 @@
+import {mountVoid} from './void-field.mjs';
 const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page'),tabs=document.querySelector('.notebook-tabs');
 const routeTitles={overview:'Overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Bring your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
 let cleanup=()=>{},ticket=0,controller=null;
-const homeTitle=document.title;
+const homeTitle=document.title,updateVoid=mountVoid(home);
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
 function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
 function revealCurrentTab(){
@@ -16,8 +17,8 @@ async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,route=location.hash.replace(/^#\//,'')||'home',focusOrigin=document.activeElement;
  cleanup();cleanup=()=>{};
- if(!Object.hasOwn(routeTitles,route)){home.hidden=false;app.hidden=true;document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
- home.hidden=true;app.hidden=false;
+ if(!Object.hasOwn(routeTitles,route)){home.hidden=false;app.hidden=true;updateVoid();document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
+ home.hidden=true;app.hidden=false;updateVoid();
  document.querySelectorAll('.notebook-tabs a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  document.querySelectorAll('[data-desk]').forEach(a=>a.setAttribute('aria-current',a.dataset.desk===(['assistant','game'].includes(route)?route:'research')?'page':'false'));
  tabs.hidden=['assistant','game'].includes(route);

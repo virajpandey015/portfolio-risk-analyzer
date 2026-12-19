@@ -2,7 +2,7 @@ name: Public Vercel browser check
 on:
   workflow_dispatch:
   push:
-    branches: [codex-deployments]
+    branches: [main]
 concurrency:
   group: portfolio-live-${{ github.ref }}
   cancel-in-progress: true

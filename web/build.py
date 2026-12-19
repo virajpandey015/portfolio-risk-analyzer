@@ -39,7 +39,8 @@ def build():
     assets.mkdir(parents=True)
     files = sorted([*WEB.glob("*.mjs"), *WEB.glob("*.css")])
     # One content-derived revision for related modules prevents mixed-version imports.
-    revision = hashlib.sha256(b"".join(p.read_bytes() for p in files) + (ROOT / "examples/synthetic_prices.csv").read_bytes()).hexdigest()[:12]
+    revision_inputs = [*files, WEB / "index.html", Path(__file__), *sorted((WEB / "fonts").glob("*.woff2")), ROOT / "examples/synthetic_prices.csv"]
+    revision = hashlib.sha256(b"".join(p.read_bytes() for p in revision_inputs)).hexdigest()[:12]
     names = {p.name:p.stem+"."+revision+p.suffix for p in files}
     with (ROOT / "examples/synthetic_prices.csv").open(newline="") as stream:
         rows = list(csv.reader(stream))
