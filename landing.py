@@ -112,7 +112,7 @@ def homepage():
     with st.container(key="home_paths"):
         st.markdown('<div id="research-paths"></div>', unsafe_allow_html=True)
         st.subheader("Choose a starting point")
-        st.caption("These paths use your current study. A new notebook starts with invented demo prices; you can bring your own holdings at any time.")
+        st.caption("These paths use your current study. A new notebook starts with sample demo prices; you can bring your own holdings at any time.")
         replay, detective, keep = st.columns(3)
         with replay, st.container(key="home_path_card_replay"):
             st.markdown('<div class="path-stamp">01 · REPLAY</div>', unsafe_allow_html=True)

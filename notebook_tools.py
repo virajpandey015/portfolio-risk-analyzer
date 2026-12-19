@@ -34,7 +34,7 @@ def date_shortcuts(index, key):
 
 def source_shortcuts():
     with st.expander('Start here · data & help'):
-        st.write('Bring holdings from another site, load market history, or explore the invented example.')
+        st.write('Bring holdings from another site, load market history, or explore the sample data.')
         cols = st.columns(3)
         for col, label, mode in zip(cols, ['Import my portfolio', 'Load market history', 'Try the demo'], ['Import portfolio', 'Market data', 'Demo data']):
             col.button(label, key=f'go_{mode}', on_click=lambda m=mode: st.session_state.update(source=m), width='stretch')
