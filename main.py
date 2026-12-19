@@ -92,8 +92,8 @@ with st.container(key="workspace"):
         ppy = 252 if calendar.endswith("252") else 365
         prices, source, fetched_at = None, "", None
         if mode == "Demo data":
-            prices, source = demo_prices(), "Synthetic demo · invented assets"
-            st.caption("Invented prices for learning. Select Market data for actual historical securities.")
+            prices, source = demo_prices(), "Synthetic demo · sample assets"
+            st.caption("Sample prices for learning. Select Market data for actual historical securities.")
         elif mode == "Upload CSV":
             upload = st.file_uploader("Adjusted daily prices CSV", type=["csv"], key="upload")
             st.caption("Date column in YYYY-MM-DD format, then 1–12 asset price columns in a common currency.")
