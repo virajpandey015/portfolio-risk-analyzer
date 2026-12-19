@@ -105,40 +105,23 @@ test('late idle demo loading cannot overwrite a restored study',async()=>{
  await context.close();
 });
 
-test('the market void changes continuously, pauses, and honours reduced motion',async()=>{
+test('the backdrop has no streak canvas, pauses on request, and hides its control under reduced motion',async()=>{
  const context=await browser.newContext({viewport:{width:800,height:600}}),page=await context.newPage(),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  await page.goto(base);
- const canvas=page.locator('#stock-void'),pause=page.getByRole('button',{name:'Pause scene motion',exact:true});
- await pause.waitFor();
- const changedPixels=await canvas.evaluate(async el=>{
-  const ctx=el.getContext('2d'),initial=ctx.getImageData(0,0,el.width,el.height).data;
-  await new Promise(resolve=>setTimeout(resolve,1200));
-  const later=ctx.getImageData(0,0,el.width,el.height).data;
-  let changed=0;
-  for(let i=3;i<initial.length;i+=4)if(Math.abs(initial[i]-later[i])>32)changed++;
-  return changed;
- });
- assert.ok(changedPixels>200,'Many visible chart pixels should move or fade within a second.');
+ assert.equal(await page.locator('#home canvas').count(),0);
+ const pause=page.getByRole('button',{name:'Pause scene motion',exact:true});
  await pause.click();
- const paused=await canvas.evaluate(el=>el.toDataURL());
- await page.waitForTimeout(250);
- assert.equal(await canvas.evaluate(el=>el.toDataURL()),paused);
+ assert.equal(await page.locator('#home.scene-paused').count(),1);
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.lp-candles'),'::after').animationPlayState),'paused');
  await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();
- await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,paused);
+ assert.equal(await page.locator('#home.scene-paused').count(),0);
  await page.emulateMedia({reducedMotion:'reduce'});
- await page.getByRole('button',{name:'Play scene motion (reduced motion)',exact:true}).waitFor();
- const reduced=await canvas.evaluate(el=>el.toDataURL());
- await page.waitForTimeout(250);
- assert.equal(await canvas.evaluate(el=>el.toDataURL()),reduced);
- await page.getByRole('button',{name:'Play scene motion (reduced motion)',exact:true}).click();
- await page.waitForFunction(value=>document.querySelector('#stock-void').toDataURL()!==value,reduced);
+ assert.equal(await page.locator('.void-controls').isVisible(),false);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);
  await context.close();
 });
-
-
 
 test('homepage product window, motion and fonts stay local and accessible',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),fonts=[],errors=[];
