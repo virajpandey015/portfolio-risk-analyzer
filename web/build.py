@@ -20,7 +20,7 @@ def candles(prices,width=18):
     groups += [g[::-1] for g in reversed(groups)]
     low,high = min(prices),max(prices)
     y = lambda v: 880-(v-low)/(high-low)*480
-    out,average = [],[]
+    out = []
     for i,g in enumerate(groups):
         x,o,c = i*width+width/2,g[0],g[-1]
         colour = "#3FB68B" if c >= o else "#F07A5A"
@@ -28,11 +28,8 @@ def candles(prices,width=18):
         out.append(f'<line x1="{x:.0f}" y1="{y(max(g)):.1f}" x2="{x:.0f}" y2="{y(min(g)):.1f}" stroke="{colour}"/>'
                    f'<rect x="{x-4:.0f}" y="{top:.1f}" width="8" height="{max(bottom-top,1):.1f}" fill="{colour}"/>'
                    f'<rect x="{x-4:.0f}" y="{1000-abs(c/o-1)*2400:.1f}" width="8" height="{abs(c/o-1)*2400:.1f}" fill="{colour}" opacity=".35"/>')
-        average.append(f'{x:.0f},{y(sum(g)/len(g)):.1f}')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {len(groups)*width} 1000" preserveAspectRatio="none">'
-            + '<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FB68B" stop-opacity=".22"/><stop offset="1" stop-color="#3FB68B" stop-opacity="0"/></linearGradient></defs>'
-            + f'<polygon points="0,1000 {" ".join(average)} {len(groups)*width},1000" fill="url(#a)"/>'
-            + "".join(out) + f'<polyline points="{" ".join(average)}" fill="none" stroke="#3FB68B" stroke-width="2"/></svg>')
+            + "".join(out) + '</svg>')
 
 
 def build():
