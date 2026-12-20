@@ -1090,3 +1090,19 @@ test('game allocation blanks and pending feedback failures survive navigation',a
  await amount.fill('25');await page.getByLabel('Your investment game plan').fill('I want to learn about shared exposures and investigate all the assumptions before deciding on a hypothetical allocation.');await page.getByRole('button',{name:'Lock plan for review'}).click();await page.getByLabel('Send this locked plan and its company cards to OpenAI for feedback').check();await page.getByRole('button',{name:/Ask .* to review/}).click();await started;
  await notebookLink(page,'Overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();release();await notebookLink(page,'Portfolio game');await page.getByText('Review connection failed.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:/Ask .* to review/}).isEnabled(),true);assert.deepEqual(errors,[]);await context.close();
 });
+
+test('homepage risk readouts update even when chart animation frames are delayed',async()=>{
+ const context=await browser.newContext({reducedMotion:'no-preference'}),page=await context.newPage();await page.goto(base);
+ const mix=page.getByLabel('Move money between stocks and bonds');await mix.waitFor();
+ const result=await mix.evaluate(input=>{
+  const line=document.querySelector('#lab .lab-chart .line'),initial=line.getAttribute('points'),original=window.requestAnimationFrame,frames=[];
+  try{
+   window.requestAnimationFrame=callback=>{frames.push(callback);return 0;};
+   input.value='20';input.dispatchEvent(new Event('input',{bubbles:true}));
+   const drop=document.querySelector('#lab [data-k=drop]').textContent,before=line.getAttribute('points');
+   const queued=frames.splice(0);queued.forEach(callback=>callback(performance.now()+300));
+   return {drop,initial,before,after:line.getAttribute('points')};
+  }finally{window.requestAnimationFrame=original;}
+ });
+ assert.equal(result.drop,'−2.8%');assert.equal(result.before,result.initial);assert.notEqual(result.after,result.initial);await context.close();
+});

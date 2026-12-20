@@ -28,7 +28,7 @@ const W=600,H=200,LO=.83,HI=1.15,y=v=>4+(HI-v)/(HI-LO)*(H-8);
 const days=n=>{const d=[];for(let i=0;i<n;i+=3)d.push(i);d.push(n);return d;};
 function shape(r){
  const n=r.wealth.length-1,d=days(n);
- return {xs:d.map(i=>i/n*W),ys:d.map(i=>y(r.wealth[i])),lx:r.trough/n*W,ly:y(r.wealth[r.trough]),py:y(r.wealth[r.peak]),end:r.endValue,drop:r.dropValue};
+ return {xs:d.map(i=>i/n*W),ys:d.map(i=>y(r.wealth[i])),lx:r.trough/n*W,ly:y(r.wealth[r.trough]),py:y(r.wealth[r.peak])};
 }
 const points=s=>s.xs.map((x,i)=>x.toFixed(1)+','+s.ys[i].toFixed(1)).join(' ');
 const line=w=>points({xs:days(w.length-1).map(i=>i/(w.length-1)*W),ys:days(w.length-1).map(i=>y(w[i]))});
@@ -56,14 +56,14 @@ export async function mount(root){
  const k=key=>panel.querySelector('[data-k='+key+']');
  const paint=s=>{const p=points(s),[area,dd,ddh,ln]=['.area','.dd','.ddh','.line'].map(q=>svg.querySelector(q));
   ln.setAttribute('points',p);area.setAttribute('points','0,'+H+' '+p+' '+W+','+H);ddh.setAttribute('y1',s.ly.toFixed(1));ddh.setAttribute('y2',s.ly.toFixed(1));
-  dd.setAttribute('x1',s.lx.toFixed(1));dd.setAttribute('x2',s.lx.toFixed(1));dd.setAttribute('y1',s.py.toFixed(1));dd.setAttribute('y2',s.ly.toFixed(1));k('end').textContent=money(s.end);k('drop').textContent=minus(s.drop);};
+  dd.setAttribute('x1',s.lx.toFixed(1));dd.setAttribute('x2',s.lx.toFixed(1));dd.setAttribute('y1',s.py.toFixed(1));dd.setAttribute('y2',s.ly.toFixed(1));};
  // Glide from whatever is on screen now, so a new drag mid-motion redirects instead of restarting.
  const glide=target=>{
   cancelAnimationFrame(frame);
   if(reduce.matches||!shown){shown=target;paint(target);return;}
   const from=shown,start=performance.now(),mix=(a,b,e)=>a+(b-a)*e;
-  const step=now=>{const t=Math.min(1,(now-start)/220),e=1-(1-t)**3;
-   shown={xs:target.xs,ys:from.ys.map((v,i)=>mix(v,target.ys[i],e)),lx:mix(from.lx,target.lx,e),ly:mix(from.ly,target.ly,e),py:mix(from.py,target.py,e),end:mix(from.end,target.end,e),drop:mix(from.drop,target.drop,e)};
+  const step=now=>{const t=Math.max(0,Math.min(1,(now-start)/220)),e=1-(1-t)**3;
+   shown={xs:target.xs,ys:from.ys.map((v,i)=>mix(v,target.ys[i],e)),lx:mix(from.lx,target.lx,e),ly:mix(from.ly,target.ly,e),py:mix(from.py,target.py,e)};
    paint(shown);if(t<1)frame=requestAnimationFrame(step);};
   frame=requestAnimationFrame(step);
  };
@@ -74,7 +74,7 @@ export async function mount(root){
  tabs.forEach((t,i)=>{t.onclick=()=>pick(t);t.onkeydown=e=>{const j={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[e.key];if(j===undefined)return;e.preventDefault();pick(tabs[(j+tabs.length)%tabs.length],true);};});
  const show=announce=>{
   const stocks=Number(input.value),r=get(stocks);
-  if(svg){glide(shape(r));k('growth').textContent=r.growth;k('growth').className=r.endValue<10000?'neg':'pos';k('low').textContent=r.low;svg.setAttribute('aria-label','Value of $10,000 over the sample year for '+mixLabel(stocks)+': ended at '+r.end+', worst drop '+r.drop);}else render();
+  if(svg){k('end').textContent=r.end;k('drop').textContent=r.drop;glide(shape(r));k('growth').textContent=r.growth;k('growth').className=r.endValue<10000?'neg':'pos';k('low').textContent=r.low;svg.setAttribute('aria-label','Value of $10,000 over the sample year for '+mixLabel(stocks)+': ended at '+r.end+', worst drop '+r.drop);}else render();
   side(stocks);out.value='Stocks '+stocks+'%';input.setAttribute('aria-valuetext',mixLabel(stocks));
   if(announce)live.textContent=mixLabel(stocks)+'. Ended at '+r.end+'. Worst drop '+r.drop+'.';
  };
