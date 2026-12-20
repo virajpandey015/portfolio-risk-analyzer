@@ -3,15 +3,29 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from '@playwright/test';
+async function openSidebar(page){
+ const sidebar=page.locator('#research-sidebar');
+ if(!await sidebar.isVisible())await page.locator('#toggle-controls').click();
+}
 async function openDetails(page,selector){
+ if(selector==='#study-settings')await openSidebar(page);
  const details=page.locator(selector);await details.waitFor({state:'attached'});
  if(!(await details.evaluate(element=>element.open)))await details.locator('> summary').click();
 }
-async function notebookLink(page,name){
- const nav=page.getByRole('navigation',{name:'Notebook',exact:true}),link=nav.getByRole('link',{name,exact:true});
- if(!await link.isVisible())await nav.getByRole('button',{name:'Research tools'}).click();
- await link.click();
+async function mainSection(page,section){
+ const link=page.locator('#section-'+section);
+ if(await page.locator('#app').getAttribute('data-section')!==section){await link.click();await page.waitForFunction(section=>document.querySelector('#app').dataset.section===section,section);}
 }
+async function notebookLink(page,name){
+ if(name==='Upload portfolio'){await mainSection(page,'portfolio');name='Upload holdings';}
+ if(name==='AI studio'||name==='Portfolio game'||name==='Getting started')await mainSection(page,'understanding');
+ const section=await page.locator('#app').getAttribute('data-section');
+ if(section==='understanding'&&name==='Risk overview')name='Overview';
+ if(section==='understanding'&&name==='Stress scenarios')name='Stress lab';
+ await openSidebar(page);
+ await page.locator('[data-section-nav="'+section+'"]').getByRole('link',{name,exact:true}).click();
+}
+
 test('public release loads anonymously without browser Python',async()=>{
  const config=JSON.parse(await readFile('web/live-check.json','utf8')),origin=new URL(config.url).origin;
  const local=JSON.parse(await readFile('dist/performance-manifest.json','utf8'));
@@ -34,12 +48,12 @@ test('public release loads anonymously without browser Python',async()=>{
  const browser=await chromium.launch({headless:true}),context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  try{
- await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('lp-candles'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'How risky is your portfolio?'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
+ await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('lp-candles'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
  const paints=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])));
  await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#home.scene-paused').count(),1);
- const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Explore a sample portfolio →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  const notebookOpenMs=Date.now()-start;assert.equal(await page.getByRole('heading',{name:'A newer version is available',exact:true}).count(),0);
- assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();
+ assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  await page.locator('.analyst-note').waitFor();assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
  const plot=page.locator('.interactive-chart').first();await plot.getByRole('button',{name:/Inspect chart values/}).click();await plot.getByRole('slider').press('Home');assert.match(await plot.locator('.chart-readout').innerText(),/Your portfolio/);await plot.getByRole('slider').press('Escape');
  const ending=await page.locator('.metric strong').first().innerText();
@@ -54,7 +68,7 @@ test('public release loads anonymously without browser Python',async()=>{
  await notebookLink(page,'Upload portfolio');await openDetails(page,'#holdings-source-picker');await page.getByLabel('Paste holdings table').fill('Symbol;Value\nSPY;6000\nSPY;2000\nIEF;2000');
  await page.getByRole('button',{name:'Review pasted holdings',exact:true}).click();await page.locator('#review-summary').getByRole('heading',{name:'Ready to apply · 2 assets',exact:true}).waitFor();
  assert.match(await page.locator('#review-summary').innerText(),/1 repeated-symbol rows combined/);
- assert.equal(await page.locator('#research-tools').isVisible(),false);
+ assert.equal(await page.locator('[data-section-nav=understanding]').isVisible(),false);assert.equal(await page.locator('#section-portfolio').getAttribute('aria-current'),'true');
  await page.locator('#common-currency').check();await openDetails(page,'#own-price-history');
  const sample=JSON.parse(await readFile('dist/assets/'+local.assets['demo.json'].file,'utf8'));
  const priceTable='Date,SPY,IEF\n'+sample.dates.map((day,i)=>day+','+sample.values[i][0]+','+sample.values[i][2]).join('\n');
@@ -78,6 +92,10 @@ test('public release loads anonymously without browser Python',async()=>{
 
  await page.getByRole('button',{name:'Deepest drawdown',exact:true}).click();
  await page.getByRole('button',{name:'Download both timelines',exact:true}).waitFor();
+ await mainSection(page,'understanding');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/Synthetic demo/);
+ await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Time Machine',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);
+ assert.equal(await page.getByRole('navigation',{name:'Main sections',exact:true}).getByRole('link').count(),2);
+
 
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));assert.ok(requests.every(url=>url.startsWith(origin)),'Normal navigation must not require third-party frontend downloads.');
  const api=await page.request.get(new URL('/api/coach',config.url).href);assert.equal(api.status(),200);const status=await api.json();assert.equal(typeof status.enabled,'boolean');

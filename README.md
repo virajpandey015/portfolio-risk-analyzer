@@ -23,11 +23,10 @@ The default example contains **invented assets and synthetic prices**, not actua
 
 ## Workflow
 
-On the public homepage, choose **Analyze my portfolio** to upload your actual holdings or **Explore a sample portfolio** to try synthetic data.
+The restored learning-led homepage offers two main workspaces. Their own sidebars expose the related tools, and their studies remain separate in the browser session.
 
-1. **Upload portfolio.** Import a current holdings export or paste a positions table. Review the detected ticker and amount columns, currency, duplicates and any excluded rows. Apply only after checking the preview.
-2. **Risk overview.** See applied-allocation volatility, historical drawdown, the largest holding, individual asset risk, and estimated risk contributors. The interactive price-shock slider shows the immediate modeled effect of an assumed broad decline.
-3. **Stress scenarios.** Explore hypothetical shocks on the applied allocation. Use **Research tools** for replay, allocation experiments, correlations, evidence, reports, AI studio and the learning game. Portfolio settings in the sidebar hold the advanced model assumptions.
+- **Understanding:** learn the concepts with sample prices, a getting-started guide, the original overview and analyst notes, Time Machine, Risk Detective, Tradeoff Lab, Risk & allocation, Stress lab, Data & report, AI studio and Portfolio game. Experiment with the sample allocation in Portfolio settings.
+- **Upload portfolio:** upload and review your own holdings, then inspect the risk overview, stress scenarios, detailed research and downloadable reports. Your portfolio and the learning study keep their own settings, notes and data as you switch sections.
 
 ### Everyday conveniences
 
@@ -51,7 +50,7 @@ On the public homepage, choose **Analyze my portfolio** to upload your actual ho
 
 ## Import holdings from another site
 
-Choose **Upload portfolio** and drop a current positions CSV, TSV, TXT, Excel `.xlsx` workbook or JSON holdings export, or paste a copied table. JSON supports a positions array or an object containing a holdings/positions array. The importer recognizes common broker headers, share quantities, current values and allocation percentages, and handles unlabeled two-column lists. Check the column mapping and amount type, review each holding, and explicitly exclude summary or unsupported rows. Duplicate tickers are combined.
+Choose **Upload portfolio → Upload holdings** and drop a current positions CSV, TSV, TXT, Excel `.xlsx` workbook or JSON holdings export, or paste a copied table. JSON supports a positions array or an object containing a holdings/positions array. The importer recognizes common broker headers, share quantities, current values and allocation percentages, and handles unlabeled two-column lists. Check the column mapping and amount type, review each holding, and explicitly exclude summary or unsupported rows. Duplicate tickers are combined.
 
 The native import supports up to 30 unique assets. It fetches adjusted daily prices in bounded batches for the selected historical range and aligns the observed dates across all priced assets. Values and weights determine the applied allocation; shares are valued at the latest common adjusted close. Uninvested cash labeled `Cash balance` can be included with value/weight data as a constant-value holding without modeled interest. For a provider error or unsupported symbol, **Use my own daily price history** accepts a matching daily price table while retaining the reviewed allocation. The file's securities must match the reviewed positions; cash is inserted automatically.
 
@@ -127,7 +126,7 @@ Developed with AI assistance. When presenting the project, describe your own wor
 
 ## Separate price histories and policy comparisons
 
-In **Upload portfolio → Other ways to import → Combine separate price files**, review one CSV per asset, map the price columns, and preview the common calendar. The app keeps only dates available in every file and reports excluded rows, including gaps inside the shared range. Fetched histories use the same matching rule. Check **Data & report → Price alignment** to see the source coverage after applying the study.
+In **Upload portfolio → Upload holdings → Other ways to import → Combine separate price files**, review one CSV per asset, map the price columns, and preview the common calendar. The app keeps only dates available in every file and reports excluded rows, including gaps inside the shared range. Fetched histories use the same matching rule. Check **Data & report → Price alignment** to see the source coverage after applying the study.
 
 In **Tradeoff Lab**, compare buy and hold, monthly, and daily rebalancing with the same starting portfolio and prices. The comparison shows trading volume, modeled charges, and the difference in ending value between charged and zero-fee paths.
 
@@ -153,7 +152,7 @@ Save up to 12 cases/trials in the session evidence notebook. Records retain thei
 
 Use **Data & report → Save research workspace** to download the applied prices, allocation, comparison, assumptions, study notes, and saved findings for that study. **Offline HTML report** creates a readable copy of the analysis with charts and the numeric evidence. **Complete research pack** includes both files plus the aligned data and daily model results.
 
-Reopen a workspace through **Upload portfolio → Other ways to import → Saved research workspace**. The native site validates the file before changing the session and recalculates its results locally. Existing input-only workspaces still open. The limit is 10 MB, with at most 20,000 price dates, 30 assets and 240,000 price cells.
+Reopen a workspace through **Upload portfolio → Upload holdings → Other ways to import → Saved research workspace**. The native site validates the file before changing the session and recalculates its results locally. Existing input-only workspaces still open. The limit is 10 MB, with at most 20,000 price dates, 30 assets and 240,000 price cells.
 
 Restored findings keep their recorded dates, assumptions, and notes. Findings from the active study can reopen their price dates, return breakdown, or shock inputs. The active results always recalculate from inputs. If the tab cannot fit all restored findings, open the file in a fresh tab or keep the open findings and load just the research inputs. Workspace files can contain private portfolio data.
 
@@ -167,7 +166,7 @@ Review the normalized allocation and total (if supplied as values), inspect any 
 
 The branch uses softer ivory surfaces, muted green accents, quieter table and chart framing, rounded controls, and more consistent spacing. Metrics and charts do not animate into place on every calculation update. Navigation and focus outlines remain native, and reduced-motion preferences disable decorative animation.
 
-The native homepage retains the animated, sample-derived candlestick backdrop and its motion control. The landing page leads with portfolio upload, the sample lab, a concise three-step explanation and a small set of risk tools. System reduced-motion preferences are respected. The original illustrated window remains available in the classic Python notebook.
+The native homepage retains the animated, sample-derived candlestick backdrop and its motion control. The landing page restores the earlier research examples and learning-oriented tool explanations, with entry links to Understanding and Upload portfolio. System reduced-motion preferences are respected. The original illustrated window remains available in the classic Python notebook.
 
 ## Homepage research paths
 

@@ -35,6 +35,7 @@ function speech(root,text,p){
  $('[data-speak]',root).onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.95;u.pitch=p.pitch;speechSynthesis.speak(u);};$('[data-stop]',root).onclick=()=>speechSynthesis.cancel();
 }
 async function studio(root,signal){
+ const workspace=state;
  choices(root,()=>render('assistant',root));const p=persona(),history=state.chats[p.id]??=[];
  root.insertAdjacentHTML('beforeend','<section class="panel" id="chat-studio"><p class="notice" id="ai-connection">Checking the AI connection…</p><label class="check"><input type="checkbox" id="ai-consent"'+(state.aiConsent?' checked':'')+'>Send my messages to OpenAI to generate replies</label><div id="context"></div><button class="quiet" id="fresh-chat">Start a fresh chat with this character</button><p class="muted">Earlier replies may refer to earlier studies. Start fresh when you want a clean context. Chats are session-only. AI can be mistaken; this is educational help, not personalized investment instructions.</p><div class="chat-log" id="chat-log" aria-live="polite"></div><form id="chat-form"><label>Message your assistant<textarea id="message" maxlength="5000" required></textarea></label><p><button id="send-message" disabled>Send message</button></p><p id="chat-status" class="status" role="status"></p></form><div id="speech"></div><button class="quiet" id="chat-download">Download conversation</button></section>');
  const message=$('#message',root);message.value=state.drafts[p.id]||'';message.oninput=()=>state.drafts[p.id]=message.value;
@@ -80,7 +81,7 @@ async function studio(root,signal){
    if(request.signal.aborted)return;
    history.push({role:'user',content:question},{role:'assistant',content:text});
    if(history.length>40)history.splice(0,history.length-40);
-   if(state.drafts[p.id]===submitted)state.drafts[p.id]='';
+   if(workspace.drafts[p.id]===submitted)workspace.drafts[p.id]='';
   }catch(error){
    if(!request.signal.aborted)chatErrors.set(p.id,error);
   }finally{
@@ -129,12 +130,13 @@ async function gameView(root,signal){
  $('#download-round',round).onclick=()=>download('portfolio_card_round.json',JSON.stringify({submission,feedback:game.feedback,practice:game.practice},null,2));
  $('#new-round',round).onclick=()=>{state.game=deal();render('game',root);};const refresh=()=>{if(!round.isConnected)return;pending=Boolean(game.pending);show();toggle();};window.addEventListener('portfolio-game-update',refresh);show();enabled=await connected();if(signal?.aborted){window.removeEventListener('portfolio-game-update',refresh);return;}$('#game-connection',round).textContent=enabled?'AI review is available after you consent.':'Live AI review is currently unavailable. The practice scenarios below use your locked allocation.';toggle();return ()=>window.removeEventListener('portfolio-game-update',refresh);
 }
-let cleanup=()=>{},version=0;
+let cleanup=()=>{},version=0,routeSignal=null;
 export async function render(route,root,{signal:externalSignal}={}){
- const current=++version,signal={get aborted(){return externalSignal?.aborted||current!==version;}};
+ if(externalSignal)routeSignal=externalSignal;
+ const parentSignal=routeSignal,current=++version,signal={get aborted(){return parentSignal?.aborted||current!==version;}};
  cleanup();cleanup=()=>{};if('speechSynthesis' in window)speechSynthesis.cancel();
  root.innerHTML='<header class="page-head"><h1>'+esc(route==='game'?'Portfolio game':'AI studio')+'</h1><p>'+esc(route==='game'?'Three company cards, fifteen minutes, and a written investment plan.':'Explore research questions with your chosen teaching character.')+'</p></header>';
  const dispose=await (route==='game'?gameView(root,signal):studio(root,signal))||(()=>{});
  if(signal.aborted){dispose();return ()=>{};}cleanup=dispose;
- return ()=>{dispose();if('speechSynthesis' in window)speechSynthesis.cancel();};
+ return ()=>{if(routeSignal===parentSignal){cleanup();cleanup=()=>{};}else dispose();if('speechSynthesis' in window)speechSynthesis.cancel();};
 }

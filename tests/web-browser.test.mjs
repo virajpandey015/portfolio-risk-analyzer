@@ -14,18 +14,32 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));});
 
+async function openSidebar(page){
+ const sidebar=page.locator('#research-sidebar');
+ if(!await sidebar.isVisible())await page.locator('#toggle-controls').click();
+}
 async function openDetails(page,selector){
+ if(selector==='#study-settings')await openSidebar(page);
  const details=page.locator(selector);await details.waitFor({state:'attached'});
  if(!(await details.evaluate(element=>element.open)))await details.locator('> summary').click();
 }
-async function notebookLink(page,name){
- const nav=page.getByRole('navigation',{name:'Notebook',exact:true}),link=nav.getByRole('link',{name,exact:true});
- if(!await link.isVisible())await nav.getByRole('button',{name:'Research tools'}).click();
- await link.click();
+async function mainSection(page,section){
+ const link=page.locator('#section-'+section);
+ if(await page.locator('#app').getAttribute('data-section')!==section){await link.click();await page.waitForFunction(section=>document.querySelector('#app').dataset.section===section,section);}
 }
+async function notebookLink(page,name){
+ if(name==='Upload portfolio'){await mainSection(page,'portfolio');name='Upload holdings';}
+ if(name==='AI studio'||name==='Portfolio game'||name==='Getting started')await mainSection(page,'understanding');
+ const section=await page.locator('#app').getAttribute('data-section');
+ if(section==='understanding'&&name==='Risk overview')name='Overview';
+ if(section==='understanding'&&name==='Stress scenarios')name='Stress lab';
+ await openSidebar(page);
+ await page.locator('[data-section-nav="'+section+'"]').getByRole('link',{name,exact:true}).click();
+}
+
 test('homepage is readable without JavaScript and startup payload is bounded',async()=>{
  const context=await browser.newContext({javaScriptEnabled:false}),page=await context.newPage();
- await page.goto(base);await page.getByRole('heading',{name:'How risky is your portfolio?'}).waitFor();assert.equal(await page.getByRole('link',{name:'Explore a sample portfolio →'}).count(),1);assert.equal(await page.locator('#lab [data-k=drop]').innerText(),'−13.8%');assert.equal(await page.getByRole('tablist').isVisible(),false);
+ await page.goto(base);await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(await page.getByRole('link',{name:'Enter the lab →'}).count(),1);assert.equal(await page.locator('#lab [data-k=drop]').innerText(),'−13.8%');assert.equal(await page.getByRole('tablist').isVisible(),false);
  await page.screenshot({path:results+'/home-desktop.png',fullPage:true});await context.close();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8'));
  const html=await readFile(root+'/index.html','utf8');assert.ok(!/stlite|pyodide|cdn.jsdelivr|plotly/i.test(html));
@@ -38,7 +52,7 @@ test('cold homepage and normal research use no external CDN or Python runtime',a
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base);const mix=page.getByLabel('Move money between stocks and bonds');await mix.fill('20');
  await page.locator('#lab [data-k=drop]',{hasText:'−2.8%'}).waitFor({timeout:3000});
- await page.getByRole('link',{name:'Explore a sample portfolio →'}).first().click();
+ await page.getByRole('link',{name:'Enter the lab →'}).first().click();
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));
  assert.ok(requests.every(url=>url.startsWith(base)));
@@ -59,7 +73,7 @@ test('market data is fetched only on request, restored settings remain atomic',a
  await openDetails(page,'#advanced-import');await page.getByRole('heading',{name:'Start with daily prices'}).waitFor();
  await openDetails(page,'#advanced-import');await page.getByLabel('Saved research workspace').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"format":"portfolio-lab-workspace","version":1,"version":2}')});
  await page.locator('#file-status').getByText('Duplicate JSON keys are not allowed.').waitFor();
- await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();await mainSection(page,'understanding');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.deepEqual(errors,[]);await context.close();
 });
 test('AI consent, context preview, separate characters and text rendering',async()=>{
@@ -97,9 +111,9 @@ test('mobile layout avoids horizontal page overflow',async()=>{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),page=await context.newPage();await page.goto(base);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:results+'/home-mobile.png',fullPage:true});
- await page.getByRole('link',{name:'Explore a sample portfolio →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});await page.getByRole('button',{name:'Portfolio settings',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
+ await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});await page.getByRole('button',{name:'Sections & settings',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
 });
 
 test('late idle demo loading cannot overwrite a restored study',async()=>{
@@ -108,7 +122,7 @@ test('late idle demo loading cannot overwrite a restored study',async()=>{
  const data=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
  const saved={format:'portfolio-lab-workspace',version:1,name:'Restored input',source_label:'Restored study test',notes:'',prices:data,weights:[.1,.2,.3,.4],starting_value:12345,currency:'USD',comparison_asset:null,settings:{periods_per_year:252,rebalance:'Monthly',cost_bps_per_dollar_traded:10,annual_risk_free:.04,loss_confidence:.95,analysis_start:data.dates[0],analysis_end:data.dates.at(-1)}};
  await page.route('**/demo.*.json',async route=>{await new Promise(resolve=>setTimeout(resolve,900));await route.continue();});
- await page.goto(base,{waitUntil:'load'});await page.locator('a[href="#/import"]').first().click();await openDetails(page,'#advanced-import');await page.getByLabel('Saved research workspace').setInputFiles({name:'study.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
+ await page.goto(base,{waitUntil:'load'});await page.locator('a[href="#/portfolio/import"]').first().click();await openDetails(page,'#advanced-import');await page.getByLabel('Saved research workspace').setInputFiles({name:'study.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();await page.waitForTimeout(1100);
  assert.ok((await page.locator('.source').innerText()).includes('Restored study test'));assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12345');
  await context.close();
@@ -231,7 +245,7 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
 test('integrated paper UI keeps notes optional and replay steady in dark mode',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
- await page.getByRole('link',{name:'Explore a sample portfolio →'}).first().click();
+ await page.getByRole('link',{name:'Enter the lab →'}).first().click();
  await page.locator('.analyst-note').waitFor();
  assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
  await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Hide analyst notes',exact:true}).click();
@@ -258,8 +272,8 @@ test('Varun layout keeps controls in the green sidebar and page tabs above the t
  assert.equal(await page.locator('#research-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 60, 53)');
  assert.equal(await page.locator('#main #study-form').count(),0);
  assert.equal(await page.locator('#research-sidebar #study-form').count(),1);
- const tabs=await page.locator('.notebook-tabs').boundingBox(),heading=await page.getByRole('heading',{name:'Risk overview',exact:true}).boundingBox();
- assert.ok(tabs.y+tabs.height<=heading.y);
+ const tabs=await page.locator('.main-sections').boundingBox(),heading=await page.getByRole('heading',{name:'Overview',exact:true}).boundingBox(),side=await page.locator('.notebook-tabs').boundingBox();
+ assert.ok(tabs.y+tabs.height<=heading.y);assert.ok(side.x+side.width<=heading.x);
  await page.screenshot({path:results+'/varun-layout-desktop.png',fullPage:true});
  const original=await page.locator('.metric strong').first().innerText();
  await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('20000');
@@ -354,7 +368,7 @@ test('UTF-16 holdings are readable and an invalid replacement file cannot apply 
  await page.getByLabel('Amount means',{exact:true}).selectOption('Shares / units');assert.match(await page.locator('#review-summary').innerText(),/latest shared price date/);
  await page.locator('#common-currency').check();await openDetails(page,'#holdings-source-picker');await page.getByLabel('Holdings file',{exact:true}).setInputFiles({name:'broken.csv',mimeType:'text/csv',buffer:Buffer.from([255])});
  await page.locator('#holdings-status').getByText(/UTF-8 or UTF-16/).waitFor();assert.equal(await page.getByRole('button',{name:'Analyze portfolio risk',exact:true}).isDisabled(),true);
- await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/Synthetic demo/);
+ await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();await mainSection(page,'understanding');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/Synthetic demo/);
  await context.close();
 });
 
@@ -368,7 +382,7 @@ test('editing a holdings review cancels its pending price request and preserves 
  await notebookLink(page,'Upload portfolio');await openDetails(page,'#holdings-source-picker');await page.getByLabel('Paste holdings table').fill('Symbol,Value\nSPY,10000');await page.getByRole('button',{name:'Review pasted holdings',exact:true}).click();
  await page.locator('#common-currency').check();await page.getByRole('button',{name:'Analyze portfolio risk',exact:true}).click();await began;
  await openDetails(page,'#holding-row-editor');await page.getByLabel('Holding amount 1',{exact:true}).fill('20000');release();
- assert.equal(await page.locator('#common-currency').isChecked(),false);await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
+ assert.equal(await page.locator('#common-currency').isChecked(),false);await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();await mainSection(page,'understanding');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
  assert.equal(await page.locator('.metric strong').first().innerText(),ending);assert.match(await page.locator('.source').innerText(),/Synthetic demo/);
  assert.deepEqual(errors,[]);await context.close();
 });
@@ -464,7 +478,7 @@ test('navigation resets the reading position and focuses the new page heading wi
  // Keyboard activation: WebKit, like Safari on macOS, does not focus buttons on mouse click.
  await page.getByRole('button',{name:'Next observation',exact:true}).press('Enter');assert.equal(await page.getByRole('button',{name:'Next observation',exact:true}).evaluate(el=>el===document.activeElement),true);
  await notebookLink(page,'Risk & allocation');await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();await page.waitForFunction(()=>document.activeElement?.textContent==='Risk & allocation');
- assert.equal(await page.locator('#page table thead th:not([scope=col])').count(),0);await page.locator('.skip').focus();await page.locator('.skip').press('Enter');assert.ok(page.url().endsWith('#/risk'));assert.equal(await page.locator('#app').isVisible(),true);assert.equal(await page.getByRole('heading',{name:'Risk & allocation',exact:true}).evaluate(el=>el===document.activeElement),true);await context.close();
+ assert.equal(await page.locator('#page table thead th:not([scope=col])').count(),0);await page.locator('.skip').focus();await page.locator('.skip').press('Enter');assert.ok(page.url().endsWith('#/understanding/risk'));assert.equal(await page.locator('#app').isVisible(),true);assert.equal(await page.getByRole('heading',{name:'Risk & allocation',exact:true}).evaluate(el=>el===document.activeElement),true);await context.close();
 });
 
 test('late assistant availability cannot steal focus from a message already being typed',async()=>{
@@ -481,7 +495,7 @@ test('an older tab offers an applied-study download before a deliberate version 
  await page.goto(base+'/#/data');await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();await page.getByLabel('Research notes',{exact:true}).fill('Keep this study when updating the site.');
  await notebookLink(page,'AI studio');await page.getByRole('heading',{name:'A newer version is available',exact:true}).waitFor();
  const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Save research inputs',exact:true}).click();const saved=JSON.parse(await readFile(await (await downloading).path(),'utf8'));
- assert.equal(saved.notes,'Keep this study when updating the site.');assert.equal(saved.format,'portfolio-lab-workspace');assert.ok(page.url().endsWith('#/assistant'));assert.equal(await page.getByRole('button',{name:'Reload latest version',exact:true}).count(),1);
+ assert.equal(saved.notes,'Keep this study when updating the site.');assert.equal(saved.format,'portfolio-lab-workspace');assert.ok(page.url().endsWith('#/understanding/assistant'));assert.equal(await page.getByRole('button',{name:'Reload latest version',exact:true}).count(),1);
  assert.deepEqual(errors,[]);await context.close();
 });
 
@@ -677,7 +691,7 @@ test('mobile notebook reveals the selected tab after a direct visit',async()=>{
  const context=await browser.newContext({viewport:{width:320,height:720}}),page=await context.newPage();
  await page.goto(base+'/#/data');
  await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
- const active=page.getByRole('navigation',{name:'Notebook',exact:true}).locator('[aria-current=page]');
+ await openSidebar(page);const active=page.getByRole('navigation',{name:'Notebook',exact:true}).locator('[aria-current=page]');
  assert.equal(await active.innerText(),'Data & report');
  assert.ok(await active.evaluate(link=>{
   const item=link.getBoundingClientRect(),nav=link.closest('nav').getBoundingClientRect();
@@ -783,7 +797,7 @@ test('a successful mobile sidebar update returns to the updated notebook',async(
  const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
  await page.goto(base+'/#/overview');
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
- const controls=page.getByRole('button',{name:'Portfolio settings',exact:true});
+ const controls=page.getByRole('button',{name:'Sections & settings',exact:true});
  await controls.click();
  await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('12000');
  await openDetails(page,'#study-settings');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
@@ -879,7 +893,7 @@ test('choosing a newer price file supersedes an in-flight market import',async()
  await page.waitForFunction(()=>typeof window.finishPriceRead==='function');
  release();
  await page.getByText('A newer import was selected.',{exact:true}).waitFor();
- assert.match(page.url(),/#\/import$/);
+ assert.match(page.url(),/#\/portfolio\/import$/);
  await page.evaluate(()=>window.finishPriceRead());
  await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
  assert.match(await page.locator('.source').innerText(),/Uploaded CSV · newer.csv/);
@@ -891,8 +905,8 @@ test('portfolio-first navigation reads a compressed Excel export, reviews cash a
  page.on('pageerror',e=>errors.push(e.message));
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
  await page.route('**/api/prices?*',route=>{const url=new URL(route.request().url()),symbols=url.searchParams.get('symbols').split(',');requests.push(url);return route.fulfill({json:{prices:Object.fromEntries(symbols.map((symbol,i)=>[symbol,Object.fromEntries(demo.dates.slice(0,70).map((day,j)=>[day,demo.values[j][i]]))])),currencies:Object.fromEntries(symbols.map(symbol=>[symbol,'USD']))}});});
- await page.goto(base);await page.getByRole('link',{name:'Analyze my portfolio',exact:true}).first().click();
- await page.getByRole('heading',{name:'Upload your portfolio'}).waitFor();assert.equal(await page.locator('#research-tools').isVisible(),false);
+ await page.goto(base);await page.getByRole('link',{name:'Upload my portfolio',exact:true}).first().click();
+ await page.getByRole('heading',{name:'Upload your portfolio'}).waitFor();assert.equal(await page.locator('[data-section-nav=understanding]').isVisible(),false);assert.equal(await page.locator('#section-portfolio').getAttribute('aria-current'),'true');
  await page.getByLabel('Holdings file',{exact:true}).setInputFiles(resolve('tests/fixtures/broker-holdings.xlsx'));
  await page.getByRole('heading',{name:'Review your positions'}).waitFor();assert.equal(await page.locator('#holdings-sheet option:checked').innerText(),'Holdings');
  assert.equal(await page.getByLabel('Amount means',{exact:true}).inputValue(),'Position value');assert.equal(await page.locator('#holdings-source-picker').evaluate(el=>el.open),false);
@@ -931,12 +945,12 @@ test('mixed quote currencies and malformed Excel exports do not replace a workin
  const context=await browser.newContext(),page=await context.newPage(),errors=[];let calls=0;
  page.on('pageerror',e=>errors.push(e.message));const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
  await page.route('**/api/prices?*',route=>{calls++;const rows=Object.fromEntries(demo.dates.slice(0,70).map((date,i)=>[date,100+i]));return route.fulfill({json:{prices:{SPY:rows,'VOD.L':rows},currencies:{SPY:'USD','VOD.L':'GBP'}}});});
- await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();
+ await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
  await notebookLink(page,'Upload portfolio');await page.getByLabel('Paste holdings table').fill('Ticker Value\nSPY 6000\nLSE:VOD 4000');await page.getByRole('button',{name:'Review pasted holdings'}).click();await page.getByRole('heading',{name:'Ready to apply · 2 assets'}).waitFor();
  await page.locator('#common-currency').check();await page.getByRole('button',{name:'Analyze portfolio risk'}).click();await page.locator('#holdings-status').getByText(/Price currencies do not match/).waitFor();assert.equal(calls,1);
  await openDetails(page,'#holdings-source-picker');await page.getByLabel('Holdings file').setInputFiles({name:'broken.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('not a workbook')});
  await page.locator('#holdings-status').getByText(/could not be read/).waitFor();assert.equal(await page.getByRole('button',{name:'Analyze portfolio risk'}).isDisabled(),true);
- await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.match(await page.locator('.source').innerText(),/Synthetic demo/);assert.deepEqual(errors,[]);await context.close();
+ await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();await mainSection(page,'understanding');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/Synthetic demo/);assert.deepEqual(errors,[]);await context.close();
 });
 
 test('missing market prices can be replaced with user-supplied comparable history without losing allocation',async()=>{
@@ -951,4 +965,27 @@ test('missing market prices can be replaced with user-supplied comparable histor
  await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'complete.csv',mimeType:'text/csv',buffer:Buffer.from(valid)});await page.locator('#own-prices-status').getByText(/70 shared price dates/).waitFor();await page.getByRole('button',{name:'Analyze with supplied prices'}).click();
  await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);assert.match(await page.locator('.risk-facts').innerText(),/PRIVATE/);assert.equal(await page.locator('#study-form [name=w1]').inputValue(),'60');assert.equal(calls,1);
  assert.deepEqual(errors,[]);await context.close();
+});
+
+test('Understanding and Upload portfolio keep separate studies, navigation history, settings and lesson tools',async()=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900}}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ const top=page.getByRole('navigation',{name:'Main sections',exact:true});assert.equal(await top.getByRole('link').count(),2);assert.equal(await top.getByRole('link',{name:'Understanding'}).getAttribute('aria-current'),'true');
+ assert.equal(await page.locator('[data-section-nav=understanding]').isVisible(),true);assert.equal(await page.locator('[data-section-nav=portfolio]').isVisible(),false);
+ await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('18000');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
+ await notebookLink(page,'Data & report');await page.getByLabel('Research notes',{exact:true}).fill('Learning notes stay here.');
+ await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Upload your portfolio'}).waitFor();
+ assert.equal(await top.getByRole('link',{name:'Upload portfolio'}).getAttribute('aria-current'),'true');assert.equal(await page.locator('[data-section-nav=portfolio]').isVisible(),true);assert.equal(await page.locator('[data-section-nav=understanding]').isVisible(),false);
+ await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();assert.equal(await page.locator('#risk-summary').count(),0);
+ await notebookLink(page,'Upload portfolio');await page.getByLabel('Paste holdings table').fill('Symbol,Market Value\nSPY,6500\nIEF,3500');await page.getByRole('button',{name:'Review pasted holdings'}).click();await page.getByRole('heading',{name:'Ready to apply · 2 assets'}).waitFor();
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const prices='Date,SPY,IEF\n'+demo.dates.slice(0,70).map((date,i)=>date+','+demo.values[i][0]+','+demo.values[i][2]).join('\n');
+ await page.locator('#common-currency').check();await openDetails(page,'#own-price-history');await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'positions.csv',mimeType:'text/csv',buffer:Buffer.from(prices)});await page.getByRole('button',{name:'Analyze with supplied prices'}).click();
+ await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.match(await page.locator('.risk-intro').innerText(),/\$10,000.*2 holdings/);assert.equal(await page.locator('#study-form [name=w0]').inputValue(),'65');
+ await mainSection(page,'understanding');await page.getByRole('heading',{name:'Keep the research inputs'}).waitFor();assert.equal(await page.getByLabel('Research notes',{exact:true}).inputValue(),'Learning notes stay here.');assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'18000');
+ await notebookLink(page,'Getting started');await page.getByRole('heading',{name:'Learn the language of portfolio risk'}).waitFor();await openDetails(page,'#study-guide details');await page.getByRole('button',{name:'How far did the portfolio fall?'}).click();assert.match(await page.locator('#guide-answer').innerText(),/deepest fall/);
+ await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'10000');assert.equal(await page.locator('#study-form [name=w0]').inputValue(),'65');assert.ok(page.url().endsWith('#/portfolio/overview'));
+ await page.goBack();await page.getByRole('heading',{name:'Getting started',exact:true}).waitFor();assert.equal(await top.getByRole('link',{name:'Understanding'}).getAttribute('aria-current'),'true');
+ await page.goForward();await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.deepEqual(errors,[]);await context.close();
 });

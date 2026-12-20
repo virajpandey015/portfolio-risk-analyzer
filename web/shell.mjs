@@ -1,28 +1,49 @@
 import {mountVoid} from './void-field.mjs';
-const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page'),tabs=document.querySelector('.notebook-tabs');
-const routeTitles={overview:'Risk overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress scenarios',import:'Upload your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
+import {activeSection,selectSection,state} from './state.mjs';
+const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page');
+const routeTitles={overview:'Overview',guide:'Getting started',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Upload your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
+const routes={understanding:['overview','guide','replay','detective','tradeoff','risk','stress','data','assistant','game'],portfolio:['import','overview','risk','stress','replay','detective','tradeoff','data']};
+const lastRoute={understanding:'overview',portfolio:'import'};
+const sectionLinks=[...document.querySelectorAll('.main-sections [data-section]')];
 let cleanup=()=>{},ticket=0,controller=null;
 const homeTitle=document.title,updateVoid=mountVoid(home);
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
 function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
-const toolsToggle=document.querySelector('#research-tools-toggle'),researchTools=document.querySelector('#research-tools');
-function showResearchTools(open){researchTools.hidden=!open;toolsToggle.setAttribute('aria-expanded',String(open));}
-toolsToggle.onclick=()=>showResearchTools(researchTools.hidden);
+function resolveRoute(hash){
+ if(!hash.startsWith('#/'))return null;
+ const [first,second,...rest]=hash.slice(2).split('/');if(rest.length)return null;
+ if(Object.hasOwn(routes,first)){const route=second||lastRoute[first];return routes[first].includes(route)?{section:first,route}:null;}
+ if(!Object.hasOwn(routeTitles,first)||second)return null;
+ const section=first==='import'?'portfolio':['guide','assistant','game'].includes(first)?'understanding':activeSection;
+ return {section,route:first};
+}
+function titleFor(section,route){return section==='portfolio'&&route==='overview'?'Risk overview':section==='portfolio'&&route==='stress'?'Stress scenarios':routeTitles[route];}
+function showSection(section,route){
+ const changed=app.dataset.section!==section;app.dataset.section=section;app.dataset.route=route;lastRoute[section]=route;
+ if(changed)document.querySelector('#research-sidebar').scrollTop=0;
+ for(const link of sectionLinks){const name=link.dataset.section;link.href='#/'+name+'/'+lastRoute[name];if(name===section)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');}
+ document.querySelectorAll('[data-section-nav]').forEach(group=>{group.hidden=group.dataset.sectionNav!==section;for(const link of group.querySelectorAll('a[data-route]')){if(!group.hidden&&link.dataset.route===route)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}});
+ document.querySelector('#section-kicker').textContent=section==='understanding'?'Learning lab':'Portfolio analysis';
+ document.querySelector('#section-name').textContent=section==='understanding'?'Understanding':'Your portfolio';
+ document.querySelector('#section-description').textContent=section==='understanding'?'Learn the concepts with sample investments.':'Upload your holdings and investigate their risk.';
+ document.querySelector('#study-controls').hidden=['assistant','game','guide','import'].includes(route)||(section==='portfolio'&&!state.study);
+ document.querySelector('#import-guide').hidden=route!=='import';
+}
 async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
- const id=++ticket,route=location.hash.replace(/^#\//,'')||'home',focusOrigin=document.activeElement;
+ const id=++ticket,target=resolveRoute(location.hash),focusOrigin=document.activeElement;
  cleanup();cleanup=()=>{};
- if(!Object.hasOwn(routeTitles,route)){home.hidden=false;app.hidden=true;updateVoid();document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
- home.hidden=true;app.hidden=false;updateVoid();
- document.querySelectorAll('.notebook-tabs a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- app.dataset.route=route;
- showResearchTools(!['import','overview','stress'].includes(route));
- toolsToggle.classList.toggle('active',!researchTools.hidden);
- document.querySelector('#study-controls').hidden=['assistant','game','import'].includes(route);
+ if(!target){home.hidden=false;app.hidden=true;updateVoid();document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
+ const {section,route}=target,canonical='#/'+section+'/'+route;
+ if(location.hash!==canonical)history.replaceState(null,'',canonical);
+ selectSection(section);
+ home.hidden=true;app.hidden=false;updateVoid();showSection(section,route);
+ const fromMobileMenu=focusOrigin?.closest('#research-sidebar')&&matchMedia('(max-width:700px)').matches;
  document.body.classList.remove('controls-open');document.querySelector('#toggle-controls').setAttribute('aria-expanded','false');
- page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=routeTitles[route];page.append(heading);
- document.title=routeTitles[route]+' · Portfolio Lab';
- try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ const title=titleFor(section,route);
+ page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=title;page.append(heading);
+ document.title=title+' · Portfolio Lab';
+ try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
  catch(e){
   if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -33,7 +54,7 @@ async function navigate(){
   recovery.querySelector('#reload-version').onclick=()=>location.reload();
  }
 }
-const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const route=a.hash.slice(2);if(!Object.hasOwn(routeTitles,route))return;const file=moduleFor(route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
+const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const target=resolveRoute(a.hash);if(!target)return;const file=moduleFor(target.route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
 document.addEventListener('pointerover',prewarm,{passive:true});document.addEventListener('focusin',prewarm);
 window.addEventListener('hashchange',navigate);navigate();
 
@@ -56,6 +77,6 @@ if(document.readyState==='complete')scheduleWarmup();else window.addEventListene
 
 document.querySelector('#notes').onclick=e=>{const hidden=document.body.classList.toggle('hide-notes');e.currentTarget.textContent=hidden?'Show analyst notes':'Hide analyst notes';e.currentTarget.setAttribute('aria-pressed',String(hidden));};
 
-document.querySelector('#toggle-controls').onclick=e=>{const open=document.body.classList.toggle('controls-open');e.currentTarget.setAttribute('aria-expanded',String(open));if(open){const settings=document.querySelector('#study-settings');if(settings)settings.open=true;}};
+document.querySelector('#toggle-controls').onclick=e=>{const open=document.body.classList.toggle('controls-open');e.currentTarget.setAttribute('aria-expanded',String(open));if(open){const sidebar=document.querySelector('#research-sidebar'),selected=sidebar.querySelector('[aria-current=page]');if(selected){const item=selected.getBoundingClientRect(),box=sidebar.getBoundingClientRect();if(item.bottom>box.bottom)sidebar.scrollTop+=item.bottom-box.bottom+12;else if(item.top<box.top)sidebar.scrollTop-=box.top-item.top+12;}}};
 
 document.querySelector('.skip').onclick=e=>{e.preventDefault();const target=home.hidden?(page.querySelector('h1')||page):document.querySelector('#home-content');target.tabIndex=-1;target.focus();target.scrollIntoView({block:'start'});};
