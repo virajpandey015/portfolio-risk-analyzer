@@ -1006,7 +1006,7 @@ test('replay stops on leaving home after its comparison is updated',async()=>{
 });
 
 test('mobile menu remains accessible when scrolled and closes after navigation or Escape',async()=>{
- const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),page=await context.newPage();
+ const context=await browser.newContext({viewport:{width:390,height:844},...(browserName==='firefox'?{}:{isMobile:true}),hasTouch:true}),page=await context.newPage();
  await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.waitForFunction(()=>scrollY>100);
  const toggle=page.locator('#toggle-controls'),sidebar=page.locator('#research-sidebar');await toggle.click();await sidebar.waitFor({state:'visible'});
