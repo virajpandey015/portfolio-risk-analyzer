@@ -8,11 +8,21 @@ const symbolNames=new Set(['symbol','ticker','tickersymbol','securitysymbol','st
 const amountHeaders={
  'Position value':['marketvalue','currentmarketvalue','currentvalue','positionvalue','totalmarketvalue','marketvaluelocal','localmarketvalue','totalpositionvalue','currentpositionvalue','currentmarketvaluation','marketval','mktvalue','mktval','marketvaluation','value','holdingvalue','holdingsvalue','totalvalue','netmarketvalue','marketpricevalue','accountvalue','amount'],
  'Allocation weight':['weight','weighting','allocation','allocationweight','portfolioallocation','portfolioweight','portfolioallocationpercent','portfolioallocationpercentage','percentportfolio','portfolioallocationpct','allocationpct','weightpct','percentofportfolio','percentageofportfolio','percentofaccount','percentageofaccount','portfolio','ofportfolio','ofaccount','accountweight','allocationpercent','allocationpercentage','weightpercent','weightpercentage','percentweight'],
- 'Shares / units':['shares','sharequantity','sharecount','numberofshares','quantity','qty','units','unitquantity','quantityheld','holdingquantity','positionquantity','position','numberofunits','numberofsharesheld','heldquantity','sharesquantity','totalshares','currentquantity','sharesheld']
+ 'Shares / units':['shares','sharequantity','sharecount','numberofshares','quantity','qty','units','unitquantity','quantityheld','holdingquantity','positionquantity','position','numberofunits','numberofsharesheld','heldquantity','sharesquantity','totalshares','currentquantity','sharesheld','sharesunits']
 };
 const byCurrency=currencies.filter(value=>value!=='Units');
+function headerCurrency(label){
+ const text=String(label);
+ if(/(?:\(Units\)|\[Units\])\s*$/i.test(text))return 'Units';
+ return text.toUpperCase().match(new RegExp('\\b('+byCurrency.join('|')+')\\b'))?.[1]??null;
+}
+export function amountCurrencyColumn(names,amount){
+ const explicit=names.findIndex(name=>['amountcurrency','marketvaluecurrency','positionvaluecurrency','valuecurrency','holdingvaluecurrency'].includes(labelKey(name)));
+ if(explicit>=0&&explicit!==amount)return explicit;
+ return headerCurrency(names[amount])?-1:names.findIndex((name,i)=>i!==amount&&['currency','currencycode','ccy','localcurrency'].includes(labelKey(name)));
+}
 function headerKey(value){
- return compact(String(value).replace(new RegExp('(?:\\(|\\[|\\s)('+byCurrency.join('|')+')(?:\\)|\\])?\\s*$','i'),''));
+ return compact(String(value).replace(/\s*(?:\(Units\)|\[Units\])\s*$/i,'').replace(new RegExp('(?:\\(|\\[|\\s)('+byCurrency.join('|')+')(?:\\)|\\])?\\s*$','i'),''));
 }
 export function basisForHeader(label){
  const key=headerKey(label);
@@ -52,7 +62,7 @@ export function prepareHoldingsText(text){
  if(/[\t;]/.test(text))return text;
  const lines=text.trim().split(/\r?\n/).filter(line=>line.trim());
  const first=lines[0]?.trim().match(/^(\S+)\s+(.+)$/),header=first&&symbolNames.has(headerKey(first[1]))&&basisForHeader(first[2]);
- const positions=lines.slice(header?1:0).map(line=>line.trim().match(/^(\S+)\s+([\d$£€₹][\d.,\s%$£€₹]*)$/));
+ const positions=lines.slice(header?1:0).map(line=>line.trim().match(/^(\S+)\s+([+-]?[\d$£€₹][\d.,\s%$£€₹]*)$/));
  if(positions.length&&positions.every(row=>row&&tickerOK(normalizeHoldingSymbol(row[1]))))return [...(header?[first[1]+'\t'+first[2]]:[]),...positions.map(row=>row[1]+'\t'+row[2].trim())].join('\n');
  return text;
 }
@@ -65,18 +75,22 @@ function findColumns(names){
  const amount=Object.keys(amountHeaders).map(basis=>names.findIndex(name=>basisForHeader(name)===basis)).find(index=>index>=0)??-1;
  return {symbol,amount};
 }
-function hasAmounts(row){
+function looksLikeHolding(row){
  if(row.length<2||row.length>100)return false;
  const symbol=normalizeHoldingSymbol(row[0]);
- if(!tickerOK(symbol)&&symbol!==cashSymbol)return false;
- for(const comma of [false,true])try{holdingAmount(String(row[1]).replace(/%\s*$/,''),comma);return true;}catch{}
- return false;
+ return tickerOK(symbol)||symbol===cashSymbol;
 }
+function numericAmount(row){
+ if(row.length<2||row.length>100)return false;
+ const amount=String(row[1]).trim().replace(new RegExp('^(?:'+byCurrency.join('|')+')\\s*','i'),'');
+ return /^[+-]?\s*[$£€₹]?\s*(?:\d|[.,]\d)/.test(amount);
+}
+const hasAmounts=row=>looksLikeHolding(row)&&numericAmount(row);
 export function detectHoldings(text){
  let best={delimiter:',',header:1,score:-1};
  for(const delimiter of [',',';','\t']){
   let rows;try{rows=csvRows(text,delimiter);}catch{continue;}
-  if(rows.length&&hasAmounts(rows[0])){
+  if(rows.length&&(numericAmount(rows[0])||(looksLikeHolding(rows[0])&&rows.slice(1,8).some(hasAmounts)))){
    const score=rows.slice(0,8).filter(hasAmounts).length===Math.min(8,rows.length)?9:3;
    if(score>best.score)best={delimiter,header:0,score};
   }
@@ -107,9 +121,9 @@ function currencyInfo(amount){
  return {named,codes,dollar:raw.includes('$')};
 }
 export function inferCurrency(label,rows){
- const match=String(label).toUpperCase().match(new RegExp('\\b('+byCurrency.join('|')+')\\b'));
- if(match)return match[1];
- const found=new Set(rows.flatMap(row=>[...currencyInfo(row.amount).codes]));
+ const header=headerCurrency(label);
+ if(header)return header;
+ const found=new Set(rows.flatMap(row=>[...currencyInfo(row.amount).codes,...(byCurrency.includes(String(row.amountCurrency??'').trim().toUpperCase())?[String(row.amountCurrency).trim().toUpperCase()]:[])]));
  return found.size===1?[...found][0]:null;
 }
 export function inferDecimalComma(rows){
@@ -139,6 +153,11 @@ export function reviewHoldings(rows,{comma=false,basis='Position value',currency
   if(symbol===cashSymbol&&basis==='Shares / units')issues.push({row:row.row,problem:'Cash is a value, not a share count. Map the position value column to include it.'});
   if(basis!=='Position value'&&(money.codes.size||money.dollar))issues.push({row:row.row,problem:'Shares and allocation weights must be plain quantities or percentages, without currency marks.'});
   if(basis==='Position value'){
+   const columnCode=String(row.amountCurrency??'').trim().toUpperCase();
+   if(columnCode){
+    if(!byCurrency.includes(columnCode))issues.push({row:row.row,problem:'Unsupported amount currency '+columnCode+'. Review the currency column.'});
+    else money.codes.add(columnCode);
+   }
    for(const code of money.codes)explicitCurrencies.add(code);
    hasDollar||=money.dollar;
    if(money.codes.size>1||money.named.length>1)issues.push({row:row.row,problem:'This amount contains conflicting or repeated currency labels.'});

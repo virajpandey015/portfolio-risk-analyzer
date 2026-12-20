@@ -375,3 +375,33 @@ test('price imports reject hexadecimal values and unsafe covariance ranges',asyn
  const values=dates.map((_,i)=>[100+i,i===0?1e-300:i===1?1e-100:1e100]);
  assert.throws(()=>analyze({columns:['SPY','BAD'],dates,values},[1,0]),/numeric range/);
 });
+
+test('holding import retains invalid first positions and recognizes currency-tagged cleaned share exports',async()=>{
+ const {detectHoldings,readHoldings,prepareHoldingsText,reviewHoldings,inferCurrency,amountCurrencyColumn}=await import('../web/holdings.mjs');
+ for(const source of ['SPY,0\nIEF,100','SPY,-100\nIEF,200','SPY,N/A\nIEF,200','Bad symbol,100\nIEF,200',',100\nIEF,200','SPY -100\nIEF 200']){
+  const text=prepareHoldingsText(source),config=detectHoldings(text),parsed=readHoldings(text,config);
+  assert.equal(config.header,0,source);assert.equal(parsed.body.length,2);
+  const rows=parsed.body.map((row,i)=>({row:i+1,symbol:row[0],amount:row[1],include:true}));assert.equal(reviewHoldings(rows).issues[0].row,1);
+ }
+ for(const [basis,code] of [['Shares / units','GBP'],['Allocation weight','EUR'],['Position value','Units']]){
+  const text=csv(['Symbol',basis+' ('+code+')'],[['SPY',3],['IEF',2]]),p=readHoldings(text,detectHoldings(text));
+  assert.equal(p.basis,basis);assert.equal(inferCurrency(p.names[p.amount],[]),code);
+ }
+ const p=readHoldings('Symbol,Market Value,Currency\nSPY,100,USD\nVOD.L,200,GBP');
+ const column=amountCurrencyColumn(p.names,p.amount);assert.equal(column,2);
+ const rows=p.body.map((row,i)=>({row:i+2,symbol:row[p.symbol],amount:row[p.amount],amountCurrency:row[column],include:true}));
+ assert.ok(reviewHoldings(rows,{currency:'USD'}).issues.length);assert.ok(reviewHoldings(rows,{currency:'Units'}).issues.length);
+ assert.equal(inferCurrency('Market Value',[rows[1]]),'GBP');assert.deepEqual(reviewHoldings([rows[1]],{currency:'GBP'}).issues,[]);
+ assert.ok(reviewHoldings([{...rows[1],amount:'USD 100'}],{currency:'GBP'}).issues.length);
+ assert.ok(reviewHoldings([{...rows[1],amountCurrency:'XYZ'}],{currency:'GBP'}).issues.length);
+ assert.equal(amountCurrencyColumn(['Symbol','Market Value (USD)','Currency'],1),-1);
+});
+
+test('offline reports identify applied allocation risk separately from modeled holdings drift',async()=>{
+ const {analyze}=await import('../web/engine.mjs'),{studyReport}=await import('../web/report.mjs'),{pct}=await import('../web/ui.mjs');
+ const dates=Array.from({length:50},(_,i)=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10)).filter(date=>![0,6].includes(new Date(date).getUTCDay()));
+ const values=dates.map((_,i)=>[100*1.02**i*(1+.02*Math.sin(i)),100*(1+.03*Math.cos(i*2))]);
+ const data={columns:['A','B'],dates,values},weights=[.5,.5],settings={ppy:252,policy:'Buy and hold',fee:0,rf:.04,confidence:.95},study={id:'test',data,weights,settings,start:dates[0],end:dates.at(-1),capital:10000,currency:'USD',name:'Risk report',source:'Imported position value'},a=analyze(data,weights,settings);
+ const applied=riskShares(a.assetReturns,weights,252),latest=riskShares(a.assetReturns,a.path.weights.at(-1),252);assert.notEqual(pct(applied.shares[0],2),pct(latest.shares[0],2));
+ const html=studyReport({study,analysis:a});assert.match(html,/Applied risk share/);assert.match(html,/Latest modeled risk share/);assert.ok(html.includes(pct(applied.shares[0],2)));assert.ok(html.includes(pct(latest.shares[0],2)));
+});

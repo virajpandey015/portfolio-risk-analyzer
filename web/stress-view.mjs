@@ -72,8 +72,11 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
    $('#shock-back',result).onclick=()=>{state.replayCursor=index;location.hash='/replay';};
   }catch(error){errorBox(status,error);}
  };
- const run=$('#run-sim',root),simStatus=$('#sim-status',root),simResult=$('#sim-result',root);
+ const simForm=$('#simulation',root),run=$('#run-sim',root),simStatus=$('#sim-status',root),simResult=$('#sim-result',root);
  const signature=JSON.stringify([s.id,a.weights,a.settings,dates[0],dates[last]]);
+ const saved=state.simulation?.signature===signature?state.simulation:null;
+ const draftInputs=state.simulationDraft?.signature===signature?state.simulationDraft.values:saved?.parameters;
+ if(draftInputs)for(const [name,value] of Object.entries(draftInputs))simForm.elements.namedItem(name).value=value;
  let worker=null;
  function stop(){
   worker?.terminate();worker=null;run.disabled=false;
@@ -84,8 +87,13 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
   simResult.innerHTML='<div class="metrics">'+metric('Sampled losing-path fraction',pct(sim.lossFraction))+metric('Terminal median change',pct(sim.terminalMedian))+'</div>'+chart(series,sim.bands.map((_,i)=>String(i)))+'<button id="sim-download" class="quiet">Download resampling evidence</button>';
   $('#sim-download',simResult).onclick=()=>download('resampling_evidence.json',JSON.stringify({settings:settingsRecord(),...sim},null,2));
  }
- $('#simulation',root).onsubmit=e=>{
-  e.preventDefault();stop();
+ function invalidate(){
+  stop();simResult.replaceChildren();state.simulation=null;
+  state.simulationDraft={signature,values:Object.fromEntries(new FormData(simForm))};
+ }
+ simForm.oninput=()=>{invalidate();simStatus.className='status';simStatus.textContent='Run resampling to update the results.';};
+ simForm.onsubmit=e=>{
+  e.preventDefault();invalidate();
   const fd=new FormData(e.currentTarget),parameters={days:Number(fd.get('days')),count:Number(fd.get('count')),block:Number(fd.get('block')),seed:Number(fd.get('seed')),basis:fd.get('basis')};
   try{
    const request=new Worker(new URL('./simulation-worker.mjs',import.meta.url),{type:'module'});
@@ -108,6 +116,6 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
    request.postMessage({returns:a.assetReturns,weights:a.weights,initial:parameters.basis==='Latest holdings'?a.path.weights.at(-1):a.weights,settings:a.settings,...parameters});
   }catch(error){stop();errorBox(simStatus,error);}
  };
- if(state.simulation?.signature===signature)showSimulation(state.simulation);
+ if(saved){showSimulation(saved);simStatus.textContent='Finished. These fractions summarize the sampled paths.';}
  return stop;
 }

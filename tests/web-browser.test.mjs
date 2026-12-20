@@ -1043,3 +1043,50 @@ test('opening separate price files cancels an older market request before it can
  await page.getByRole('heading',{name:'Review the common dates'}).waitFor();assert.match(page.url(),/#\/portfolio\/import$/);
  await context.close();
 });
+
+test('holdings review retains the first rejected position, checks currency columns and reopens cleaned share counts',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/#/import');await page.getByLabel('Paste holdings table').fill('SPY,0\nIEF,100');await page.getByRole('button',{name:'Review pasted holdings'}).click();
+ assert.equal(await page.locator('#header-row').inputValue(),'0');assert.equal(await page.locator('#review-rows tbody tr').count(),2);assert.equal(await page.getByRole('button',{name:'Analyze portfolio risk'}).isDisabled(),true);
+ await page.getByLabel('Include holding row 1',{exact:true}).uncheck();await page.getByRole('heading',{name:'Ready to apply · 1 asset'}).waitFor();
+ await openDetails(page,'#holdings-source-picker');await page.getByLabel('Paste holdings table').fill('Symbol,Market Value,Currency\nSPY,100,USD\nVOD.L,200,GBP');await page.getByRole('button',{name:'Review pasted holdings'}).click();
+ assert.equal(await page.getByLabel('Amount currency column',{exact:true}).inputValue(),'2');assert.equal(await page.getByLabel('Holding currency 2',{exact:true}).inputValue(),'GBP');assert.match(await page.locator('#review-summary').innerText(),/more than one currency/);assert.equal(await page.locator('#common-currency').isDisabled(),true);
+ await page.getByLabel('Include holding row 1',{exact:true}).uncheck();await page.getByLabel('Common currency label',{exact:true}).selectOption('GBP');await page.getByRole('heading',{name:'Ready to apply · 1 asset'}).waitFor();
+ await openDetails(page,'#holdings-source-picker');await page.getByLabel('Paste holdings table').fill('Symbol,Shares\nVOD.L,4\nHSBA.L,2');await page.getByRole('button',{name:'Review pasted holdings'}).click();await page.getByLabel('Common currency label',{exact:true}).selectOption('GBP');
+ await openDetails(page,'#holding-row-editor');const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download cleaned holdings CSV'}).click();const cleaned=await readFile(await (await pending).path());
+ await openDetails(page,'#holdings-source-picker');await page.getByLabel('Holdings file',{exact:true}).setInputFiles({name:'cleaned.csv',mimeType:'text/csv',buffer:cleaned});await page.getByRole('heading',{name:'Ready to apply · 2 assets'}).waitFor();
+ assert.equal(await page.getByLabel('Amount means',{exact:true}).inputValue(),'Shares / units');assert.equal(await page.getByLabel('Common currency label',{exact:true}).inputValue(),'GBP');assert.deepEqual(errors,[]);await context.close();
+});
+
+test('resampling keeps completed assumptions across navigation and invalidates results on edits',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/#/stress');const form=page.locator('#simulation');await form.getByLabel('Horizon').selectOption('63');await form.getByLabel('Paths').selectOption('250');await form.getByLabel('Seed').fill('17');await form.getByLabel('Initial allocation').selectOption('Starting mix');
+ await page.getByRole('button',{name:'Run resampling'}).click();await page.getByRole('button',{name:'Download resampling evidence'}).waitFor();
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download resampling evidence'}).click();const evidence=JSON.parse(await readFile(await (await pending).path(),'utf8'));assert.deepEqual(evidence.parameters,{days:63,count:250,block:5,seed:17,basis:'Starting mix'});assert.equal(evidence.bands.length,64);
+ await notebookLink(page,'Overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();await notebookLink(page,'Stress lab');await page.getByRole('button',{name:'Download resampling evidence'}).waitFor();assert.equal(await form.getByLabel('Seed').inputValue(),'17');assert.equal(await form.getByLabel('Horizon').inputValue(),'63');
+ await form.getByLabel('Seed').fill('18');assert.equal(await page.getByRole('button',{name:'Download resampling evidence'}).count(),0);assert.match(await page.locator('#sim-status').innerText(),/Run resampling to update/);
+ await notebookLink(page,'Overview');await notebookLink(page,'Stress lab');await form.getByLabel('Seed').waitFor();assert.equal(await form.getByLabel('Seed').inputValue(),'18');assert.equal(await page.getByRole('button',{name:'Download resampling evidence'}).count(),0);assert.deepEqual(errors,[]);await context.close();
+});
+
+test('research packs include evidence only for the current applied study',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const prices='Date,SPY,IEF\n'+demo.dates.slice(0,70).map((date,i)=>date+','+demo.values[i][0]+','+demo.values[i][2]).join('\n');
+ const upload=async(name)=>{await notebookLink(page,'Upload portfolio');await openDetails(page,'#advanced-import');await page.getByLabel('Daily prices CSV',{exact:true}).setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(prices)});await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();};
+ await page.goto(base+'/#/import');
+ await upload('first.csv');await notebookLink(page,'Risk Detective');await page.getByLabel('Case annotation').fill('FIRST-STUDY-PRIVATE-FINDING');await page.getByRole('button',{name:'Save case',exact:true}).click();
+ await upload('second.csv');await notebookLink(page,'Risk Detective');await page.getByLabel('Case annotation').fill('SECOND-STUDY-SHARED-FINDING');await page.getByRole('button',{name:'Save case',exact:true}).click();
+ await notebookLink(page,'Data & report');const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Complete research pack'}).click();const pack=await readFile(await (await pending).path());assert.ok(pack.includes('SECOND-STUDY-SHARED-FINDING'));assert.ok(!pack.includes('FIRST-STUDY-PRIVATE-FINDING'));
+ const all=page.waitForEvent('download');await page.getByRole('button',{name:'Download evidence notebook'}).click();const evidence=JSON.parse(await readFile(await (await all).path(),'utf8'));assert.equal(evidence.length,2);assert.ok(evidence.some(r=>r.annotation==='FIRST-STUDY-PRIVATE-FINDING'));await context.close();
+});
+
+test('game allocation blanks and pending feedback failures survive navigation',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];let notify,release;
+ page.on('pageerror',error=>errors.push(error.message));const started=new Promise(resolve=>{notify=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+ await page.route('**/api/coach',async route=>{if(route.request().method()==='GET')return route.fulfill({json:{enabled:true}});notify();await gate;return route.fulfill({status:502,json:{error:'Review connection failed.'}}).catch(()=>{});});
+ await page.goto(base+'/#/game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();const amount=page.locator('[data-allocation="0"]');await amount.fill('');await notebookLink(page,'AI studio');await page.getByLabel('Message your assistant').waitFor();await notebookLink(page,'Portfolio game');await amount.waitFor();assert.equal(await amount.inputValue(),'');assert.match(await page.locator('#allocation-total').innerText(),/Enter all four/);
+ await amount.fill('25');await page.getByLabel('Your investment game plan').fill('I want to learn about shared exposures and investigate all the assumptions before deciding on a hypothetical allocation.');await page.getByRole('button',{name:'Lock plan for review'}).click();await page.getByLabel('Send this locked plan and its company cards to OpenAI for feedback').check();await page.getByRole('button',{name:/Ask .* to review/}).click();await started;
+ await notebookLink(page,'Overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();release();await notebookLink(page,'Portfolio game');await page.getByText('Review connection failed.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:/Ask .* to review/}).isEnabled(),true);assert.deepEqual(errors,[]);await context.close();
+});
