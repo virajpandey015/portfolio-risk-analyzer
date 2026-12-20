@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from '@playwright/test';
+async function openDetails(page,selector){
+ const details=page.locator(selector);await details.waitFor({state:'attached'});
+ if(!(await details.evaluate(element=>element.open)))await details.locator('> summary').click();
+}
+async function notebookLink(page,name){
+ const nav=page.getByRole('navigation',{name:'Notebook',exact:true}),link=nav.getByRole('link',{name,exact:true});
+ if(!await link.isVisible())await nav.getByRole('button',{name:'Research tools'}).click();
+ await link.click();
+}
 test('public release loads anonymously without browser Python',async()=>{
  const config=JSON.parse(await readFile('web/live-check.json','utf8')),origin=new URL(config.url).origin;
  const local=JSON.parse(await readFile('dist/performance-manifest.json','utf8'));
@@ -25,38 +34,47 @@ test('public release loads anonymously without browser Python',async()=>{
  const browser=await chromium.launch({headless:true}),context=await browser.newContext(),page=await context.newPage(),requests=[],errors=[];
  page.on('request',r=>requests.push(r.url()));page.on('pageerror',e=>errors.push(e.message));
  try{
- await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('lp-candles'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
+ await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('lp-candles'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'How risky is your portfolio?'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
  const paints=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])));
  await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#home.scene-paused').count(),1);
- const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Explore a sample portfolio →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  const notebookOpenMs=Date.now()-start;assert.equal(await page.getByRole('heading',{name:'A newer version is available',exact:true}).count(),0);
- assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+ assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();
  await page.locator('.analyst-note').waitFor();assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
  const plot=page.locator('.interactive-chart').first();await plot.getByRole('button',{name:/Inspect chart values/}).click();await plot.getByRole('slider').press('Home');assert.match(await plot.locator('.chart-readout').innerText(),/Your portfolio/);await plot.getByRole('slider').press('Escape');
  const ending=await page.locator('.metric strong').first().innerText();
- await page.getByLabel('Starting value',{exact:true}).fill('12000');assert.equal(await page.locator('#study-pending').isVisible(),true);
- await page.getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();
+ await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('12000');assert.equal(await page.locator('#study-pending').isVisible(),true);
+ await notebookLink(page,'Risk & allocation');await page.getByRole('heading',{name:'Observed correlations',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'12000');
- await page.getByRole('button',{name:'Reset unapplied edits',exact:true}).click();
- await page.getByRole('link',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).waitFor();
+ await openDetails(page,'#study-settings');await page.getByRole('button',{name:'Reset unapplied edits',exact:true}).click();
+ await notebookLink(page,'Risk overview');await openDetails(page,'#overview-advanced');await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).waitFor();
  assert.equal(await page.locator('.metric strong').first().innerText(),ending);
- await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).click();await page.getByRole('button',{name:'Download pinned comparison',exact:true}).waitFor();
- await page.getByRole('button',{name:'Clear pinned comparison',exact:true}).click();
- await page.getByRole('link',{name:'Bring a portfolio',exact:true}).click();await page.getByLabel('Or paste CSV').fill('Symbol;Value\nSPY;6000\nSPY;2000\nIEF;2000');
- await page.getByRole('button',{name:'Preview pasted holdings',exact:true}).click();await page.locator('#review-summary').getByRole('heading',{name:'Ready to apply · 2 assets',exact:true}).waitFor();
+ await openDetails(page,'#overview-advanced');await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).click();await openDetails(page,'#overview-advanced');await page.getByRole('button',{name:'Download pinned comparison',exact:true}).waitFor();
+ await openDetails(page,'#overview-advanced');await page.getByRole('button',{name:'Clear pinned comparison',exact:true}).click();
+ await notebookLink(page,'Upload portfolio');await openDetails(page,'#holdings-source-picker');await page.getByLabel('Paste holdings table').fill('Symbol;Value\nSPY;6000\nSPY;2000\nIEF;2000');
+ await page.getByRole('button',{name:'Review pasted holdings',exact:true}).click();await page.locator('#review-summary').getByRole('heading',{name:'Ready to apply · 2 assets',exact:true}).waitFor();
  assert.match(await page.locator('#review-summary').innerText(),/1 repeated-symbol rows combined/);
+ assert.equal(await page.locator('#research-tools').isVisible(),false);
+ await page.locator('#common-currency').check();await openDetails(page,'#own-price-history');
+ const sample=JSON.parse(await readFile('dist/assets/'+local.assets['demo.json'].file,'utf8'));
+ const priceTable='Date,SPY,IEF\n'+sample.dates.map((day,i)=>day+','+sample.values[i][0]+','+sample.values[i][2]).join('\n');
+ await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'public-test-prices.csv',mimeType:'text/csv',buffer:Buffer.from(priceTable)});
+ await page.locator('#own-prices-status').getByText(/Ready to analyze/).waitFor();await page.getByRole('button',{name:'Analyze with supplied prices'}).click();
+ await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);assert.match(await page.locator('.risk-intro').innerText(),/2 holdings/);
+ await page.getByLabel('Market decline').fill('25');assert.equal(await page.locator('#shock-loss').innerText(),'−25.0%');
 
 
- await page.getByRole('link',{name:'Time Machine',exact:true}).click();
+
+ await notebookLink(page,'Time Machine');
  await page.getByLabel('Jump to date').waitFor();
  await page.getByLabel('Discovery note').fill('Temporary public browser check note.');
- await page.getByRole('link',{name:'Data & report',exact:true}).click();
- await page.getByRole('link',{name:'Time Machine',exact:true}).click();
+ await notebookLink(page,'Data & report');
+ await notebookLink(page,'Time Machine');
  assert.equal(await page.getByLabel('Discovery note').inputValue(),'Temporary public browser check note.');
- await page.getByRole('link',{name:'Data & report',exact:true}).click();await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
+ await notebookLink(page,'Data & report');await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
  await page.getByRole('heading',{name:'Data checks',exact:true}).waitFor();
  const downloadingReport=page.waitForEvent('download');await page.getByRole('button',{name:'Offline HTML report',exact:true}).click();const reportHTML=await readFile(await (await downloadingReport).path(),'utf8');assert.ok(reportHTML.includes('Results at a glance'));assert.ok(!reportHTML.includes('<script'));
- await page.getByRole('link',{name:'Time Machine',exact:true}).click();await page.getByLabel('Discovery note').waitFor();
+ await notebookLink(page,'Time Machine');await page.getByLabel('Discovery note').waitFor();
 
  await page.getByRole('button',{name:'Deepest drawdown',exact:true}).click();
  await page.getByRole('button',{name:'Download both timelines',exact:true}).waitFor();

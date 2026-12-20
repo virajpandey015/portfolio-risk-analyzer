@@ -20,14 +20,19 @@ async function history(ticker, start, end) {
   if (!adjusted || !result.meta?.exchangeTimezoneName) throw new Error("No adjusted prices for " + ticker + ".");
   const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: result.meta.exchangeTimezoneName,
     year: "numeric", month: "2-digit", day: "2-digit" });
+  // Some exchanges quote in minor currency units, for example UK pence.
+  const rawCurrency = result.meta?.currency;
+  const minor = { GBp: 'GBP', GBX: 'GBP', ZAc: 'ZAR', ZAX: 'ZAR', ILA: 'ILS' };
+  const currency = Object.hasOwn(minor,rawCurrency) ? minor[rawCurrency] : (/^[A-Z]{3}$/.test(rawCurrency || '') ? rawCurrency : null);
+  const scale = Object.hasOwn(minor, rawCurrency) ? 0.01 : 1;
   const prices = {};
   for (const [index, seconds] of (result.timestamp || []).entries()) {
     const parts = Object.fromEntries(dateFormat.formatToParts(seconds * 1000).map(p => [p.type, p.value]));
     const day = parts.year + "-" + parts.month + "-" + parts.day;
-    if (day >= start && day < end && Number.isFinite(adjusted[index])) prices[day] = adjusted[index];
+    if (day >= start && day < end && Number.isFinite(adjusted[index])) prices[day] = adjusted[index] * scale;
   }
   if (!Object.keys(prices).length) throw new Error("No adjusted prices for " + ticker + " in this period.");
-  return [ticker, prices];
+  return [ticker, prices, currency];
 }
 
 export default async function handler(req, res) {
@@ -42,7 +47,7 @@ export default async function handler(req, res) {
   try {
     const columns = await Promise.all(tickers.map(t => history(t, start, end)));
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=1800");
-    return res.status(200).json({ prices: Object.fromEntries(columns) });
+    return res.status(200).json({ prices: Object.fromEntries(columns.map(([ticker, prices]) => [ticker, prices])), currencies: Object.fromEntries(columns.map(([ticker, , currency]) => [ticker, currency])) });
   } catch (error) {
     const message = /^(No adjusted prices|The price provider)/.test(error.message) ? error.message :
       "Could not retrieve historical prices. Try again or upload a CSV.";

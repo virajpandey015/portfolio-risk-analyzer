@@ -1,4 +1,4 @@
-import {csv,csvRows,dateOK,holdingAmount,alignPriceSeries} from './engine.mjs';
+import {maxAssets,currencies,csv,csvRows,dateOK,holdingAmount,alignPriceSeries} from './engine.mjs';
 import {decodeTable} from './holdings.mjs';
 import {$,download,errorBox,esc,num,table} from './ui.mjs';
 
@@ -25,7 +25,7 @@ export function parsePriceTable(text){
 }
 
 export function alignPriceTables(files,ppy){
- if(files.length<2||files.length>12)throw Error('Choose 2–12 files, one per asset.');
+ if(files.length<2||files.length>maxAssets)throw Error('Choose 2–'+maxAssets+' files, one per asset.');
  const names=files.map(file=>file.name.trim());
  if(names.some(name=>!name||name.length>60)||new Set(names).size!==names.length)throw Error('Give each asset a distinct name of 1–60 characters.');
  const series=files.map((file,i)=>{
@@ -64,7 +64,7 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
   status.className='status';status.textContent='';
   if(!chosen.length)return;
   try{
-   if(chosen.length<2||chosen.length>12)throw Error('Choose 2–12 files, one per asset.');
+   if(chosen.length<2||chosen.length>maxAssets)throw Error('Choose 2–'+maxAssets+' files, one per asset.');
    if(chosen.reduce((total,file)=>total+file.size,0)>5000000)throw Error('Choose files totaling up to 5 MB.');
    status.textContent='Reading the price files…';
    const raw=await Promise.all(chosen.map(file=>file.arrayBuffer()));
@@ -93,7 +93,7 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
    preview.innerHTML='<h3>Review the common dates</h3><p>'+data.dates.length+' shared rows · '+data.dates[0]+' to '+data.dates.at(-1)+'. Excluded dates stay out of the study. No prices are filled or interpolated.</p>'+
     table(['Asset','File start','File end','File rows','Excluded rows','Excluded within common span'],coverage.map(r=>[r.name,r.start,r.end,r.total,r.excluded,r.inside]))+
     '<details><summary>Preview the first and last prices</summary>'+table(['Date',...data.columns],[...rows.slice(0,3),...rows.slice(-3)].map(([date,...prices])=>[date,...prices.map(price=>num(price,4))]))+'</details>'+
-    '<form id="apply-price-files"><label>Display currency<select name="currency" aria-label="Display currency"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>Units</option></select></label><label class="check"><input type="checkbox" required>These are comparable, adjusted prices or total return series in a common currency.</label><div class="inline-actions"><button>Use these aligned prices</button><button class="quiet" id="export-price-files" type="button">Download aligned CSV</button></div></form>';
+    '<form id="apply-price-files"><label>Display currency<select name="currency" aria-label="Display currency">'+currencies.map(code=>'<option>'+code+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" required>These are comparable, adjusted prices or total return series in a common currency.</label><div class="inline-actions"><button>Use these aligned prices</button><button class="quiet" id="export-price-files" type="button">Download aligned CSV</button></div></form>';
    $('#export-price-files',preview).onclick=()=>download('aligned_daily_prices.csv',csv(['Date',...data.columns],rows),'text/csv');
    $('#apply-price-files',preview).onsubmit=event=>{
     event.preventDefault();

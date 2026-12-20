@@ -23,12 +23,11 @@ The default example contains **invented assets and synthetic prices**, not actua
 
 ## Workflow
 
-Choose **Enter the lab** on the dark animated homepage. The sidebar’s **Window view** button returns to the scenery while retaining your current working session. Pause the scene from the homepage if preferred.
+On the public homepage, choose **Analyze my portfolio** to upload your actual holdings or **Explore a sample portfolio** to try synthetic data.
 
-1. **Choose data.** Demo, market history, or a CSV. Choose a 252-observation weekday calendar or a 365-observation every-day calendar.
-2. **Enter holdings.** Percentages or position values. Entries are explicitly scaled proportionally to a fully invested, long-only allocation. Position values determine starting capital. Currency is a display label; no FX conversion occurs.
-3. **Set assumptions.** Buy and hold, calendar-month rebalancing, or daily rebalancing; optional costs per dollar traded; risk-free rate; historical loss confidence. Select an analysis date range and compare with an equal-weight portfolio or one of the assets.
-4. **Inspect evidence.** Overview, Risk & allocation, Stress lab, and Data & report render only their own views. Simulations run only after pressing Run.
+1. **Upload portfolio.** Import a current holdings export or paste a positions table. Review the detected ticker and amount columns, currency, duplicates and any excluded rows. Apply only after checking the preview.
+2. **Risk overview.** See applied-allocation volatility, historical drawdown, the largest holding, individual asset risk, and estimated risk contributors. The interactive price-shock slider shows the immediate modeled effect of an assumed broad decline.
+3. **Stress scenarios.** Explore hypothetical shocks on the applied allocation. Use **Research tools** for replay, allocation experiments, correlations, evidence, reports, AI studio and the learning game. Portfolio settings in the sidebar hold the advanced model assumptions.
 
 ### Everyday conveniences
 
@@ -52,15 +51,15 @@ Choose **Enter the lab** on the dark animated homepage. The sidebar’s **Window
 
 ## Import holdings from another site
 
-Choose **Import portfolio** under Price source, then upload a holdings CSV exported by your broker, tracker, or spreadsheet. Select the header row, match ticker and amount columns, choose position values, shares/units, or allocation weights, and explicitly exclude cash/totals/unsupported rows. Review the preview and confirm a common currency before applying. Comma, semicolon, and tab delimiters and two common numeric conventions are supported. Duplicate tickers are combined. A downloadable template is included.
+Choose **Upload portfolio** and drop a current positions CSV, TSV, TXT, Excel `.xlsx` workbook or JSON holdings export, or paste a copied table. JSON supports a positions array or an object containing a holdings/positions array. The importer recognizes common broker headers, share quantities, current values and allocation percentages, and handles unlabeled two-column lists. Check the column mapping and amount type, review each holding, and explicitly exclude summary or unsupported rows. Duplicate tickers are combined.
 
-The import fetches adjusted price history for 1–12 symbols and blocks unavailable symbols rather than dropping them. Share quantities are valued at the latest common close in the selected period. Imported holdings describe a hypothetical starting allocation, **not actual account performance**. The existing starting-value and currency controls remain editable; no FX conversion occurs.
+The native import supports up to 30 unique assets. It fetches adjusted daily prices in bounded batches for the selected historical range and aligns the observed dates across all priced assets. Values and weights determine the applied allocation; shares are valued at the latest common adjusted close. Uninvested cash labeled `Cash balance` can be included with value/weight data as a constant-value holding without modeled interest. For a provider error or unsupported symbol, **Use my own daily price history** accepts a matching daily price table while retaining the reviewed allocation. The file's securities must match the reviewed positions; cash is inserted automatically.
 
-CSV holdings only: PDF statements, screenshots, transaction ledgers, shorts, options, and automatic broker login are not supported. Some exports need cleanup or provider-specific ticker changes. Remove personal/account details before uploading. Uploaded files remain in the session; only the selected tickers go to the price provider.
+Only the selected ticker symbols and date range leave the browser when requesting prices. Raw exports, amounts, and position calculations stay in the session. Remove account numbers and personal details before uploading. The model uses a long-only applied allocation; PDF statements, images, broker credentials, transaction ledgers, shorts and automatic currency conversion are outside the importer. Mixed price currencies need a properly converted common-currency history. Historical reconstruction does not represent actual flows or performance of an account.
 
 ## CSV contract
 
-First column: `Date` in `YYYY-MM-DD` format. Then 1–12 uniquely named assets. Values must be positive, finite **adjusted closing prices already in a common currency**, not returns. Supply at least 31 complete price dates and at most 20,000 rows / 5 MB.
+First column: `Date` in `YYYY-MM-DD` format. Then 1–30 uniquely named assets in the native workspace (the classic Python notebook supports 1–12). Values must be positive, finite **adjusted closing prices already in a common currency**, not returns. Supply at least 31 complete price dates and at most 20,000 rows, 240,000 price cells and 5 MB.
 
 ```csv
 Date,SPY,IEF
@@ -128,7 +127,7 @@ Developed with AI assistance. When presenting the project, describe your own wor
 
 ## Separate price histories and policy comparisons
 
-In **Bring a portfolio → Combine separate price files**, review one CSV per asset, map the price columns, and preview the common calendar. The app keeps only dates available in every file and reports excluded rows, including gaps inside the shared range. Fetched histories use the same matching rule. Check **Data & report → Price alignment** to see the source coverage after applying the study.
+In **Upload portfolio → Other ways to import → Combine separate price files**, review one CSV per asset, map the price columns, and preview the common calendar. The app keeps only dates available in every file and reports excluded rows, including gaps inside the shared range. Fetched histories use the same matching rule. Check **Data & report → Price alignment** to see the source coverage after applying the study.
 
 In **Tradeoff Lab**, compare buy and hold, monthly, and daily rebalancing with the same starting portfolio and prices. The comparison shows trading volume, modeled charges, and the difference in ending value between charged and zero-fee paths.
 
@@ -154,25 +153,25 @@ Save up to 12 cases/trials in the session evidence notebook. Records retain thei
 
 Use **Data & report → Save research workspace** to download the applied prices, allocation, comparison, assumptions, study notes, and saved findings for that study. **Offline HTML report** creates a readable copy of the analysis with charts and the numeric evidence. **Complete research pack** includes both files plus the aligned data and daily model results.
 
-Reopen a workspace through **Bring a portfolio → Saved research workspace**. The native site validates the file before changing the session and recalculates its results locally. Existing input-only workspaces still open. The limit is 10 MB, with at most 20,000 price dates and 12 assets.
+Reopen a workspace through **Upload portfolio → Other ways to import → Saved research workspace**. The native site validates the file before changing the session and recalculates its results locally. Existing input-only workspaces still open. The limit is 10 MB, with at most 20,000 price dates, 30 assets and 240,000 price cells.
 
 Restored findings keep their recorded dates, assumptions, and notes. Findings from the active study can reopen their price dates, return breakdown, or shock inputs. The active results always recalculate from inputs. If the tab cannot fit all restored findings, open the file in a fresh tab or keep the open findings and load just the research inputs. Workspace files can contain private portfolio data.
 
 ## Review and correct a holdings import
 
-After mapping a CSV, choose **Edit symbols and amounts before applying** to correct positions inside the app. The editable table includes original holding-row numbers and an explicit Include checkbox. Cash, totals, zero positions, and unsupported rows must be excluded deliberately; invalid included rows block application and are reported together.
+After a holdings table is read, open **Edit individual rows** to correct ticker and amount fields or include/exclude a position. A detected summary-row exclusion button can remove obvious totals with a deliberate click. Column mapping and number format are editable. Zero, invalid, or unsupported included positions need attention before applying.
 
-The Ready to apply preview shows the validated normalized allocation where amounts represent values or weights. Shares remain unweighted until common-date prices are fetched. It reports excluded rows and combined duplicates, and provides a cleaned CSV containing only validated symbols and amounts. Original exports are never modified. Reset table edits discards draft corrections; only **Load prices and apply portfolio** replaces the active import after price and amount checks pass.
+Review the normalized allocation and total (if supplied as values), inspect any mapped exchange-qualified ticker, and confirm the common currency. Shares remain unweighted until common-date prices are available. The preview reports excluded rows and repeated tickers. You can download a cleaned holdings CSV from the editor. **Analyze portfolio risk** applies the validated portfolio after the price request succeeds; **Analyze with supplied prices** provides the local fallback. Failed or superseded imports keep the last applied study.
 
 ## Calm room and notebook appearance
 
 The branch uses softer ivory surfaces, muted green accents, quieter table and chart framing, rounded controls, and more consistent spacing. Metrics and charts do not animate into place on every calculation update. Navigation and focus outlines remain native, and reduced-motion preferences disable decorative animation.
 
-The native homepage uses a continuous dark background with softly glowing, invented stock trends. Each path traces across the void, drifts and fades over a few seconds before a fresh random path takes its place. Animation stops when the notebook or another tab is active. The pause control stops the field. Reduced motion starts with a still field and offers an explicit Play motion control. The original illustrated window remains available in the classic Python notebook.
+The native homepage retains the animated, sample-derived candlestick backdrop and its motion control. The landing page leads with portfolio upload, the sample lab, a concise three-step explanation and a small set of risk tools. System reduced-motion preferences are respected. The original illustrated window remains available in the classic Python notebook.
 
 ## Homepage research paths
 
-The homepage carries a live lab card: a stocks/bonds slider replays the invented demo through the same engine as the notebook (`web/home-lab.mjs`, loaded after first paint; a static snapshot shows without JavaScript and is checked by `tests/web-core.test.mjs`). It also includes four entry cards, research examples, an explanation of the tools, and an FAQ.
+The homepage carries a live lab card: a stocks/bonds slider replays the invented demo through the same engine as the notebook (`web/home-lab.mjs`, loaded after first paint; a static snapshot shows without JavaScript and is checked by `tests/web-core.test.mjs`). It also includes the three-step upload-to-risk workflow, a short explanation of the primary tools, and an FAQ.
 
 ### Consistency Lens
 Inside Risk Detective, the Consistency lens shows a monthly return calendar and rolling-window evidence. Monthly cells compound available daily portfolio returns, including modeled rebalancing costs; missing months remain blank and sample-edge months may be partial. Calendar completeness is not certified.

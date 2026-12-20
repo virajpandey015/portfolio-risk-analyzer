@@ -1,47 +1,152 @@
-import {csvRows,holdingAmount,normalize} from './engine.mjs';
+import {csvRows,holdingAmount,normalize,maxAssets,currencies,validatePrices} from './engine.mjs';
+import {strictJSON} from './workspaces.mjs';
 export const tickerOK=s=>typeof s==='string'&&/^[A-Z0-9^][A-Z0-9.^=-]{0,19}$/.test(s);
-const compact=s=>s.toLowerCase().replace(/[^a-z]/g,'');
-const symbolNames=new Set(['symbol','ticker','tickersymbol','securitysymbol']);
-const amountNames=new Set(['value','marketvalue','currentvalue','positionvalue','amount','weight','allocation','shares','quantity','units']);
+export const cashSymbol='Cash (uninvested)';
+const compact=s=>String(s).toLowerCase().replace(/[^a-z]/g,'');
+const symbolNames=new Set(['symbol','ticker','tickersymbol','securitysymbol','stockcode','instrument','instrumentsymbol','securityticker','tradingsymbol','tradingsymbolcode','sharesymbol','symbolticker','symbolcusip','tickercode']);
+const amountHeaders={
+ 'Position value':['marketvalue','currentmarketvalue','currentvalue','positionvalue','totalmarketvalue','marketvaluelocal','localmarketvalue','totalpositionvalue','currentpositionvalue','currentmarketvaluation','marketval','mktvalue','mktval','marketvaluation','value','holdingvalue','holdingsvalue','totalvalue','netmarketvalue','marketpricevalue','accountvalue','amount'],
+ 'Allocation weight':['weight','weighting','allocation','allocationweight','portfolioallocation','portfolioweight','portfolioallocationpercent','portfolioallocationpercentage','percentportfolio','portfolioallocationpct','allocationpct','weightpct','percentofportfolio','percentageofportfolio','percentofaccount','percentageofaccount','portfolio','ofportfolio','ofaccount','accountweight','allocationpercent','allocationpercentage','weightpercent','weightpercentage','percentweight'],
+ 'Shares / units':['shares','sharequantity','sharecount','numberofshares','quantity','qty','units','unitquantity','quantityheld','holdingquantity','positionquantity','position','numberofunits','numberofsharesheld','heldquantity','sharesquantity','totalshares','currentquantity','sharesheld']
+};
+const byCurrency=currencies.filter(value=>value!=='Units');
+function headerKey(value){
+ return compact(String(value).replace(new RegExp('(?:\\(|\\[|\\s)('+byCurrency.join('|')+')(?:\\)|\\])?\\s*$','i'),''));
+}
+export function basisForHeader(label){
+ const key=headerKey(label);
+ for(const [basis,aliases] of Object.entries(amountHeaders))if(aliases.includes(key))return basis;
+ return null;
+}
+const cashLabels=new Set(['cashbalance','uninvestedcash','cashandcashequivalents','cashcashequivalents','cashandcash','cashequivalents','cashuninvested','availablecash','settledcash']);
+const totals=new Set(['total','subtotal','grandtotal','totalholdings','totalmarketvalue','totalaccountvalue','accounttotal','accountbalance','netaccountvalue','accountsummary','portfoliototal']);
+const exchangeSuffix={NYSE:'',NASDAQ:'',AMEX:'',NYSEARCA:'',ARCA:'',LSE:'.L',TSX:'.TO',TSXV:'.V',ASX:'.AX',NSE:'.NS',BSE:'.BO',XETRA:'.DE',HKEX:'.HK',SGX:'.SI'};
+export function normalizeHoldingSymbol(raw){
+ const value=String(raw??'').trim(),key=compact(value);
+ if(cashLabels.has(key))return cashSymbol;
+ if(totals.has(key))return '';
+ const upper=value.toUpperCase(),qualified=upper.match(/^([A-Z]+):([A-Z0-9.^=-]+)$/);
+ if(qualified&&Object.hasOwn(exchangeSuffix,qualified[1]))return qualified[2]+exchangeSuffix[qualified[1]];
+ return ({'BRK.A':'BRK-A','BRK.B':'BRK-B','BF.A':'BF-A','BF.B':'BF-B'})[upper]??upper;
+}
+export function obviousNonHolding(raw,amount){
+ const key=compact(raw);
+ return totals.has(key)||(!String(raw??'').trim()&&!String(amount??'').trim())||key==='pendingactivity'||key==='accountsummary';
+}
+export function holdingsJSON(text){
+ let data;
+ try{data=strictJSON(text);}catch{throw Error('This JSON file is incomplete or invalid. Export the positions again.');}
+ if(data?.format==='portfolio-lab-workspace')throw Error('This is a saved Portfolio Lab workspace. Open Other ways to import and choose Saved research workspace.');
+ const rows=Array.isArray(data)?data:[data?.holdings,data?.positions,data?.assets,data?.portfolio?.holdings,data?.portfolio?.positions].find(Array.isArray);
+ if(!rows||!rows.length||rows.length>1000||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw Error('Use a JSON array of current positions or an object containing holdings or positions.');
+ const keys=[...new Set(rows.flatMap(row=>Object.keys(row).filter(key=>row[key]==null||['string','number'].includes(typeof row[key]))))];
+ if(keys.length<2||keys.length>100)throw Error('The JSON positions need 2–100 usable columns.');
+ const quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
+ const lines=[keys,...rows.map(row=>keys.map(key=>Object.hasOwn(row,key)&&['string','number'].includes(typeof row[key])?row[key]:''))];
+ return lines.map(row=>row.map(quote).join('\t')).join('\n');
+}
+export function prepareHoldingsText(text){
+ // Some sites copy a simple position list as whitespace-separated columns.
+ if(/[\t;]/.test(text))return text;
+ const lines=text.trim().split(/\r?\n/).filter(line=>line.trim());
+ const first=lines[0]?.trim().match(/^(\S+)\s+(.+)$/),header=first&&symbolNames.has(headerKey(first[1]))&&basisForHeader(first[2]);
+ const positions=lines.slice(header?1:0).map(line=>line.trim().match(/^(\S+)\s+([\d$£€₹][\d.,\s%$£€₹]*)$/));
+ if(positions.length&&positions.every(row=>row&&tickerOK(normalizeHoldingSymbol(row[1]))))return [...(header?[first[1]+'\t'+first[2]]:[]),...positions.map(row=>row[1]+'\t'+row[2].trim())].join('\n');
+ return text;
+}
 export function decodeTable(buffer){
  const bytes=new Uint8Array(buffer),encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
- try{return new TextDecoder(encoding,{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');}catch{throw Error('Save this file as UTF-8 or UTF-16 CSV and try again.');}
+ try{return new TextDecoder(encoding,{fatal:true}).decode(bytes).replace(/^\uFEFF/,'');}catch{throw Error('Save this file as UTF-8 or UTF-16 CSV, or export an Excel workbook and try again.');}
+}
+function findColumns(names){
+ const symbol=names.findIndex(name=>symbolNames.has(headerKey(name)));
+ const amount=Object.keys(amountHeaders).map(basis=>names.findIndex(name=>basisForHeader(name)===basis)).find(index=>index>=0)??-1;
+ return {symbol,amount};
+}
+function hasAmounts(row){
+ if(row.length<2||row.length>100)return false;
+ const symbol=normalizeHoldingSymbol(row[0]);
+ if(!tickerOK(symbol)&&symbol!==cashSymbol)return false;
+ for(const comma of [false,true])try{holdingAmount(String(row[1]).replace(/%\s*$/,''),comma);return true;}catch{}
+ return false;
 }
 export function detectHoldings(text){
  let best={delimiter:',',header:1,score:-1};
  for(const delimiter of [',',';','\t']){
   let rows;try{rows=csvRows(text,delimiter);}catch{continue;}
+  if(rows.length&&hasAmounts(rows[0])){
+   const score=rows.slice(0,8).filter(hasAmounts).length===Math.min(8,rows.length)?9:3;
+   if(score>best.score)best={delimiter,header:0,score};
+  }
   for(let i=0;i<Math.min(50,rows.length);i++){
-   const names=rows[i].map(compact),score=(names.some(n=>symbolNames.has(n))?10:0)+(names.some(n=>amountNames.has(n))?5:0)+(names.length>=2&&names.length<=100?1:0);
+   const {symbol,amount}=findColumns(rows[i]),score=(symbol>=0?10:0)+(amount>=0?5:0)+(rows[i].length>=2&&rows[i].length<=100?1:0);
    if(score>best.score)best={delimiter,header:i+1,score};
   }
  }
  return {delimiter:best.delimiter,header:best.header};
 }
 export function readHoldings(text,{delimiter=',',header=1}={}){
- if(!Number.isInteger(header)||header<1||header>50)throw Error('Choose a header row between 1 and 50.');
- const rows=csvRows(text,delimiter),names=rows[header-1]?.map(s=>s.trim()),body=rows.slice(header);
+ if(!Number.isInteger(header)||header<0||header>50)throw Error('Choose a header row between 1 and 50, or 0 for a table without headers.');
+ const rows=csvRows(text,delimiter),names=header?rows[header-1]?.map((s,i)=>s.trim()||'Column '+(i+1)):rows[0]?.map((_,i)=>'Column '+(i+1)),body=rows.slice(header);
  if(!names||names.length<2||names.length>100||names.some(n=>!n)||new Set(names).size!==names.length)throw Error('Choose the row with 2–100 unique, nonempty column names.');
  if(!body.length||body.length>1000)throw Error('Use a current-holdings table with 1–1,000 rows, not a transaction ledger.');
- const broken=body.findIndex(row=>row.length!==names.length);
- if(broken>=0)throw Error('Table row '+(header+broken+1)+' has '+body[broken].length+' columns; the header has '+names.length+'. Remove incomplete footers or fix the CSV.');
- const symbol=Math.max(0,names.findIndex(n=>symbolNames.has(compact(n)))),amountGuess=names.findIndex(n=>amountNames.has(compact(n))),amount=amountGuess>=0?amountGuess:(symbol===0?1:0);
- return {names,body,symbol,amount};
+ const broken=body.findIndex(row=>row.length>names.length&&row.slice(names.length).some(cell=>cell.trim()));
+ if(broken>=0)throw Error('Table row '+(header+broken+1)+' has '+body[broken].length+' columns; the header has '+names.length+'. Check the separator or quotes around amounts.');
+ const guesses=findColumns(names),symbol=Math.max(0,guesses.symbol),amount=guesses.amount>=0?guesses.amount:(symbol===0?1:0);
+ return {names,body:body.map(row=>names.map((_,i)=>row[i]??'')),symbol,amount,basis:basisForHeader(names[amount])||(body.every(row=>/\%\s*$/.test(row[amount]??''))?'Allocation weight':'Position value'),recognized:guesses.symbol>=0&&guesses.amount>=0};
 }
-export function reviewHoldings(rows,{comma=false,basis='Position value'}={}){
- const issues=[],amounts=new Map();let included=0,excluded=0,validRows=0;
+function amountCurrency(raw){
+ const match=String(raw).trim().match(/^([A-Za-z]{3})\s+(?=\d|[$€£₹])|\s+([A-Za-z]{3})$/);
+ const code=(match?.[1]??match?.[2])?.toUpperCase();
+ return byCurrency.includes(code)?code:null;
+}
+export function inferCurrency(label,rows){
+ const match=String(label).toUpperCase().match(new RegExp('\\b('+byCurrency.join('|')+')\\b'));
+ const named=new Set(rows.map(row=>amountCurrency(row.amount)).filter(Boolean));
+ if(named.size===1)return [...named][0];
+ if(match)return match[1];
+ const samples=rows.map(row=>row.amount).join(' '),symbols=[['€','EUR'],['£','GBP'],['₹','INR']].filter(([symbol])=>samples.includes(symbol));
+ return symbols.length===1?symbols[0][1]:null;
+}
+export function inferDecimalComma(rows){
+ const values=rows.map(row=>String(row.amount).replace(/[^\d.,]/g,''));
+ return values.some(v=>/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(v))&&!values.some(v=>/^(?:\d+|\d{1,3}(?:,\d{3})+)\.\d{1,2}$/.test(v));
+}
+export function pricesForReviewedHoldings(text,symbols){
+ let rows;
+ for(const delimiter of [',',';','\t']){
+  try{const candidate=csvRows(text,delimiter);if(candidate[0]?.[0]?.trim().toLowerCase()==='date'&&candidate[0].length>1){rows=candidate;break;}}catch{}
+ }
+ if(!rows)throw Error('Use a daily price table with Date as the first column and one column per reviewed security.');
+ const headers=rows.shift(),names=headers.slice(1).map(normalizeHoldingSymbol),priced=symbols.filter(symbol=>symbol!==cashSymbol);
+ if(new Set(names).size!==names.length||names.length!==priced.length||priced.some(symbol=>!names.includes(symbol)))throw Error('Price columns must match all reviewed securities: '+priced.join(', ')+'. Cash is added automatically.');
+ if(rows.some(row=>row.length!==headers.length))throw Error('Each price row must contain a date and one value for every security.');
+ const dates=rows.map(row=>row[0].trim()),ppy=dates.some(date=>[0,6].includes(new Date(date+'T00:00:00Z').getUTCDay()))?365:252;
+ const indices=symbols.map(symbol=>names.indexOf(symbol)+1),values=rows.map(row=>symbols.map((symbol,i)=>symbol===cashSymbol?1:row[indices[i]].trim()===''?NaN:Number(row[indices[i]])));
+ return {...validatePrices({columns:symbols,dates,values},ppy),ppy};
+}
+export function reviewHoldings(rows,{comma=false,basis='Position value',currency=null}={}){
+ const issues=[],amounts=new Map();let included=0,excluded=0,validRows=0;const percentStyles=new Set();
  for(const row of rows){
   if(!row.include){excluded++;continue;}included++;
-  const symbol=String(row.symbol??'').trim().toUpperCase();let value;
-  if(!tickerOK(symbol))issues.push({row:row.row,problem:'Enter one supported ticker, or exclude this row.'});
-  try{value=holdingAmount(String(row.amount??''),comma);}catch(error){issues.push({row:row.row,problem:error.message});}
-  if(tickerOK(symbol)&&Number.isFinite(value)){validRows++;
+  const raw=String(row.amount??'').trim(),code=amountCurrency(raw),symbol=normalizeHoldingSymbol(row.symbol),validSymbol=tickerOK(symbol)||symbol===cashSymbol;let value;
+  if(!validSymbol)issues.push({row:row.row,problem:'Enter a supported ticker, or exclude this non-holding row.'});
+  if(symbol===cashSymbol&&basis==='Shares / units')issues.push({row:row.row,problem:'Cash is a value, not a share count. Map the position value column to include it.'});
+  if(code&&currency&&currency!=='Units'&&code!==currency)issues.push({row:row.row,problem:'Amount is labeled '+code+'; the selected common currency is '+currency+'.'});
+  try{
+   let amount=code?raw.replace(new RegExp('^'+code+'\\s+|\\s+'+code+'$','i'),''):raw;
+   if(basis==='Allocation weight'){percentStyles.add(/%\s*$/.test(amount));amount=amount.replace(/%\s*$/,'');}
+   value=holdingAmount(amount,comma);
+  }catch(error){issues.push({row:row.row,problem:error.message});}
+  if(validSymbol&&Number.isFinite(value)){validRows++;
    const combined=(amounts.get(symbol)||0)+value;
    if(!Number.isFinite(combined))issues.push({row:row.row,problem:'The combined amount is too large.'});else amounts.set(symbol,combined);
   }
  }
+ if(percentStyles.size>1)issues.push({row:'—',problem:'Use either percentages (20%) or plain numbers throughout the allocation column. Mixing the two can change the proportions.'});
  if(!included)issues.push({row:'—',problem:'Include at least one holding.'});
- if(amounts.size>12)issues.push({row:'—',problem:'Include at most 12 unique assets.'});
+ if(amounts.size>maxAssets)issues.push({row:'—',problem:'Include at most '+maxAssets+' unique assets.'});
+ if(amounts.size===1&&amounts.has(cashSymbol))issues.push({row:'—',problem:'Include at least one priced security alongside cash to establish a historical date range.'});
  const holdings=[...amounts].map(([symbol,amount])=>({symbol,amount})),total=holdings.reduce((s,r)=>s+r.amount,0);
  if(included&&(!Number.isFinite(total)||total<=0||(basis!=='Shares / units'&&total>1e12)))issues.push({row:'—',problem:'The combined total must be positive and within the supported range (up to 1 trillion).'});
  return {issues,holdings:issues.length?[]:holdings,excluded,combined:validRows-amounts.size,weights:!issues.length&&basis!=='Shares / units'?normalize(holdings.map(r=>r.amount)):null};

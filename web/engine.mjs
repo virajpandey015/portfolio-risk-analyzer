@@ -1,4 +1,6 @@
 // Native research arithmetic: no framework, Python runtime, or network dependency.
+export const maxAssets = 30;
+export const currencies = ['USD','EUR','GBP','INR','CAD','AUD','CHF','JPY','HKD','SGD','NZD','SEK','NOK','DKK','KRW','BRL','MXN','ZAR','ILS','CNY','TWD','PLN','CZK','HUF','THB','IDR','MYR','PHP','TRY','AED','SAR','CLP','COP','PEN','Units'];
 export const sum = a => a.reduce((s,v)=>s+v,0);
 export const mean = a => sum(a)/a.length;
 export const sd = a => {const m=mean(a);return Math.sqrt(sum(a.map(x=>(x-m)**2))/(a.length-1));};
@@ -8,7 +10,8 @@ export const normalize = w => {
 };
 export const dateOK = d => typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 export function validatePrices(data,ppy=252,minimum=31) {
- if(!data||!Array.isArray(data.columns)||data.columns.length<1||data.columns.length>12||!Array.isArray(data.dates)||!Array.isArray(data.values)||data.values.length!==data.dates.length||data.dates.length<minimum||data.dates.length>20000)throw Error('Use 1–12 assets and 31–20,000 daily price rows.');
+ if(!data||!Array.isArray(data.columns)||data.columns.length<1||data.columns.length>maxAssets||!Array.isArray(data.dates)||!Array.isArray(data.values)||data.values.length!==data.dates.length||data.dates.length<minimum||data.dates.length>20000)throw Error('Use 1–'+maxAssets+' assets and 31–20,000 daily price rows.');
+ if(data.columns.length*data.dates.length>240000)throw Error('The price table is too large. Use a shorter history or fewer assets (up to 240,000 prices).');
  const columns=data.columns.map(c=>typeof c==='string'?c.trim():'');
  if(columns.some(c=>!c||c.length>60)||new Set(columns).size!==columns.length)throw Error('Asset names must be unique and have 1–60 characters.');
  if(![252,365].includes(ppy))throw Error('Choose a 252 or 365 observation calendar.');

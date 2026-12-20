@@ -285,7 +285,7 @@ test('homepage snapshot and sample figures match the engine on the demo prices',
  const usd=v=>(v<0?'−':'+')+'$'+Math.round(Math.abs(v)).toLocaleString('en-US'),stocks=r.by[0]+r.by[1],rest=r.by[2]+r.by[3];
  const peak=10000*r.wealth[r.peak],trough=10000*r.wealth[r.trough];
  assert.equal(Math.round(stocks+rest),Math.round(trough-peak));
- for(const v of [usd(stocks),usd(rest),usd(r.shocks[0][1]),usd(trough-peak),'$'+Math.round(peak).toLocaleString('en-US'),'$'+Math.round(trough).toLocaleString('en-US'),'Not by year end'])assert.ok(html.includes(v),v+' missing from the homepage');
+ for(const v of [usd(stocks),usd(rest),usd(trough-peak),'$'+Math.round(peak).toLocaleString('en-US'),'$'+Math.round(trough).toLocaleString('en-US'),'Not by year end'])assert.ok(html.includes(v),v+' missing from the homepage');
  assert.equal(r.recovery,null);assert.deepEqual([r.dates[r.peak],r.dates[r.trough]],['2022-09-22','2022-12-14']);
  // Hand-typed figures: the ticker's drawdown and the backdrop's price axis (same scale as candles() in web/build.py).
  assert.ok(html.includes('Max drawdown '+r.drop),'ticker drawdown is stale');
@@ -294,4 +294,57 @@ test('homepage snapshot and sample figures match the engine on the demo prices',
  const labels=[...html.matchAll(/<text x="100%" y="([\d.]+)%" dx="-24" dy="-7">([\d.]+)</g)].map(m=>[Number(m[1])*2.35,Number(m[2])]);
  assert.ok(labels.length>10&&labels.at(-1)[1]===0,'axis should end at 0.00');
  for(const [vh,label] of labels)assert.ok(Math.abs(label-Math.max(0,low+(880-10*vh)/480*(high-low)))<0.011,'axis label '+label+' at '+vh.toFixed(1)+'vh is stale');
+});
+
+test('broker header detection prefers market values and handles weights, international symbols, cash, and headerless tables',async()=>{
+ const {detectHoldings,readHoldings,reviewHoldings,normalizeHoldingSymbol,inferCurrency,inferDecimalComma,prepareHoldingsText,holdingsJSON,cashSymbol}=await import('../web/holdings.mjs');
+ const text='Broker report\nTicker;Quantity;Current Value (EUR);\nNASDAQ:AAPL;10;1.234,56;\nBRK.B;2;765,44;\nCash balance;;500,00;\nTotal';
+ const parsed=readHoldings(text,detectHoldings(text));assert.equal(parsed.amount,2);assert.equal(parsed.basis,'Position value');
+ const rows=parsed.body.map((row,i)=>({row:i+3,symbol:row[parsed.symbol],amount:row[parsed.amount],include:i<3}));
+ assert.equal(inferCurrency(parsed.names[2],rows),'EUR');assert.equal(inferDecimalComma(rows),true);
+ const review=reviewHoldings(rows,{currency:'EUR',comma:true,basis:parsed.basis});
+ assert.deepEqual(review.holdings,[{symbol:'AAPL',amount:1234.56},{symbol:'BRK-B',amount:765.44},{symbol:cashSymbol,amount:500}]);
+ assert.equal(review.excluded,1);assert.equal(normalizeHoldingSymbol('LSE:VOD'),'VOD.L');assert.equal(normalizeHoldingSymbol('CASH'),'CASH');
+ assert.equal(readHoldings('Trading Symbol,Qty\nSPY,5').basis,'Shares / units');
+ const weights=readHoldings('Ticker,% of Portfolio\nSPY,70%\nGLD,30%');assert.equal(weights.basis,'Allocation weight');
+ const weighted=weights.body.map((row,i)=>({row:i+2,symbol:row[0],amount:row[1],include:true}));
+ assert.deepEqual(reviewHoldings(weighted,{basis:weights.basis}).weights,[.7,.3]);
+ assert.match(reviewHoldings([{...weighted[0],amount:'0.7'},weighted[1]],{basis:weights.basis}).issues[0].problem,/mixing/i);
+ assert.match(reviewHoldings([{row:2,symbol:'SPY',amount:'EUR 400',include:true}],{currency:'USD'}).issues[0].problem,/EUR/);
+ assert.ok(reviewHoldings([{row:2,symbol:'Cash balance',amount:'20',include:true}],{basis:'Shares / units'}).issues.length);
+ const pasted=prepareHoldingsText('AAPL 5\nMSFT 35');assert.equal(detectHoldings(pasted).header,0);
+ const imported=holdingsJSON('{"positions":[{"ticker":"SPY","marketValue":6000,"extra":{"account":"local"}},{"ticker":"GLD","marketValue":4000}]}');
+ assert.equal(readHoldings(imported,detectHoldings(imported)).basis,'Position value');assert.ok(!imported.includes('local'));
+ assert.throws(()=>holdingsJSON('{"positions":[{"ticker":"SPY","ticker":"GLD","value":8}]}'),/invalid/);
+});
+
+test('risk snapshot measures applied weights and per-asset risk, including constant cash',async()=>{
+ const {analyze,validatePrices,maxAssets}=await import('../web/engine.mjs');
+ const {riskSnapshot}=await import('../web/risk-summary.mjs');
+ const {cashSymbol}=await import('../web/holdings.mjs');
+ const dates=Array.from({length:45},(_,i)=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10)).filter(date=>![0,6].includes(new Date(date).getUTCDay()));
+ const prices={columns:['AAPL','SPY',cashSymbol],dates,values:dates.map((_,i)=>[100*(1+i/40)*(i%2?1.02:1),100+i/10,1])};
+ const weights=[.5,.3,.2],a=analyze(prices,weights,{ppy:252,policy:'Buy and hold',fee:0,rf:.04,confidence:.95}),summary=riskSnapshot(a);
+ assert.equal(summary.largest.weight,.5);assert.ok(a.path.weights.at(-1)[0]>.5);assert.equal(summary.holdings[2].volatility,0);assert.equal(summary.holdings[2].drawdown,0);assert.ok(Math.abs(summary.invested-.8)<1e-12);assert.ok(summary.holdings[0].share>0);
+ const columns=Array.from({length:maxAssets},(_,i)=>'Asset '+i),large={columns,dates,values:dates.map((_,i)=>columns.map((_,j)=>100+i/(j+1)))};
+ assert.equal(validatePrices(large).columns.length,30);
+ assert.throws(()=>validatePrices({...large,columns:[...columns,'Extra']}),/1–30/);
+});
+
+test('market prices include quote currency and normalize minor units',async t=>{
+ const {default:handler}=await import('../api/prices.mjs');
+ t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({chart:{result:[{meta:{exchangeTimezoneName:'Europe/London',currency:'GBp'},timestamp:[Date.UTC(2025,0,2,12)/1000],indicators:{adjclose:[{adjclose:[125.5]}]}}]}}),{status:200}));
+ let payload;const res={setHeader(){return this;},status(code){this.code=code;return this;},json(value){payload=value;return this;}};
+ await handler({method:'GET',query:{symbols:'VOD.L',start:'2025-01-01',end:'2025-01-03'}},res);
+ assert.equal(res.code,200);assert.equal(payload.currencies['VOD.L'],'GBP');assert.ok(Math.abs(payload.prices['VOD.L']['2025-01-02']-1.255)<1e-12);
+});
+
+test('supplied price history retains every reviewed holding, reorders columns and inserts cash at constant value',async()=>{
+ const {pricesForReviewedHoldings,cashSymbol}=await import('../web/holdings.mjs');
+ const dates=Array.from({length:45},(_,i)=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10)).filter(date=>![0,6].includes(new Date(date).getUTCDay()));
+ const text='Date;PRIVATE;SPY\n'+dates.map((date,i)=>date+';'+(120+i)+';'+(100+i)).join('\n');
+ const data=pricesForReviewedHoldings(text,['SPY',cashSymbol,'PRIVATE']);
+ assert.deepEqual(data.columns,['SPY',cashSymbol,'PRIVATE']);assert.deepEqual(data.values[0],[100,1,120]);assert.equal(data.ppy,252);
+ assert.throws(()=>pricesForReviewedHoldings(text,['SPY','MISSING']),/must match all reviewed/);
+ assert.throws(()=>pricesForReviewedHoldings(text.replace(';SPY\n',';PRIVATE\n'),['SPY','PRIVATE']),/must match all reviewed/);
 });

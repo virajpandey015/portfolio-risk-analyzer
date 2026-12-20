@@ -376,3 +376,151 @@ html:has(#home:not([hidden])){scroll-padding-top:84px}
 #home.scene-paused *,#home.scene-paused *::before,#home.scene-paused *::after{animation-play-state:paused!important}
 @media(max-width:700px){.void-controls{bottom:12px}.void-controls>span{display:none}}
 @media(prefers-reduced-motion:reduce){.void-controls{display:none}}
+
+/* Portfolio-first navigation and upload workflow. */
+.lp-privacy{margin:24px auto 0;font-size:13px;color:#aab9af;line-height:1.6}
+#home .lp-primary-tools{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:44px}
+#home .lp-primary-tools .lp-card{min-height:230px}
+#home #how,#home #tools,#home #method,#home #faq{padding-block:clamp(60px,8vw,112px)}
+@media(max-width:700px){#home .lp-primary-tools{grid-template-columns:1fr;gap:12px}#home .lp-primary-tools .lp-card{min-height:0}.lp-privacy{padding:0 22px}}
+
+#app .notebook-tabs{display:block;overflow:visible;white-space:normal;border-bottom:0;margin:0 0 28px;padding:0}
+#app .primary-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+#app .primary-nav a,#app #research-tools-toggle{display:inline-flex;justify-content:center;align-items:center;gap:6px;flex:1 1 auto;min-height:44px;border:1px solid transparent;border-radius:5px;padding:10px 14px;background:transparent;color:var(--muted);font:600 13px/1.35 Inter,system-ui,sans-serif;text-align:center;text-decoration:none}
+#app .primary-nav a[aria-current=page]{background:var(--primary);color:#fff;border-color:var(--primary)}
+body.theme-dark #app .primary-nav a[aria-current=page]{color:#10251d}
+#app .primary-nav a:hover:not([aria-current=page]),#app #research-tools-toggle:hover,#app #research-tools-toggle[aria-expanded=true]{background:var(--surface-2);color:var(--ink-strong)}
+#app .research-nav{display:flex;gap:4px 16px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface);border-radius:0 0 8px 8px}
+#app .research-nav a{font-size:12px;padding:10px 0;min-height:40px;border-bottom:2px solid transparent}
+#app .research-nav a[aria-current=page]{color:var(--ink-strong);border-color:var(--primary)}
+#app .sidebar-portfolio{padding:22px 0 18px;border-top:1px solid var(--sidebar-line);border-bottom:1px solid var(--sidebar-line)}
+#app .portfolio-tag{display:inline-block;color:#d5c7a5;font-size:11px;font-weight:600;line-height:1.5;text-transform:uppercase;letter-spacing:.05em}
+#app .sidebar-portfolio h2{font:600 21px/1.2 var(--serif);color:var(--sidebar-ink);margin:10px 0 0;overflow-wrap:anywhere}
+#app .sidebar-portfolio p{margin:8px 0 16px}
+#app .sidebar-upload{display:block;text-decoration:none;padding:12px;text-align:center;border:1px solid #d4b77a;background:#cfaf6c;color:#17352c;border-radius:4px;font-size:13px;font-weight:600}
+#app .sidebar-upload:hover{background:#e0c78e}
+#app .study-settings>summary{font-weight:600;font-size:14px;min-height:44px;display:list-item;padding:12px 0}
+#app #study-settings .sidebar-step h2{font-size:16px}
+#app .sidebar-step .btn{color:var(--sidebar-ink);border-color:#a98b51}
+#app[data-route=import] main{max-width:1100px}
+#app .import-intro{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:16px 0 4px}
+#app .import-intro strong{font:600 19px/1.4 var(--serif);color:var(--ink-strong)}
+#app .import-intro p{margin:8px 0;max-width:660px}
+#app .import-intro .btn{flex:none;white-space:nowrap}
+#app .import-sources{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+#app .import-source{min-width:0;display:flex;flex-direction:column;gap:10px}
+#app .holdings-drop{min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px;border:1.5px dashed var(--line-strong);border-radius:8px;background:var(--surface-2);text-align:center;cursor:pointer;transition:border-color .18s,background-color .18s}
+#app .holdings-drop:hover,#app .holdings-drop.drag-over{border-color:var(--primary);background:var(--chip-bg)}
+#app .holdings-drop strong{font-size:17px;line-height:1.35;color:var(--ink-strong)}
+#app .holdings-drop small{font-size:12px;color:var(--muted)}
+#app .upload-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--surface);border:1px solid var(--line);color:var(--primary);font-size:28px;line-height:1;margin-bottom:4px}
+#app #holdings-file{font-size:12px;padding:7px;background:var(--surface);border:1px solid var(--line);color:var(--muted);width:100%;max-width:310px}
+#app #holdings-file::file-selector-button{padding:8px 9px;margin-right:6px;border:1px solid var(--line-strong);border-radius:3px;background:var(--surface-2);color:var(--ink-strong);cursor:pointer;font:600 12px/1.2 Inter,system-ui,sans-serif}
+#app .paste-source{padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+#app .paste-source label{font-size:14px;font-weight:600;color:var(--ink-strong)}
+#app .paste-source textarea{flex:1;min-height:145px;font:13px/1.6 ui-monospace,monospace}
+#app .paste-source button{align-self:flex-start}
+#app .import-support{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;color:var(--muted);font-size:12px;line-height:1.6}
+#app .text-button{min-height:36px;background:transparent;border:0;padding:8px 0;color:var(--primary);text-decoration:underline;text-underline-offset:3px;font-weight:600;font-size:12px;cursor:pointer}
+#app .text-button:hover{color:var(--ink-strong)}
+#app .holdings-review{border-top:1px solid var(--line);padding-top:24px;margin-top:20px}
+#app .review-heading h2{margin:0 0 8px}
+#app .review-heading p{margin:0 0 20px;line-height:1.55}
+#app .review-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+#app .review-options label{font-weight:600}
+#app .mapping{border:1px solid var(--line);border-radius:5px;padding:5px 14px;margin-bottom:16px}
+#app .mapping summary{font-weight:600}
+#app .mapping[open]{padding-bottom:10px}
+#app .review-edit-table{border:1px solid var(--line);border-radius:5px;max-height:410px;margin:10px 0}
+#app .review-edit-table th{position:sticky;top:0;z-index:1}
+#app .review-edit-table th,#app .review-edit-table td{padding:9px 10px}
+#app .review-edit-table td input:not([type=checkbox]){min-width:115px;padding:8px 10px;min-height:38px;margin:0}
+#app .review-edit-table input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary)}
+#app .review-edit-actions{margin:10px 0}
+#app #review-summary{padding:14px 16px;background:var(--surface-2);border-radius:5px;border:1px solid var(--line)}
+#app #review-summary h3{font:600 20px/1.4 var(--serif);margin:5px 0 10px}
+#app .review-count{margin:0;font-size:12px}
+#app .review-total{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;align-items:center;padding:10px 0;border-block:1px solid var(--line);font-size:13px}
+#app .review-total strong{color:var(--ink-strong);font-size:22px;font-variant-numeric:tabular-nums}
+#app .import-confirm{margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--surface)}
+#app .import-confirm>button{min-height:48px;padding-inline:22px;font-weight:600;width:100%;border-radius:5px}
+#app .import-confirm p{font-size:12px;margin:12px 0 0}
+#app .import-confirm label{line-height:1.55;align-items:flex-start;margin:0 0 8px}
+#app .advanced-import>summary,#app .overview-advanced>summary{font-weight:600;font-size:15px;color:var(--ink-strong);line-height:1.5;padding:9px 0}
+#app .advanced-import:not([open]),#app .overview-advanced:not([open]){padding:13px 20px}
+#app .advanced-import .panel{background:var(--bg);margin:12px 0}
+#app .import-privacy{padding:16px 0;max-width:760px}
+#app .import-privacy h2{font-size:18px;margin:0 0 14px}
+#app .import-privacy p{font-size:13px;line-height:1.6}
+
+/* The portfolio risk overview uses applied weights and progressively reveals research details. */
+#app .risk-intro{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:26px 24px;background:#193c35;color:#f3eee2;border-radius:8px;box-shadow:0 12px 24px #142b2312}
+#app .risk-intro h2{font:600 clamp(24px,3vw,33px)/1.1 var(--serif);color:#f5ecd9;margin:7px 0 12px}
+#app .risk-intro p{margin:0;color:#d5dfcf;font-size:13px;line-height:1.5}
+#app .risk-source-label{font-size:11px;font-weight:600;color:#dfc38a;letter-spacing:.04em}
+#app .risk-upload{flex:none;background:#d7b777;border-color:#d7b777;color:#102f26;padding:12px 15px;border-radius:4px;font-weight:600;white-space:nowrap}
+#app .risk-upload:hover{background:#ebd3a0}
+#app .sample-notice{margin:12px 0}
+#app .risk-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+#app .risk-fact{min-width:0;padding:17px 15px;border:1px solid var(--line);border-radius:7px;background:var(--surface);display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+#app .risk-fact h3{font:600 12px/1.45 Inter,system-ui,sans-serif;color:var(--muted);margin:0}
+#app .risk-fact strong{font:600 clamp(23px,2.4vw,30px)/1.16 Inter,system-ui,sans-serif;letter-spacing:-.035em;color:var(--ink-strong);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#app .risk-fact:nth-child(2) strong{color:var(--loss)}
+#app .risk-fact p{font-size:12px;line-height:1.55;margin:0}
+#app .risk-overview-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}
+#app .risk-overview-grid .panel{border-radius:8px;margin:0;padding:20px;min-width:0}
+#app .risk-overview-grid h2{font-size:20px;margin:0 0 10px}
+#app .risk-overview-grid p{font-size:13px;line-height:1.6}
+#app .exposure-list{display:grid;gap:12px;margin:18px 0}
+#app .exposure-row{display:grid;grid-template-columns:minmax(58px,.75fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px}
+#app .exposure-name{font-size:12px;font-weight:600;color:var(--ink-strong);overflow-wrap:anywhere}
+#app .exposure-amount{min-width:0}
+#app .exposure-amount>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;font-size:10px;color:var(--muted);margin-bottom:5px}
+#app .exposure-amount strong{font-size:11px;color:var(--ink-strong);font-variant-numeric:tabular-nums}
+#app .exposure-track{height:7px;border-radius:5px;background:var(--surface-2);overflow:hidden}
+#app .exposure-track i{display:block;height:100%;background:var(--series-2);border-radius:5px}
+#app .risk-track i{background:var(--series-1)}#app .risk-track i.offset{background:var(--series-0)}
+#app .risk-all-holdings summary{font-weight:600;line-height:1.5;min-height:38px;padding:9px 0}
+#app .risk-all-holdings{margin:10px 0 14px;border-top:1px solid var(--line)}
+#app .risk-shock-panel label{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600;font-size:14px;margin-top:24px}
+#app .risk-shock-panel output{color:var(--ink-strong);font-variant-numeric:tabular-nums;font-size:17px}
+#app .risk-shock-panel input[type=range]{margin:12px 0;min-height:30px;accent-color:var(--primary)}
+#app .quick-loss{display:flex;flex-direction:column;gap:8px;padding:16px 0;margin:12px 0 18px;border-block:1px solid var(--line)}
+#app .quick-loss span{font-size:12px;color:var(--muted)}
+#app .quick-loss strong{font:600 40px/1.08 Inter,system-ui,sans-serif;letter-spacing:-.04em;color:var(--loss);font-variant-numeric:tabular-nums}
+#app .quick-loss small{font-size:13px;color:var(--ink-strong)}
+#app .risk-shock-panel .btn{display:block;text-align:center;font-weight:600;border-radius:4px}
+#app .risk-method{font-size:12px;line-height:1.7;margin:20px 0;color:var(--muted)}
+#app .historical-heading{margin:38px 0 12px;border-top:1px solid var(--line);padding-top:25px}
+#app .historical-heading h2{font:600 25px/1.2 var(--serif);margin:0 0 8px}
+#app .historical-heading p{margin:0;font-size:13px}
+@media(max-width:1250px){#app .risk-facts{grid-template-columns:repeat(2,minmax(0,1fr))}#app .risk-overview-grid{grid-template-columns:1fr}}
+@media(max-width:900px){#app .import-sources{grid-template-columns:1fr}#app .holdings-drop{min-height:210px}#app .review-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){#app .notebook-tabs{margin-bottom:20px}#app .primary-nav{gap:4px;padding:5px}#app .primary-nav a,#app #research-tools-toggle{flex:1 1 calc(50% - 5px);font-size:12px;min-height:42px;padding:9px 6px}#app .research-nav{padding:7px 9px;gap:2px 12px}#app .risk-intro{align-items:flex-start;flex-direction:column;padding:20px 18px;gap:14px}#app .risk-upload{width:100%;text-align:center}#app .risk-facts{gap:9px;margin:12px 0}#app .risk-fact{padding:14px 12px;gap:7px}#app .risk-fact strong{font-size:23px}#app .risk-overview-grid .panel{padding:17px}#app .import-intro{align-items:flex-start;flex-direction:column;gap:10px}#app .review-options{grid-template-columns:1fr}#app .import-confirm{padding:13px}#app .review-edit-actions button{font-size:12px;padding:8px 10px}#app .exposure-row{gap:7px}#app .quick-loss strong{font-size:34px}}
+/* Keep the upload screen compact after the file has been read. */
+#app .import-guide{display:none}
+#app[data-route=import] .import-guide{display:block;padding:16px 0 10px;border-top:1px solid var(--sidebar-line)}
+#app .import-guide h2{font:600 18px/1.3 var(--serif);color:var(--sidebar-ink);margin:0 0 12px}
+#app .import-guide ol{margin:0;padding-left:23px;color:#bfccbd;font-size:13px;line-height:1.65}
+#app .import-guide li{padding:6px 0}
+#app .import-guide li[aria-current=step]{color:#e9ca88;font-weight:600}
+#app .import-guide p{margin:16px 0 0;color:#bfccbd}
+#app .source-picker{margin:6px 0 0}
+#app .source-picker>summary{font-size:14px;font-weight:600;padding:9px 0;color:var(--ink-strong);line-height:1.4}
+#app .source-picker:not([open]){border:1px solid var(--line);border-radius:5px;padding:4px 12px}
+#app .source-picker[open]>summary{margin-bottom:8px}
+#app .row-editor{border:1px solid var(--line);border-radius:5px;padding:4px 14px;margin:12px 0}
+#app .row-editor>summary{font-weight:600;color:var(--ink-strong);padding:9px 0;line-height:1.5}
+#app .row-editor[open]{padding-bottom:8px}
+#app #holdings-source:empty,#app #holdings-status:empty{display:none}
+#app .mapping-caption{font-size:12px;line-height:1.55;margin:-7px 0 17px;color:var(--muted)}
+#app .import-intro{justify-content:flex-end;padding:0;margin:-12px 0 6px}
+#app .import-intro .text-button{min-height:32px}
+#app .holdings-review{padding-top:18px;margin-top:12px}
+#app .risk-driver-sentence{font-size:13px;line-height:1.55;margin:12px 0 2px;padding:11px 13px;border-left:3px solid var(--series-1);background:var(--surface-2);color:var(--ink-strong)}
+@media(max-width:700px){#app .import-intro{align-items:flex-end;gap:0;margin:-8px 0 0}#app .holdings-drop{min-height:185px;padding:14px}#app .holdings-review{padding-top:14px}#app .row-editor{padding-inline:9px}#app .review-heading p{margin-bottom:14px}}
+#app .own-price-history{border-top:1px solid var(--line);padding-top:12px;margin:16px 0 0}
+#app .own-price-history>summary{font-weight:600;color:var(--ink-strong);line-height:1.5;padding:8px 0;min-height:36px}
+#app .own-price-history p{margin:6px 0 12px}
+#app .own-price-history label{display:block;margin:16px 0;font-weight:600}
+#app .own-price-history #own-prices-status:empty{display:none}

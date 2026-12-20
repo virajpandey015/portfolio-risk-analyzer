@@ -1,18 +1,13 @@
 import {mountVoid} from './void-field.mjs';
 const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page'),tabs=document.querySelector('.notebook-tabs');
-const routeTitles={overview:'Overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Bring your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
+const routeTitles={overview:'Risk overview',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress scenarios',import:'Upload your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
 let cleanup=()=>{},ticket=0,controller=null;
 const homeTitle=document.title,updateVoid=mountVoid(home);
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
 function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
-function revealCurrentTab(){
- const active=tabs.querySelector('[aria-current=page]');
- if(tabs.hidden||!active)return;
- const nav=tabs.getBoundingClientRect(),item=active.getBoundingClientRect();
- const end=nav.left+tabs.clientWidth;
- if(item.left<nav.left)tabs.scrollLeft-=Math.ceil(nav.left-item.left+4);
- else if(item.right>end)tabs.scrollLeft+=Math.ceil(item.right-end+4);
-}
+const toolsToggle=document.querySelector('#research-tools-toggle'),researchTools=document.querySelector('#research-tools');
+function showResearchTools(open){researchTools.hidden=!open;toolsToggle.setAttribute('aria-expanded',String(open));}
+toolsToggle.onclick=()=>showResearchTools(researchTools.hidden);
 async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,route=location.hash.replace(/^#\//,'')||'home',focusOrigin=document.activeElement;
@@ -20,14 +15,14 @@ async function navigate(){
  if(!Object.hasOwn(routeTitles,route)){home.hidden=false;app.hidden=true;updateVoid();document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
  home.hidden=true;app.hidden=false;updateVoid();
  document.querySelectorAll('.notebook-tabs a').forEach(a=>{if(a.hash==='#/'+route)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- document.querySelectorAll('[data-desk]').forEach(a=>a.setAttribute('aria-current',a.dataset.desk===(['assistant','game'].includes(route)?route:'research')?'page':'false'));
- tabs.hidden=['assistant','game'].includes(route);
- revealCurrentTab();
+ app.dataset.route=route;
+ showResearchTools(!['import','overview','stress'].includes(route));
+ toolsToggle.classList.toggle('active',!researchTools.hidden);
  document.querySelector('#study-controls').hidden=['assistant','game','import'].includes(route);
  document.body.classList.remove('controls-open');document.querySelector('#toggle-controls').setAttribute('aria-expanded','false');
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=routeTitles[route];page.append(heading);
  document.title=routeTitles[route]+' · Portfolio Lab';
- try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}revealCurrentTab();}}
+ try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
  catch(e){
   if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -61,6 +56,6 @@ if(document.readyState==='complete')scheduleWarmup();else window.addEventListene
 
 document.querySelector('#notes').onclick=e=>{const hidden=document.body.classList.toggle('hide-notes');e.currentTarget.textContent=hidden?'Show analyst notes':'Hide analyst notes';e.currentTarget.setAttribute('aria-pressed',String(hidden));};
 
-document.querySelector('#toggle-controls').onclick=e=>{const open=document.body.classList.toggle('controls-open');e.currentTarget.setAttribute('aria-expanded',String(open));};
+document.querySelector('#toggle-controls').onclick=e=>{const open=document.body.classList.toggle('controls-open');e.currentTarget.setAttribute('aria-expanded',String(open));if(open){const settings=document.querySelector('#study-settings');if(settings)settings.open=true;}};
 
 document.querySelector('.skip').onclick=e=>{e.preventDefault();const target=home.hidden?(page.querySelector('h1')||page):document.querySelector('#home-content');target.tabIndex=-1;target.focus();target.scrollIntoView({block:'start'});};

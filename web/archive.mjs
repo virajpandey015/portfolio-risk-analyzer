@@ -1,6 +1,6 @@
 // Store-only ZIP, UTF-8 filenames; no external compression library or runtime download.
 const encoder=new TextEncoder();
-function crc32(bytes){let crc=0xffffffff;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
+export function crc32(bytes){let crc=0xffffffff;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
 export function zip(files){
  const parts=[],directory=[];let offset=0,centralSize=0;
  for(const [name,text] of Object.entries(files)){const filename=encoder.encode(name),body=encoder.encode(text),crc=crc32(body);
