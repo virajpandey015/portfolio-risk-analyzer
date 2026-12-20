@@ -458,8 +458,8 @@ test('large price moves are surfaced, downloadable and replayable without silent
 
 test('navigation resets the reading position and focuses the new page heading without making replay a live page',async()=>{
  const context=await browser.newContext(),page=await context.newPage();await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
- await page.locator('.research-links').scrollIntoViewIfNeeded();assert.ok(await page.evaluate(()=>scrollY>0));
- await openDetails(page,'#overview-advanced');await page.getByRole('link',{name:'Replay this mix',exact:true}).click();await page.getByLabel('Jump to date',{exact:true}).waitFor();
+ await openDetails(page,'#overview-advanced');await page.locator('.research-links').scrollIntoViewIfNeeded();await page.waitForFunction(()=>scrollY>0);
+ await page.getByRole('link',{name:'Replay this mix',exact:true}).click();await page.getByLabel('Jump to date',{exact:true}).waitFor();
  await page.waitForFunction(()=>document.activeElement===document.querySelector('#page h1'));assert.equal(await page.evaluate(()=>scrollY),0);assert.equal(await page.locator('#page').getAttribute('aria-live'),null);
  // Keyboard activation: WebKit, like Safari on macOS, does not focus buttons on mouse click.
  await page.getByRole('button',{name:'Next observation',exact:true}).press('Enter');assert.equal(await page.getByRole('button',{name:'Next observation',exact:true}).evaluate(el=>el===document.activeElement),true);
