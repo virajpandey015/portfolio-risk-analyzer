@@ -19,7 +19,7 @@ async function connected(){
   if(!response.ok)throw Error('Connection check failed.');
   return response.json();
  }).catch(()=>{statusPromise=null;return {enabled:false};});
- return (await statusPromise).enabled===true;
+ const result=await statusPromise;if(result.enabled!==true)statusPromise=null;return result.enabled===true;
 }
 async function ask(payload,signal){
  const timeout=AbortSignal.timeout(45000);
@@ -132,8 +132,10 @@ async function gameView(root,signal){
 }
 let cleanup=()=>{},version=0,routeSignal=null;
 export async function render(route,root,{signal:externalSignal}={}){
+ if(externalSignal?.aborted)return;
  if(externalSignal)routeSignal=externalSignal;
- const parentSignal=routeSignal,current=++version,signal={get aborted(){return parentSignal?.aborted||current!==version;}};
+ const parentSignal=routeSignal;if(parentSignal?.aborted)return;
+ const current=++version,signal={get aborted(){return parentSignal?.aborted||current!==version;}};
  cleanup();cleanup=()=>{};if('speechSynthesis' in window)speechSynthesis.cancel();
  root.innerHTML='<header class="page-head"><h1>'+esc(route==='game'?'Portfolio game':'AI studio')+'</h1><p>'+esc(route==='game'?'Three company cards, fifteen minutes, and a written investment plan.':'Explore research questions with your chosen teaching character.')+'</p></header>';
  const dispose=await (route==='game'?gameView(root,signal):studio(root,signal))||(()=>{});

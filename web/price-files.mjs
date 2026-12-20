@@ -47,7 +47,7 @@ export function alignPriceTables(files,ppy){
  return alignPriceSeries(names,series,ppy);
 }
 
-export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
+export function mountPriceFiles(root,{calendar,calendarInput,begin,signal,supersedeImports}){
  root.innerHTML='<p>Choose one file per asset, each with Date (YYYY-MM-DD) and a price column. Use comparable daily series from the same market calendar. Only dates present in every selected file are kept.</p>'+
   '<label>Separate daily price files<input id="price-files" type="file" multiple accept=".csv,.tsv,.txt"></label><p id="price-files-status" class="status" role="status"></p><form id="price-files-options" hidden></form><div id="price-files-preview"></div>';
  const input=$('#price-files',root),form=$('#price-files-options',root),status=$('#price-files-status',root),preview=$('#price-files-preview',root);
@@ -58,6 +58,7 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
   status.textContent='Check the mappings, then preview the aligned dates.';
  }
  input.onchange=async()=>{
+  supersedeImports();
   const current=++selection;
   const chosen=[...input.files];
   files=[];form.hidden=true;form.replaceChildren();preview.replaceChildren();
@@ -81,10 +82,10 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
    form.hidden=false;invalidate();
   }catch(error){if(!signal?.aborted&&current===selection)errorBox(status,error);}
  };
- form.oninput=invalidate;
+ form.oninput=()=>{supersedeImports();invalidate();};
  calendarInput.addEventListener('change',()=>{if(files.length)invalidate();},{signal});
  form.onsubmit=e=>{
-  e.preventDefault();preview.replaceChildren();
+  e.preventDefault();supersedeImports();preview.replaceChildren();
   try{
    const fields=new FormData(form);
    const mapped=files.map((file,i)=>({...file,name:fields.get('asset'+i),price:Number(fields.get('price'+i)),decimalComma:fields.get('decimal'+i)==='comma'}));
@@ -97,7 +98,10 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal}){
    $('#export-price-files',preview).onclick=()=>download('aligned_daily_prices.csv',csv(['Date',...data.columns],rows),'text/csv');
    $('#apply-price-files',preview).onsubmit=event=>{
     event.preventDefault();
-    try{begin({...data,coverage},'Aligned price files · '+data.columns.join(', '),null,10000,new FormData(event.currentTarget).get('currency'));}
+    try{
+     const names=data.columns.join(', '),source='Aligned price files · '+(names.length<=970?names:data.columns.length+' assets');
+     begin({...data,coverage},source,null,10000,new FormData(event.currentTarget).get('currency'));
+    }
     catch(error){errorBox(status,error);}
    };
    status.className='status';status.textContent=data.dates.length+' shared price rows ready to review.';

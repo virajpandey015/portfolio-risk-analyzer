@@ -7,12 +7,12 @@ const bases=['Position value','Allocation weight','Shares / units'];
 const option=(value,selected,label=value)=>'<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(label)+'</option>';
 export function mountHoldings(root,{fetchMarket,begin,signal,supersedeImports}){
  const d=state.holdingsImport??={text:'',draftText:'',source:'Pasted holdings',config:null,rows:null,basis:'Position value',comma:false,currency:'USD',years:3};
- let revision=0,request=null,busy=false,upload=0,current=null,workbook=null,customData=null,customTicket=0;
+ let revision=0,request=null,busy=false,upload=0,current=null,workbook=null,customData=d.customData??null,customTicket=0;
  root.innerHTML='<details id="holdings-source-picker" class="source-picker" open><summary>Choose or replace holdings data</summary><div class="import-sources"><div class="import-source"><label class="holdings-drop" id="holdings-drop" for="holdings-file"><span class="upload-icon" aria-hidden="true">↑</span><strong>Drop a holdings file here</strong><span>or browse your files</span><small>CSV, TSV, TXT, Excel (.xlsx) or JSON</small><input type="file" id="holdings-file" aria-label="Holdings file" accept=".csv,.tsv,.txt,.xlsx,.json"></label></div><div class="import-source paste-source"><label for="holdings-paste">Paste a holdings table</label><textarea aria-label="Paste holdings table" id="holdings-paste" maxlength="5000000" placeholder="Symbol,Market Value\nSPY,6000\nIEF,4000">'+esc(d.draftText)+'</textarea><button class="quiet" id="preview-holdings">Review pasted holdings</button></div></div><div class="import-support"><span>Works with exported positions from brokers, investing apps and spreadsheets.</span><button id="holdings-template" type="button" class="text-button">Download an example CSV</button></div></details><div id="holdings-sheets" hidden></div><p id="holdings-source" class="status" role="status"></p><div id="holdings-preview"></div><p id="holdings-status" class="status" role="status"></p>';
  const preview=$('#holdings-preview',root),status=$('#holdings-status',root),paste=$('#holdings-paste',root),fileInput=$('#holdings-file',root),sheets=$('#holdings-sheets',root),picker=$('#holdings-source-picker',root);
  function stage(reviewing){document.querySelector('#app').dataset.importStage=reviewing?'review':'upload';picker.querySelector('summary').textContent=reviewing?'Change holdings file or pasted table':'Choose a file or paste holdings';const step=document.querySelector('#import-guide [data-step="'+(reviewing?'review':'upload')+'"]');document.querySelectorAll('#import-guide [data-step]').forEach(item=>item.removeAttribute('aria-current'));step?.setAttribute('aria-current','step');}
  stage(false);
- function changed(){revision++;customTicket++;customData=null;const customInput=$('#own-prices-file',root);if(customInput)customInput.value='';const customStatus=$('#own-prices-status',root);if(customStatus)customStatus.textContent='';supersedeImports?.();request?.abort();request=null;busy=false;const confirm=$('#common-currency',root);if(confirm)confirm.checked=false;status.textContent='';status.className='status';validate();}
+ function changed(){revision++;customTicket++;customData=d.customData=null;const customInput=$('#own-prices-file',root);if(customInput)customInput.value='';const customStatus=$('#own-prices-status',root);if(customStatus)customStatus.textContent='';supersedeImports?.();request?.abort();request=null;busy=false;const confirm=$('#common-currency',root);if(confirm)confirm.checked=false;status.textContent='';status.className='status';validate();}
  function validate(){
   if(!$('#review-summary',root))return;
   current=reviewHoldings(d.rows||[],{comma:d.comma,basis:d.basis,currency:d.currency});
@@ -67,17 +67,22 @@ export function mountHoldings(root,{fetchMarket,begin,signal,supersedeImports}){
     begin(data,source,normalize(values),snapshot.basis==='Allocation weight'?10000:Math.max(1,total),snapshot.currency);
    }
    $('#own-prices-template',root).onclick=()=>{validate();if(!current.issues.length)download('price_columns.csv',csv(['Date',...current.holdings.filter(row=>row.symbol!==cashSymbol).map(row=>row.symbol)],[]),'text/csv');};
+   function showCustomPrices(){
+    const customStatus=$('#own-prices-status',root);
+    customStatus.className='status';customStatus.textContent=customData.dates.length+' shared price dates · '+customData.dates[0]+' to '+customData.dates.at(-1)+'. Ready to analyze.';
+   }
+   if(customData){$('#own-price-history',root).open=true;showCustomPrices();}
    $('#own-prices-file',root).onchange=async e=>{
     const file=e.target.files[0],ticket=++customTicket,version=revision,customStatus=$('#own-prices-status',root);
-    customData=null;request?.abort();request=null;busy=false;supersedeImports?.();validate();
+    customData=d.customData=null;request?.abort();request=null;busy=false;supersedeImports?.();validate();
     if(!file)return;
     try{
      if(current.issues.length)throw Error('Review the holdings table before supplying price data.');
      if(file.size>5000000)throw Error('Use a daily price table under 5 MB.');
      const symbols=current.holdings.map(row=>row.symbol),text=decodeTable(await file.arrayBuffer());
      if(signal?.aborted||ticket!==customTicket||version!==revision)return;
-     customData=pricesForReviewedHoldings(text,symbols);customStatus.className='status';customStatus.textContent=customData.dates.length+' shared price dates · '+customData.dates[0]+' to '+customData.dates.at(-1)+'. Ready to analyze.';validate();
-    }catch(error){if(!signal?.aborted&&ticket===customTicket){customData=null;errorBox(customStatus,error);validate();}}
+     customData=d.customData=pricesForReviewedHoldings(text,symbols);showCustomPrices();validate();
+    }catch(error){if(!signal?.aborted&&ticket===customTicket){customData=d.customData=null;errorBox(customStatus,error);validate();}}
    };
    $('#apply-own-prices',root).onclick=()=>{validate();if(!current.issues.length&&customData&&$('#common-currency',root).checked&&!busy)try{complete(reviewed(),customData,'user-supplied daily prices');}catch(error){errorBox($('#own-prices-status',root),error);}};
    $('#apply-holdings',root).onclick=async()=>{

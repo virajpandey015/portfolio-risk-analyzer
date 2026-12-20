@@ -350,3 +350,28 @@ test('supplied price history retains every reviewed holding, reorders columns an
  assert.throws(()=>pricesForReviewedHoldings(text,['SPY','MISSING']),/must match all reviewed/);
  assert.throws(()=>pricesForReviewedHoldings(text.replace(';SPY\n',';PRIVATE\n'),['SPY','PRIVATE']),/must match all reviewed/);
 });
+
+test('review refuses misleading currency signs and malformed holding numbers',async()=>{
+ const {reviewHoldings,normalizeHoldingSymbol,obviousNonHolding,inferCurrency}=await import('../web/holdings.mjs');
+ const row=(amount,symbol='SPY')=>({row:2,symbol,amount,include:true});
+ for(const [amount,options] of [['€100',{currency:'USD'}],['USD €100',{currency:'USD'}],['€10%',{basis:'Allocation weight'}],['$50',{basis:'Shares / units'}],['USD 100 USD',{currency:'USD'}],['1$23',{}],['1 2',{}]]){
+  assert.ok(reviewHoldings([row(amount)],options).issues.length,amount);
+ }
+ assert.ok(reviewHoldings([row('100 EUR'),row('100 CAD','IEF')],{currency:'Units'}).issues.length);
+ assert.ok(reviewHoldings([row('€100'),row('$100','IEF')],{currency:'Units'}).issues.length);
+ for(const [amount,currency,value] of [['USD100','USD',100],['CAD $1,000','CAD',1000],['100 CAD','CAD',100],['€100','EUR',100],['1\u202f234.56','USD',1234.56],['.5','USD',.5]]){
+  const result=reviewHoldings([row(amount)],{currency});assert.deepEqual(result.issues,[],amount);assert.equal(result.holdings[0].amount,value);
+ }
+ assert.equal(inferCurrency('Market Value USD',[row('€100')]),'USD');
+ assert.equal(normalizeHoldingSymbol('NYSE:BRK.B'),'BRK-B');assert.equal(normalizeHoldingSymbol('LSE:VOD.L'),'VOD.L');assert.equal(normalizeHoldingSymbol('TOTAL1'),'TOTAL1');assert.equal(obviousNonHolding('TOTAL1','100'),false);
+});
+
+test('price imports reject hexadecimal values and unsafe covariance ranges',async()=>{
+ const {pricesForReviewedHoldings}=await import('../web/holdings.mjs');
+ const {analyze}=await import('../web/engine.mjs');
+ const dates=Array.from({length:50},(_,i)=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10)).filter(date=>![0,6].includes(new Date(date).getUTCDay()));
+ const text='Date,SPY\n'+dates.map((date,i)=>date+','+(i===0?'0x10':100+i)).join('\n');
+ assert.throws(()=>priceCSV(text),/positive finite prices/);assert.throws(()=>pricesForReviewedHoldings(text,['SPY']),/positive finite prices/);
+ const values=dates.map((_,i)=>[100+i,i===0?1e-300:i===1?1e-100:1e100]);
+ assert.throws(()=>analyze({columns:['SPY','BAD'],dates,values},[1,0]),/numeric range/);
+});

@@ -772,7 +772,7 @@ test('a replay snapshot can stress both holdings paths and save the selected dat
  await page.getByLabel('Jump to date',{exact:true}).dispatchEvent('change');
  await page.getByRole('button',{name:'Stress this date',exact:true}).click();
  assert.equal(await page.getByLabel('Allocation basis',{exact:true}).inputValue(),'replay');
- await page.getByRole('button',{name:'Largest holding −25%',exact:true}).click();
+ await page.getByRole('button',{name:'Largest priced holding −25%',exact:true}).click();
  await page.getByRole('button',{name:'Apply hypothetical shock',exact:true}).click();
  await page.getByText('Hypothetical shock based on '+date+' holdings.',{exact:true}).waitFor();
  assert.ok(await page.getByRole('columnheader',{name:'Replay comparison impact',exact:true}).isVisible());
@@ -962,8 +962,10 @@ test('missing market prices can be replaced with user-supplied comparable histor
  const missing='Date,SPY\n'+demo.dates.slice(0,70).map((date,i)=>date+','+(100+i)).join('\n');
  await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'missing.csv',mimeType:'text/csv',buffer:Buffer.from(missing)});await page.locator('#own-prices-status').getByText(/must match all reviewed/).waitFor();assert.equal(await page.getByRole('button',{name:'Analyze with supplied prices'}).isDisabled(),true);
  const valid='Date,PRIVATE,SPY\n'+demo.dates.slice(0,70).map((date,i)=>date+','+(120+i)+','+(100+i)).join('\n');
- await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'complete.csv',mimeType:'text/csv',buffer:Buffer.from(valid)});await page.locator('#own-prices-status').getByText(/70 shared price dates/).waitFor();await page.getByRole('button',{name:'Analyze with supplied prices'}).click();
+ await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'complete.csv',mimeType:'text/csv',buffer:Buffer.from(valid)});await page.locator('#own-prices-status').getByText(/70 shared price dates/).waitFor();
+ await mainSection(page,'understanding');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();await mainSection(page,'portfolio');await page.locator('#own-prices-status').getByText(/70 shared price dates/).waitFor();await page.locator('#common-currency').check();await page.getByRole('button',{name:'Analyze with supplied prices'}).click();
  await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);assert.match(await page.locator('.risk-facts').innerText(),/PRIVATE/);assert.equal(await page.locator('#study-form [name=w1]').inputValue(),'60');assert.equal(calls,1);
+ await notebookLink(page,'Stress scenarios');assert.equal(await page.locator('#simulation [name=basis]').inputValue(),'Starting mix');
  assert.deepEqual(errors,[]);await context.close();
 });
 
@@ -988,4 +990,56 @@ test('Understanding and Upload portfolio keep separate studies, navigation histo
  await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'10000');assert.equal(await page.locator('#study-form [name=w0]').inputValue(),'65');assert.ok(page.url().endsWith('#/portfolio/overview'));
  await page.goBack();await page.getByRole('heading',{name:'Getting started',exact:true}).waitFor();assert.equal(await top.getByRole('link',{name:'Understanding'}).getAttribute('aria-current'),'true');
  await page.goForward();await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.deepEqual(errors,[]);await context.close();
+});
+
+test('replay stops on leaving home after its comparison is updated',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base+'/#/replay');await page.locator('#alternative [name=b0]').fill('50');
+ await page.getByRole('button',{name:'Update comparison'}).click();
+ await page.getByLabel('Playback pace').selectOption('60');await page.getByRole('button',{name:'Play',exact:true}).click();
+ await page.waitForFunction(()=>Number(document.querySelector('#cursor').value)>0);
+ await page.locator('#app .wordmark').click();await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();
+ const cursor=await page.locator('#cursor').inputValue();await page.waitForTimeout(350);assert.equal(await page.locator('#cursor').inputValue(),cursor);
+ await page.goto(base+'/#/understanding/replay');await page.getByRole('button',{name:'Play',exact:true}).waitFor();assert.equal(await page.locator('#cursor').inputValue(),cursor);
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test('mobile menu remains accessible when scrolled and closes after navigation or Escape',async()=>{
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),page=await context.newPage();
+ await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.waitForFunction(()=>scrollY>100);
+ const toggle=page.locator('#toggle-controls'),sidebar=page.locator('#research-sidebar');await toggle.click();await sidebar.waitFor({state:'visible'});
+ const menu=await sidebar.boundingBox(),header=await page.locator('.app-header').boundingBox();assert.ok(menu.y>=header.y+header.height-1&&menu.y<844);assert.ok(menu.y+menu.height<=845);
+ await page.locator('[data-section-nav=understanding]').getByRole('link',{name:'Risk & allocation',exact:true}).click();await page.getByRole('heading',{name:'Risk & allocation',exact:true}).waitFor();assert.equal(await sidebar.isVisible(),false);
+ await toggle.click();await page.keyboard.press('Escape');assert.equal(await sidebar.isVisible(),false);assert.equal(await toggle.evaluate(el=>document.activeElement===el),true);
+ await context.close();
+});
+
+test('direct market price imports require a matching quote currency',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ await page.route('**/api/prices?*',route=>{
+  const symbols=new URL(route.request().url()).searchParams.get('symbols').split(',');
+  return route.fulfill({json:{prices:Object.fromEntries(symbols.map(symbol=>[symbol,Object.fromEntries(demo.dates.slice(0,70).map((date,i)=>[date,100+i]))])),currencies:Object.fromEntries(symbols.map(symbol=>[symbol,symbol==='VOD.L'?'GBP':'USD']))}});
+ });
+ await page.goto(base+'/#/import');await openDetails(page,'#advanced-import');await page.locator('#market [name=symbols]').fill('SPY,VOD.L');await page.getByRole('button',{name:'Load historical prices'}).click();await page.locator('#market-status').getByText(/Price currencies do not match/).waitFor();
+ await page.locator('#market [name=symbols]').fill('VOD.L');await page.getByLabel('Quote currency').selectOption('GBP');await page.getByRole('button',{name:'Load historical prices'}).click();await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();
+ assert.match(await page.locator('.risk-intro').innerText(),/£10,000/);assert.deepEqual(errors,[]);await context.close();
+});
+
+test('opening separate price files cancels an older market request before it can replace the study',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const dates=demo.dates.slice(0,42),prices=Object.fromEntries(dates.map((date,i)=>[date,100+i]));
+ let notify,release;const started=new Promise(resolve=>{notify=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+ await page.route('**/api/prices?*',async route=>{notify();await gate;await route.fulfill({json:{prices:{AAA:prices},currencies:{AAA:'USD'}}}).catch(()=>{});});
+ await page.goto(base+'/#/import');await openDetails(page,'#advanced-import');await openDetails(page,'#combine-price-files');
+ await page.getByLabel('Ticker symbols',{exact:true}).fill('AAA');await page.getByRole('button',{name:'Load historical prices',exact:true}).click();await started;
+ const input=name=>({name,mimeType:'text/csv',buffer:Buffer.from('Date,Close\n'+dates.map((date,i)=>date+','+(100+i)).join('\n'))});
+ await page.getByLabel('Separate daily price files').setInputFiles([input('one.csv'),input('two.csv')]);release();
+ await page.locator('#market-status').getByText('A newer import was selected.',{exact:true}).waitFor();await page.getByRole('button',{name:'Preview aligned prices'}).click();
+ await page.getByRole('heading',{name:'Review the common dates'}).waitFor();assert.match(page.url(),/#\/portfolio\/import$/);
+ await context.close();
 });

@@ -92,7 +92,10 @@ export function analyze(data,w,settings={}) {
  const s={ppy:252,policy:'Buy and hold',fee:0,rf:.04,confidence:.95,...settings};
  const clean=validatePrices(data,s.ppy),weights=normalize(w);
  if(weights.length!==clean.columns.length)throw Error('Use one allocation per asset.');
- const r=assetReturns(clean),p=path(r,clean.dates.slice(1),weights,s.policy,s.fee);
+ const r=assetReturns(clean);
+ const limit=Math.sqrt(Number.MAX_VALUE/(16*s.ppy*r.length));
+ if(r.some(row=>row.some(value=>Math.abs(value)>limit)))throw Error('Asset returns exceed the supported numeric range. Review the daily prices.');
+ const p=path(r,clean.dates.slice(1),weights,s.policy,s.fee);
  return {data:clean,weights,assetReturns:r,path:p,metrics:metrics(p.returns,s.ppy,s.rf,s.confidence),settings:s};
 }
 export function episodes(wealth) {
@@ -145,7 +148,7 @@ export function riskShares(returns,weights,ppy=252) {
  }
  const marginal=cov.map(row=>sum(row.map((v,j)=>v*weights[j]))),variance=sum(marginal.map((v,i)=>v*weights[i]));
  return {cov,shares:weights.map((w,i)=>variance>1e-24?w*marginal[i]/variance:null),
-         correlations:cov.map((row,i)=>row.map((v,j)=>cov[i][i]>1e-24&&cov[j][j]>1e-24?v/Math.sqrt(cov[i][i]*cov[j][j]):null)),
+         correlations:cov.map((row,i)=>row.map((v,j)=>cov[i][i]>1e-24&&cov[j][j]>1e-24?v/Math.sqrt(cov[i][i])/Math.sqrt(cov[j][j]):null)),
          volatility:Math.sqrt(Math.max(0,variance)*ppy)};
 }
 export function csvRows(text,delimiter=',') {
@@ -167,9 +170,13 @@ export function csvRows(text,delimiter=',') {
  }
  if(quoted)throw Error('CSV has an unclosed quoted field.');record();return rows;
 }
+export function priceNumber(value){
+ const raw=String(value??'').trim();
+ return /^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)?Number(raw):NaN;
+}
 export function priceCSV(text,ppy=252) {
  const rows=csvRows(text),header=rows.shift();if(!header||header[0].trim().toLowerCase()!=='date')throw Error('Use Date as the first column, then one price column per asset.');
- return validatePrices({columns:header.slice(1),dates:rows.map(r=>r[0].trim()),values:rows.map(r=>r.slice(1).map(v=>v.trim()===''?NaN:Number(v)))},ppy);
+ return validatePrices({columns:header.slice(1),dates:rows.map(r=>r[0].trim()),values:rows.map(r=>r.slice(1).map(priceNumber))},ppy);
 }
 export function csvCell(v){const s=String(v??''),safe=/^[\s]*[=+@-]/.test(s)&&typeof v!=='number'?"'"+s:s;return '"'+safe.replaceAll('"','""')+'"';}
 export function csv(headers,rows){return [headers,...rows].map(row=>row.map(csvCell).join(',')).join('\n');}
@@ -180,9 +187,18 @@ export function transfer(weights,donor,receiver,amount){
 
 export function holdingAmount(value,comma=false){
  if(typeof value!=='string')throw Error('Enter a plain numeric holding amount.');
- const raw=value.replace(/[$£€₹\s]/g,'');
- const pattern=comma?/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?(?:[eE][+-]?\d+)?$/:/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
- if(!pattern.test(raw))throw Error('Choose the correct decimal convention and use positive numeric amounts.');
+ let raw=value.trim();
+ const invalid=()=>Error('Choose the correct decimal convention and use positive numeric amounts.');
+ // A currency sign may be outside the number, but never embedded in its digits.
+ if((raw.match(/[$£€₹]/g)||[]).length>1)throw invalid();
+ raw=raw.replace(/^[$£€₹]\s*|\s*[$£€₹]$/,'').trim();
+ if(/\s/.test(raw)){
+  const spaced=comma?/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?(?:[eE][+-]?\d+)?$/:/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+  if(!spaced.test(raw))throw invalid();
+  raw=raw.replace(/[ \u00a0\u202f]/g,'');
+ }
+ const pattern=comma?/^(?:(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?|,\d+)(?:[eE][+-]?\d+)?$/:/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+ if(!pattern.test(raw))throw invalid();
  const result=Number(comma?raw.replaceAll('.','').replace(',','.'):raw.replaceAll(',',''));
  if(!Number.isFinite(result)||result<=0)throw Error('Enter a positive finite holding amount.');return result;
 }

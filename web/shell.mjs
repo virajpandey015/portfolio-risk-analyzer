@@ -1,6 +1,7 @@
 import {mountVoid} from './void-field.mjs';
 import {activeSection,selectSection,state} from './state.mjs';
 const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page');
+const sidebar=document.querySelector('#research-sidebar'),menuButton=document.querySelector('#toggle-controls'),appHeader=document.querySelector('.app-header');
 const routeTitles={overview:'Overview',guide:'Getting started',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Upload your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
 const routes={understanding:['overview','guide','replay','detective','tradeoff','risk','stress','data','assistant','game'],portfolio:['import','overview','risk','stress','replay','detective','tradeoff','data']};
 const lastRoute={understanding:'overview',portfolio:'import'};
@@ -20,7 +21,7 @@ function resolveRoute(hash){
 function titleFor(section,route){return section==='portfolio'&&route==='overview'?'Risk overview':section==='portfolio'&&route==='stress'?'Stress scenarios':routeTitles[route];}
 function showSection(section,route){
  const changed=app.dataset.section!==section;app.dataset.section=section;app.dataset.route=route;lastRoute[section]=route;
- if(changed)document.querySelector('#research-sidebar').scrollTop=0;
+ if(changed)sidebar.scrollTop=0;
  for(const link of sectionLinks){const name=link.dataset.section;link.href='#/'+name+'/'+lastRoute[name];if(name===section)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');}
  document.querySelectorAll('[data-section-nav]').forEach(group=>{group.hidden=group.dataset.sectionNav!==section;for(const link of group.querySelectorAll('a[data-route]')){if(!group.hidden&&link.dataset.route===route)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}});
  document.querySelector('#section-kicker').textContent=section==='understanding'?'Learning lab':'Portfolio analysis';
@@ -33,13 +34,13 @@ async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,target=resolveRoute(location.hash),focusOrigin=document.activeElement;
  cleanup();cleanup=()=>{};
+ closeMenu();
  if(!target){home.hidden=false;app.hidden=true;updateVoid();document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
  const {section,route}=target,canonical='#/'+section+'/'+route;
  if(location.hash!==canonical)history.replaceState(null,'',canonical);
  selectSection(section);
  home.hidden=true;app.hidden=false;updateVoid();showSection(section,route);
  const fromMobileMenu=focusOrigin?.closest('#research-sidebar')&&matchMedia('(max-width:700px)').matches;
- document.body.classList.remove('controls-open');document.querySelector('#toggle-controls').setAttribute('aria-expanded','false');
  const title=titleFor(section,route);
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=title;page.append(heading);
  document.title=title+' · Portfolio Lab';
@@ -50,7 +51,7 @@ async function navigate(){
   if(id!==ticket||!buildRevision||typeof latest?.revision!=='string'||! /^[a-f0-9]{12}$/.test(latest.revision)||latest.revision===buildRevision)return;
   p.className='notice';p.setAttribute('role','status');p.textContent='This tab is using an earlier version of Portfolio Lab. Your work is still in this tab.';
   const recovery=document.createElement('section');recovery.className='panel';recovery.setAttribute('aria-label','New version recovery');recovery.innerHTML='<h2>A newer version is available</h2><p>Save the applied study, research notes and its saved findings before reloading. Download chats and pinned comparisons from their own views.</p><div class="inline-actions"><button id="save-before-reload">Save research inputs</button><button id="reload-version" class="quiet">Reload latest version</button><a class="btn quiet" href="#/data">Open Data & report</a></div><p id="version-save-status" role="status"></p>';page.append(recovery);
-  recovery.querySelector('#save-before-reload').onclick=async event=>{const button=event.currentTarget,status=recovery.querySelector('#version-save-status');button.disabled=true;try{const module=await import('./research.mjs');module.saveResearchInputs();status.textContent='Research input download prepared.';}catch{status.textContent='The inputs could not be saved here. Return to a view that already opened and use its download controls.';}finally{button.disabled=false;}};
+  recovery.querySelector('#save-before-reload').onclick=async event=>{const button=event.currentTarget,status=recovery.querySelector('#version-save-status');button.disabled=true;try{const module=await import('./research.mjs');if(signal.aborted||id!==ticket)return;module.saveResearchInputs();status.textContent='Research input download prepared.';}catch{status.textContent='The inputs could not be saved here. Return to a view that already opened and use its download controls.';}finally{button.disabled=false;}};
   recovery.querySelector('#reload-version').onclick=()=>location.reload();
  }
 }
@@ -77,6 +78,15 @@ if(document.readyState==='complete')scheduleWarmup();else window.addEventListene
 
 document.querySelector('#notes').onclick=e=>{const hidden=document.body.classList.toggle('hide-notes');e.currentTarget.textContent=hidden?'Show analyst notes':'Hide analyst notes';e.currentTarget.setAttribute('aria-pressed',String(hidden));};
 
-document.querySelector('#toggle-controls').onclick=e=>{const open=document.body.classList.toggle('controls-open');e.currentTarget.setAttribute('aria-expanded',String(open));if(open){const sidebar=document.querySelector('#research-sidebar'),selected=sidebar.querySelector('[aria-current=page]');if(selected){const item=selected.getBoundingClientRect(),box=sidebar.getBoundingClientRect();if(item.bottom>box.bottom)sidebar.scrollTop+=item.bottom-box.bottom+12;else if(item.top<box.top)sidebar.scrollTop-=box.top-item.top+12;}}};
+function positionMenu(){sidebar.style.setProperty('--menu-top',appHeader.getBoundingClientRect().bottom+'px');}
+function closeMenu(){document.body.classList.remove('controls-open');menuButton.setAttribute('aria-expanded','false');}
+menuButton.onclick=()=>{
+ if(document.body.classList.contains('controls-open')){closeMenu();return;}
+ positionMenu();document.body.classList.add('controls-open');menuButton.setAttribute('aria-expanded','true');
+ const selected=sidebar.querySelector('[aria-current=page]');
+ if(selected){const item=selected.getBoundingClientRect(),box=sidebar.getBoundingClientRect();if(item.bottom>box.bottom)sidebar.scrollTop+=item.bottom-box.bottom+12;else if(item.top<box.top)sidebar.scrollTop-=box.top-item.top+12;}
+};
+window.addEventListener('resize',()=>{if(document.body.classList.contains('controls-open'))positionMenu();},{passive:true});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('controls-open')){closeMenu();menuButton.focus();}});
 
 document.querySelector('.skip').onclick=e=>{e.preventDefault();const target=home.hidden?(page.querySelector('h1')||page):document.querySelector('#home-content');target.tabIndex=-1;target.focus();target.scrollIntoView({block:'start'});};

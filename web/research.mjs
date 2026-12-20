@@ -28,9 +28,9 @@ function save(record,status,message='Finding saved to the evidence notebook.'){
 const findingsFor=study=>state.evidence.filter(record=>record.settings.dataset_id===study.id);
 const workspaceText=study=>JSON.stringify(workspace(study,state.notes,findingsFor(study)));
 function noteDraft(root,id,scope=''){
- const input=$('#'+id,root),key=state.study.id+':'+id+':'+scope;
- input.value=state.drafts[key]??input.defaultValue;
- input.oninput=()=>{state.drafts[key]=input.value;};
+ const context=state,input=$('#'+id,root),key=context.study.id+':'+id+':'+scope;
+ input.value=context.drafts[key]??input.defaultValue;
+ input.oninput=()=>{context.drafts[key]=input.value;};
 }
 function downloadEvidence(){download('evidence_notebook.json',JSON.stringify(state.evidence,null,2));}
 function applyStudy(next){
@@ -61,7 +61,7 @@ const titles={overview:'Overview',guide:'Getting started',replay:'Time Machine',
 const pageHeader=route=>{const own=activeSection==='portfolio',title=own&&route==='overview'?'Risk overview':own&&route==='stress'?'Stress scenarios':titles[route];return '<header class="page-head"><h1 tabindex="-1">'+esc(title)+'</h1><p>'+esc(own&&route==='overview'?'Understand the risks in your applied allocation and how it behaved historically.':descriptions[route])+'</p></header>';};
 function bindToolbar(root,route,a,signal){
  const form=$('#study-form');if(!form)return;
- const details=$('#study-settings');details.ontoggle=()=>{state.studySettingsOpen=details.open;};
+ const context=state,details=$('#study-settings');details.ontoggle=()=>{context.studySettingsOpen=details.open;};
  const original=Object.fromEntries(new FormData(form)),applied=JSON.stringify(original),draft=state.studyDraft;
  if(draft?.dataset===state.study.id)for(const [name,value] of Object.entries(draft.values)){const input=form.elements.namedItem(name);if(input)input.value=value;}
  function sync(){
@@ -121,7 +121,7 @@ function overview(a,root){
  root.insertAdjacentHTML('beforeend','<div class="metrics">'+metric('Ending value · '+s.currency,money(a.path.wealth.at(-1)*s.capital,s.currency))+metric('Annualized growth',pct(m.annualized_return))+metric('Annualized volatility',pct(m.annualized_volatility))+metric('Deepest drawdown',pct(m.max_drawdown))+'</div>'+analystNote(a,'overview',equal)+
  panel('Portfolio value vs. '+comparisonLabel(),'<p class="chart-caption">'+esc(s.currency)+' · '+esc(s.settings.policy.toLowerCase())+' · '+s.settings.fee+' bps per dollar traded</p>'+chart([{name:'Your portfolio',values:a.path.wealth.map(v=>v*s.capital)},{name:comparisonLabel(),dash:true,values:equal.wealth.map(v=>v*s.capital)}],a.data.dates)+'<p class="muted">'+(selected<0?'Same assets, dates, policy and costs.':'The comparison holds only '+esc(s.comparison)+' over the same dates, without rebalancing fees.')+' Reconstructed history excludes deposits, withdrawals, taxes and initial purchases.</p>')+
  '<details class="panel overview-advanced" id="overview-advanced"'+((state.overviewAdvanced??!own)?' open':'')+'><summary>More historical research and comparisons</summary>'+overviewMargins(a,equal)+'<div id="pinned-study"></div><div class="inline-actions research-links"><a class="btn quiet" href="#/replay">Replay this mix</a><a class="btn quiet" href="#/detective">Open a Risk Detective case →</a><a class="btn quiet" href="#/detective" id="open-breakdown">Explain the return gap</a></div></details><div class="inline-actions"><a class="btn quiet" href="#/data">Save & export</a></div>');
- $('#overview-advanced',root).ontoggle=e=>{state.overviewAdvanced=e.target.open;};
+ const context=state;$('#overview-advanced',root).ontoggle=e=>{context.overviewAdvanced=e.target.open;};
  $('#open-breakdown',root).onclick=()=>{state.detectiveTab='breakdown';};
  pinnedComparison(a,$('#pinned-study',root));
 }
@@ -469,11 +469,12 @@ function risk(a,root){
 
 }
 async function importer(root,signal){
- root.insertAdjacentHTML('beforeend','<div class="import-intro"><a class="text-button" href="'+(state.study?'#/portfolio/overview':'#/understanding/overview')+'">'+(state.study?'Return to your risk overview':'Explore a sample portfolio')+' ↗</a></div>'+panel('Choose a holdings export','<div id="holdings-workspace"></div>')+'<details class="panel advanced-import" id="advanced-import"><summary>Other ways to import</summary>'+panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–'+maxAssets+' assets) or restore a saved study. Set a common calendar for your own prices.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><div id="workspace-actions"></div><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
- panel('Fetch adjusted historical prices','<form id="market"><label>Ticker symbols<input name="symbols" value="SPY, QQQ, IEF, GLD" maxlength="700" required></label><div class="grid"><label>From<input type="date" name="start" value="'+new Date(Date.now()-3*365*864e5).toISOString().slice(0,10)+'" required></label><label>Through (exclusive)<input type="date" name="end" value="'+new Date().toISOString().slice(0,10)+'" required></label></div><p><button>Load historical prices</button></p><p id="market-status" role="status"></p></form>')+'</details><section class="import-privacy"><h2>What your file should contain</h2><p>Use a current positions table with a ticker and market value, number of shares, or percentage allocation. You can correct columns and rows before the analysis.</p><p>Supports up to '+maxAssets+' unique holdings. Stocks, ETFs, quoted funds and crypto need usable daily price history. For unsupported instruments or currencies, bring comparable daily prices through the other import options.</p><p>Remove any account numbers or personal details before uploading. Your uploaded file and amounts stay in this browser session; only reviewed tickers and dates are sent to fetch prices.</p></section>');
+ root.insertAdjacentHTML('beforeend','<div class="import-intro"><a class="text-button" href="'+(state.study?'#/portfolio/overview':'#/understanding/overview')+'">'+(state.study?'Return to your risk overview':'Explore a sample portfolio')+' ↗</a></div>'+panel('Choose a holdings export','<div id="holdings-workspace"></div>')+'<details class="panel advanced-import" id="advanced-import"><summary>Other ways to import</summary>'+panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–'+maxAssets+' assets) or restore a saved study. Set a common calendar for your own prices.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>CSV currency<select id="price-currency">'+opt(currencies,state.study?.currency??'USD')+'</select></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><div id="workspace-actions"></div><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
+ panel('Fetch adjusted historical prices','<form id="market"><label>Ticker symbols<input name="symbols" value="SPY, QQQ, IEF, GLD" maxlength="700" required></label><div class="grid"><label>From<input type="date" name="start" value="'+new Date(Date.now()-3*365*864e5).toISOString().slice(0,10)+'" required></label><label>Through (exclusive)<input type="date" name="end" value="'+new Date().toISOString().slice(0,10)+'" required></label></div><label>Quote currency<select name="currency">'+opt(currencies.filter(code=>code!=='Units'),state.study?.currency??'USD')+'</select></label><p class="muted">Choose the common pricing currency. Histories in different currencies require conversion before upload.</p><p><button>Load historical prices</button></p><p id="market-status" role="status"></p></form>')+'</details><section class="import-privacy"><h2>What your file should contain</h2><p>Use a current positions table with a ticker and market value, number of shares, or percentage allocation. You can correct columns and rows before the analysis.</p><p>Supports up to '+maxAssets+' unique holdings. Stocks, ETFs, quoted funds and crypto need usable daily price history. For unsupported instruments or currencies, bring comparable daily prices through the other import options.</p><p>Remove any account numbers or personal details before uploading. Your uploaded file and amounts stay in this browser session; only reviewed tickers and dates are sent to fetch prices.</p></section>');
  const calendar=()=>Number($('#import-calendar',root).value);
- if(state.importAdvanced)$('#advanced-import',root).open=true;
- $('#advanced-import',root).ontoggle=e=>{state.importAdvanced=e.target.open;};
+ const context=state;
+ if(context.importAdvanced)$('#advanced-import',root).open=true;
+ $('#advanced-import',root).ontoggle=e=>{context.importAdvanced=e.target.open;};
  function begin(data,source,weights=null,capital=10000,currency='USD'){const ppy=data.ppy??calendar(),candidate={id:crypto.randomUUID(),data:validatePrices(data,ppy),weights:weights||data.columns.map(()=>1/data.columns.length),capital,currency,settings:{...defaults,ppy},start:data.dates[0],end:data.dates.at(-1),source,name:'My portfolio notebook',coverage:data.coverage};analysisFor(candidate);supersedeImports();applyStudy(candidate);location.hash='/overview';}
  const combine=$('#combine-price-files',root);
  combine.ontoggle=async()=>{
@@ -484,7 +485,7 @@ async function importer(root,signal){
   try{
    const {mountPriceFiles}=await import('./price-files.mjs');
    if(signal?.aborted)return;
-   mountPriceFiles(host,{calendar,calendarInput:$('#import-calendar',root),begin,signal});
+   mountPriceFiles(host,{calendar,calendarInput:$('#import-calendar',root),begin,signal,supersedeImports});
   }catch{
    if(!signal?.aborted)errorBox(host,Error('The price file tools could not open. Reopen Upload portfolio and try again.'));
   }
@@ -494,10 +495,11 @@ async function importer(root,signal){
   uploadVersion++;
   priceOperation?.abort();
   priceOperation=null;
+  workspaceActions.replaceChildren();
  }
  const fileStatus=$('#file-status',root),workspaceActions=$('#workspace-actions',root);
  function nextUpload(){
-  supersedeImports();workspaceActions.replaceChildren();fileStatus.className='status';fileStatus.textContent='';
+  supersedeImports();fileStatus.className='status';fileStatus.textContent='';
   return uploadVersion;
  }
  $('#price-file',root).onchange=async e=>{
@@ -505,9 +507,10 @@ async function importer(root,signal){
   try{
    const f=e.target.files[0];if(!f)return;
    if(f.size>5000000)throw Error('Use a CSV under 5 MB.');
-   const text=await f.text();
+   const currency=$('#price-currency',root).value,ppy=calendar(),text=await f.text();
    if(signal?.aborted||version!==uploadVersion)return;
-   begin(priceCSV(text,calendar()),'Uploaded CSV · '+f.name);
+   if(currency!==$('#price-currency',root).value||ppy!==calendar())throw Error('The CSV settings changed. Select the file again.');
+   begin(priceCSV(text,ppy),'Uploaded CSV · '+f.name,null,10000,currency);
   }catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox(fileStatus,error);}
  };
  $('#workspace-file',root).onchange=async e=>{
@@ -523,7 +526,7 @@ async function importer(root,signal){
     fileStatus.textContent='The workspace has saved findings, and importing them would exceed this tab’s limit. Open it in a fresh tab to keep its findings, or open its research inputs here.';
     workspaceActions.innerHTML='<div class="inline-actions"><button type="button" id="download-open-findings" class="quiet">Download open findings</button><button type="button" id="restore-inputs-only">Open inputs without findings</button></div>';
     $('#download-open-findings',workspaceActions).onclick=downloadEvidence;
-    $('#restore-inputs-only',workspaceActions).onclick=()=>{applyStudy({...candidate,findings:[]});location.hash='/overview';};
+    $('#restore-inputs-only',workspaceActions).onclick=()=>{if(signal?.aborted||version!==uploadVersion)return;supersedeImports();applyStudy({...candidate,findings:[]});location.hash='/overview';};
     return;
    }
    applyStudy(candidate);location.hash='/overview';
@@ -574,7 +577,7 @@ async function importer(root,signal){
  const market=$('#market',root),marketButton=$('button',market);let marketVersion=0,marketRequest=null;
  const changedMarket=()=>{marketVersion++;marketRequest?.abort();marketRequest=null;marketButton.disabled=false;$('#market-status',root).className='status';$('#market-status',root).textContent='Request changed. Load prices to use these inputs.';};
  market.oninput=changedMarket;$('#import-calendar',root).addEventListener('change',changedMarket,{signal});
- market.onsubmit=async e=>{e.preventDefault();marketRequest?.abort();const controller=new AbortController(),version=++marketVersion;marketRequest=controller;marketButton.disabled=true;$('#market-status',root).className='status';$('#market-status',root).textContent='Fetching the selected history…';try{const fd=new FormData(e.currentTarget),symbols=fd.get('symbols').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);if(symbols.length<1||symbols.length>maxAssets||new Set(symbols).size!==symbols.length||symbols.some(s=>! /^[A-Z0-9^][A-Z0-9.^=-]{0,19}$/.test(s)))throw Error('Use 1–'+maxAssets+' unique supported ticker symbols.');const data=await fetchMarket(symbols,fd.get('start'),fd.get('end'),{signal:controller.signal});if(!signal?.aborted&&!controller.signal.aborted&&version===marketVersion)begin(data,'Yahoo adjusted closes · '+symbols.join(', '));}catch(error){if(!signal?.aborted&&!controller.signal.aborted)errorBox($('#market-status',root),error);}finally{if(marketRequest===controller&&!signal?.aborted){marketRequest=null;marketButton.disabled=false;}}};
+ market.onsubmit=async e=>{e.preventDefault();marketRequest?.abort();const controller=new AbortController(),version=++marketVersion;marketRequest=controller;marketButton.disabled=true;$('#market-status',root).className='status';$('#market-status',root).textContent='Fetching the selected history…';try{const fd=new FormData(e.currentTarget),symbols=fd.get('symbols').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);if(symbols.length<1||symbols.length>maxAssets||new Set(symbols).size!==symbols.length||symbols.some(s=>! /^[A-Z0-9^][A-Z0-9.^=-]{0,19}$/.test(s)))throw Error('Use 1–'+maxAssets+' unique supported ticker symbols.');const data=await fetchMarket(symbols,fd.get('start'),fd.get('end'),{signal:controller.signal,commonCurrency:fd.get('currency')});if(!signal?.aborted&&!controller.signal.aborted&&version===marketVersion)begin(data,'Yahoo adjusted closes · '+symbols.join(', ')+(data.unverifiedCurrencies.length?' · currency unreported for '+data.unverifiedCurrencies.length+' quote(s)':''),null,10000,fd.get('currency'));}catch(error){if(!signal?.aborted&&!controller.signal.aborted)errorBox($('#market-status',root),error);}finally{if(marketRequest===controller&&!signal?.aborted){marketRequest=null;marketButton.disabled=false;}}};
  const {mountHoldings}=await import('./holdings-view.mjs');if(signal?.aborted)return;
  const disposeHoldings=mountHoldings($('#holdings-workspace',root),{fetchMarket,begin,signal,supersedeImports});
  return ()=>{marketRequest?.abort();disposeHoldings();};
@@ -606,10 +609,20 @@ function dataView(a,root){
  $('#save-pack',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();const savedWorkspace=workspaceText(s),savedResult=JSON.stringify(result(),null,2),savedPrices=prices(),savedEvidence=JSON.stringify(state.evidence,null,2),savedReport=report();const [{zip},htmlReport]=await Promise.all([import('./archive.mjs'),savedReport]),pack=zip({'research_workspace.json':savedWorkspace,'analysis.json':savedResult,'adjusted_prices.csv':savedPrices,'daily_results.csv':csv(['Date','Value','Drawdown','Daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,a.path.drawdown[i],i?a.path.returns[i-1]:0])),'report.html':htmlReport,'evidence_notebook.json':savedEvidence});download('portfolio_research.zip',pack,'application/zip');});
 
 }
-let activeCleanup=()=>{},renderVersion=0;
-export async function render(route,root,{signal}={}){
- const version=++renderVersion;activeCleanup();activeCleanup=()=>{};
- if(route==='import'){root.innerHTML=pageHeader(route);return await importer(root,signal);}
+let activeCleanup=()=>{},renderVersion=0,routeSignal=null;
+export async function render(route,root,{signal:externalSignal}={}){
+ if(externalSignal?.aborted)return;
+ if(externalSignal)routeSignal=externalSignal;
+ const signal=routeSignal,version=++renderVersion;
+ if(signal?.aborted)return;
+ activeCleanup();activeCleanup=()=>{};
+ // The shell owns the route's latest cleanup, including rerenders from in-page forms.
+ function finish(dispose=()=>{}){
+  if(signal?.aborted||version!==renderVersion){dispose();return;}
+  activeCleanup=dispose;
+  return ()=>{if(routeSignal===signal){activeCleanup();activeCleanup=()=>{};}else dispose();};
+ }
+ if(route==='import'){root.innerHTML=pageHeader(route);return finish(await importer(root,signal));}
  if(activeSection==='portfolio'&&!state.study){root.innerHTML=pageHeader(route)+'<section class="panel portfolio-empty"><h2>Upload holdings to start your analysis</h2><p>Review a current positions export or paste a table, then calculate risk for your own investments. To explore the sample portfolio, switch to Understanding.</p><div class="inline-actions"><a class="btn" href="#/portfolio/import">Upload holdings</a><a class="btn quiet" href="#/understanding/overview">Explore the sample</a></div></section>';$('#study-controls').innerHTML='';return;}
  if(activeSection==='understanding')await ensureStudy();
  const stress=route==='stress'?(await import('./stress-view.mjs')).renderStress:null;
@@ -624,7 +637,7 @@ export async function render(route,root,{signal}={}){
  const cleanup=(stress?stress(a,root,{
   panel,saveFinding:(record,status,message)=>save({...record,settings:settingsRecord(a)},status,message),
   bindNote:noteDraft,settingsRecord:()=>settingsRecord(a),
- }):functions[route]?.(a,root))||(()=>{});if(['risk','stress'].includes(route))root.insertAdjacentHTML('beforeend',analystNote(a,route));activeCleanup=cleanup;return cleanup;
+ }):functions[route]?.(a,root))||(()=>{});if(['risk','stress'].includes(route))root.insertAdjacentHTML('beforeend',analystNote(a,route));return finish(cleanup);
  }catch(error){root.insertAdjacentHTML('beforeend','<p class="error">'+esc(error.message)+'</p><a class="btn" href="#/import">Load valid prices</a>');}
 }
 

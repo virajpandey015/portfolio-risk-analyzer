@@ -549,3 +549,6 @@ body.theme-dark #app .section-nav a[aria-current=page]{background:#365547}
 #app .own-price-history p{margin:6px 0 12px}
 #app .own-price-history label{display:block;margin:16px 0;font-weight:600}
 #app .own-price-history #own-prices-status:empty{display:none}
+
+/* The mobile section menu stays reachable even when the main page is scrolled. */
+@media(max-width:700px){.controls-open #app .research-sidebar{position:fixed;top:var(--menu-top,116px);left:0;right:0;z-index:35;max-height:calc(100dvh - var(--menu-top,116px));height:auto;overflow-y:auto;overscroll-behavior:contain;box-shadow:0 12px 28px #172b2250}}
