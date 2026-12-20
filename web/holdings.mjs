@@ -131,6 +131,7 @@ export function reviewHoldings(rows,{comma=false,basis='Position value',currency
   if(!row.include){excluded++;continue;}included++;
   const raw=String(row.amount??'').trim(),code=amountCurrency(raw),symbol=normalizeHoldingSymbol(row.symbol),validSymbol=tickerOK(symbol)||symbol===cashSymbol;let value;
   if(!validSymbol)issues.push({row:row.row,problem:'Enter a supported ticker, or exclude this non-holding row.'});
+  if(String(row.symbol??'').trim().toUpperCase()==='CASH')issues.push({row:row.row,problem:'Use Cash balance for uninvested cash, or NASDAQ:CASH for the quoted stock. Confirm which this row represents.'});
   if(symbol===cashSymbol&&basis==='Shares / units')issues.push({row:row.row,problem:'Cash is a value, not a share count. Map the position value column to include it.'});
   if(code&&currency&&currency!=='Units'&&code!==currency)issues.push({row:row.row,problem:'Amount is labeled '+code+'; the selected common currency is '+currency+'.'});
   try{

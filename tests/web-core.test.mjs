@@ -305,6 +305,8 @@ test('broker header detection prefers market values and handles weights, interna
  const review=reviewHoldings(rows,{currency:'EUR',comma:true,basis:parsed.basis});
  assert.deepEqual(review.holdings,[{symbol:'AAPL',amount:1234.56},{symbol:'BRK-B',amount:765.44},{symbol:cashSymbol,amount:500}]);
  assert.equal(review.excluded,1);assert.equal(normalizeHoldingSymbol('LSE:VOD'),'VOD.L');assert.equal(normalizeHoldingSymbol('CASH'),'CASH');
+ assert.match(reviewHoldings([{row:2,symbol:'CASH',amount:'200',include:true}]).issues[0].problem,/Cash balance/);
+ assert.equal(reviewHoldings([{row:2,symbol:'NASDAQ:CASH',amount:'200',include:true}]).holdings[0].symbol,'CASH');
  assert.equal(readHoldings('Trading Symbol,Qty\nSPY,5').basis,'Shares / units');
  const weights=readHoldings('Ticker,% of Portfolio\nSPY,70%\nGLD,30%');assert.equal(weights.basis,'Allocation weight');
  const weighted=weights.body.map((row,i)=>({row:i+2,symbol:row[0],amount:row[1],include:true}));

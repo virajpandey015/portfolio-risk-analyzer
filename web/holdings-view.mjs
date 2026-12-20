@@ -58,7 +58,7 @@ export function mountHoldings(root,{fetchMarket,begin,signal,supersedeImports}){
    $('#common-currency',root).onchange=validate;
    $('#reset-holdings',root).onclick=()=>{rebuildRows();changed();};
    $('#exclude-summary-rows',root).onclick=()=>{d.rows.forEach(row=>{if(obviousNonHolding(row.symbol,row.amount))row.include=false;});drawRows();changed();};
-   $('#clean-holdings',root).onclick=()=>{validate();if(!current.issues.length)download('cleaned_holdings.csv',csv(['Symbol',d.basis],current.holdings.map(r=>[r.symbol,r.amount])),'text/csv');};
+   $('#clean-holdings',root).onclick=()=>{validate();if(!current.issues.length)download('cleaned_holdings.csv',csv(['Symbol',d.basis],current.holdings.map(r=>[r.symbol==='CASH'?'NASDAQ:CASH':r.symbol,r.amount])),'text/csv');};
    function reviewed(){return {holdings:current.holdings.map(r=>({...r})),excluded:current.excluded,basis:d.basis,currency:d.currency,years:d.years??3};}
    function complete(snapshot,data,sourceKind){
     const symbols=snapshot.holdings.map(r=>r.symbol),values=snapshot.holdings.map((r,i)=>r.amount*(snapshot.basis==='Shares / units'?data.values.at(-1)[i]:1)),total=values.reduce((a,b)=>a+b,0);
