@@ -12,7 +12,12 @@ const chapterNames=['Make a plan','An unexpected event','The final stretch','Deb
 const stageOf=attempt=>attempt.choices.finish?3:attempt.choices.event?2:attempt.choices.plan?1:0;
 const dollars=value=>money(value,'USD',2);
 const briefMoney=value=>money(value,'USD');
-const heading=(title,copy)=>'<header class="page-head"><h1 tabindex="-1">'+esc(title)+'</h1><p>'+esc(copy)+'</p></header>';
+const heading=(title,copy)=>'<header class="page-head story-page-head"><div><h1 tabindex="-1">'+esc(title)+'</h1><p>'+esc(copy)+'</p></div><button class="quiet story-motion" type="button" aria-pressed="false" aria-label="Pause scene motion">Pause motion</button></header>';
+function bindMotion(root){
+ const button=$('.story-motion',root),home=$('#home'),control=$('#motion',home);
+ const sync=()=>{const paused=home.classList.contains('scene-paused');button.setAttribute('aria-pressed',String(paused));button.setAttribute('aria-label',paused?'Resume scene motion':'Pause scene motion');button.textContent=paused?'Resume motion':'Pause motion';};
+ button.onclick=()=>{control.click();sync();};sync();
+}
 const newAttempt=()=>({id:crypto.randomUUID(),choices:{},draft:{},reflection:'',feedback:null,feedbackError:null,pending:null,consent:false});
 const smallStat=(label,value)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
 const radio=(name,value,label,detail,selected)=>'<label class="story-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(selected===value?' checked':'')+' required><span><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></span></label>';
@@ -23,13 +28,13 @@ function caseCard(story,attempt){
  return '<article class="panel story-card"><div class="story-card-top"><span class="story-person">'+esc(story.person)+'</span>'+(stage>=0?'<span class="story-state">'+(stage===3?'Completed':stage===0?'Plan open':'Chapter '+(stage+1)+' of 3')+'</span>':'')+'</div><h2>'+esc(story.title)+'</h2><p>'+esc(story.description)+'</p><div class="story-stats">'+smallStat('Starting savings',briefMoney(story.start))+smallStat('Goal',briefMoney(story.target))+smallStat('Deadline',story.months+' months')+'</div><p class="story-budget">Available saving budget · '+briefMoney(story.budget)+' per month</p><button data-story="'+story.id+'">'+(stage===3?'View debrief':stage>=0?'Continue story':'Begin story')+'</button></article>';
 }
 function library(root,context){
- root.innerHTML=heading('Story Mode','Take a fictional person through a financial goal. Every decision changes their story.')+'<section class="story-welcome"><h2>Every goal has a story.</h2><p>Choose a case, work out what is feasible, respond to surprises and reflect on the trade-offs. Each case includes a fixed starting amount, a target, a deadline and a monthly budget.</p><p class="story-model-note">Practice with invented price moves and imaginary money. There are no live trades, recommendations or performance scores.</p></section><div class="story-library">'+stories.map(story=>caseCard(story,context.attempts[story.id])).join('')+'</div>';
- root.querySelectorAll('[data-story]').forEach(button=>button.onclick=()=>openCase(context,button.dataset.story));
+ root.innerHTML=heading('Story Mode','Take a fictional person through a financial goal. Every decision changes their story.')+'<section class="story-welcome"><h2>Every goal has a <em>story.</em></h2><p>Choose a case, work out what is feasible, respond to surprises and reflect on the trade-offs. Each case includes a fixed starting amount, a target, a deadline and a monthly budget.</p><p class="story-model-note">Practice with invented price moves and imaginary money. There are no live trades, recommendations or performance scores.</p></section><div class="story-library">'+stories.map(story=>caseCard(story,context.attempts[story.id])).join('')+'</div>';
+ bindMotion(root);root.querySelectorAll('[data-story]').forEach(button=>button.onclick=()=>openCase(context,button.dataset.story));
 }
 function journal(root,context){
  const started=stories.filter(story=>context.attempts[story.id]),completed=started.filter(story=>stageOf(context.attempts[story.id])===3);
  root.innerHTML=heading('Story journal','Return to your choices, compare completed stories and download your reflections.')+'<p class="muted">Stories are kept in this tab. Download completed journal entries before refreshing.</p><div class="story-journal-summary">'+smallStat('Stories started',started.length+' / '+stories.length)+smallStat('Debriefs completed',completed.length)+'</div>'+(started.length?'<div class="story-library">'+started.map(story=>caseCard(story,context.attempts[story.id])).join('')+'</div>':'<section class="panel"><h2>Your journal is ready</h2><p>Start a story to create your first entry in this tab.</p>'+storyLink('Browse stories','#/story/stories')+'</section>');
- root.querySelectorAll('[data-story]').forEach(button=>button.onclick=()=>openCase(context,button.dataset.story));
+ bindMotion(root);root.querySelectorAll('[data-story]').forEach(button=>button.onclick=()=>openCase(context,button.dataset.story));
 }
 function ledgerRow(row){return ['Month '+row.elapsed,pct(row.exposure,0),pct(row.move,1),dollars(row.saved),row.expense?dollars(row.expense):'—',dollars(row.change),dollars(row.balance)];}
 function milestone(row){return '<div class="story-milestone"><h3>Checkpoint · month '+row.elapsed+'</h3><div class="story-stats">'+smallStat('Balance',dollars(row.balance))+smallStat('New savings',dollars(row.saved))+smallStat('Modeled change',dollars(row.change))+'</div><p class="muted">Invented variable move: '+pct(row.move,1)+' over '+row.months+' months. Variable share: '+pct(row.exposure,0)+'.'+(row.expense?' Expense paid: '+dollars(row.expense)+'.':'')+'</p>'+(row.unfundedExpense?'<p class="notice">Unfunded essential expense · '+dollars(row.unfundedExpense)+'</p>':'')+'</div>';}
@@ -44,7 +49,7 @@ function chapter(root,context,story,attempt,signal){
   if(signal?.aborted)return;
   const stage=stageOf(attempt),result=evaluateStory(story,attempt.choices),math=goalMath(story),draft=attempt.draft;
   root.innerHTML=heading(stage===3?'Story debrief':'Current story',stage===3?'Reflect on the decisions and what the numbers can tell you.':'A fictional financial goal, three choices and an ending shaped by your plan.')+brief(story,result)+journey(stage)+'<div id="story-chapter"></div><div class="story-bottom">'+storyLink('Browse stories','#/story/stories')+storyLink('Open journal','#/story/journal')+'</div>';
-  const box=$('#story-chapter',root);
+  bindMotion(root);const box=$('#story-chapter',root);
   if(stage===3){disposeFeedback=debrief(box,story,attempt,signal,()=>{attempt.pending?.abort();attempt=context.attempts[story.id]=newAttempt();rerender(true);});if(focus){const title=$('h2',box);title.tabIndex=-1;title.focus();}return;}
   const defaultMonthly=stage===0?story.budget:attempt.choices.plan.monthly;
   const saving=draft.monthly??defaultMonthly,exposure=draft.exposure??(stage===0?0:attempt.choices.plan?.exposure??0);
@@ -104,6 +109,6 @@ export async function render(route,root,{signal}={}){
  if(route==='stories')return library(root,context);
  if(route==='journal')return journal(root,context);
  const story=storyById(context.activeId),attempt=story&&context.attempts[story.id];
- if(!attempt){root.innerHTML=heading('Current story','Choose a fictional financial goal to begin.')+'<section class="panel"><h2>No story open yet</h2>'+storyLink('Browse stories','#/story/stories')+'</section>';return;}
+ if(!attempt){root.innerHTML=heading('Current story','Choose a fictional financial goal to begin.')+'<section class="panel"><h2>No story open yet</h2>'+storyLink('Browse stories','#/story/stories')+'</section>';bindMotion(root);return;}
  return chapter(root,context,story,attempt,signal);
 }

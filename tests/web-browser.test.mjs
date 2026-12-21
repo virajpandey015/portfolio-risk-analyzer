@@ -1157,3 +1157,20 @@ test('Story Mode has its own navigation, branching decisions, journal and consen
  await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Upload your portfolio'}).waitFor();await mainSection(page,'story');await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Replay this story'}).click();await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal(await page.locator('[name=monthly]').inputValue(),'120');assert.deepEqual(errors,[]);await context.close();
 });
+
+test('Story Mode matches the landing page palette and shares its motion preference',async()=>{
+ const context=await browser.newContext({viewport:{width:1365,height:900},reducedMotion:'no-preference'}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));await page.goto(base);
+ const landingColor=await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor);await page.getByRole('link',{name:'Story Mode',exact:true}).click();await page.getByRole('heading',{name:'Every goal has a story.'}).waitFor();
+ const app=page.locator('#app'),backdrop=()=>app.evaluate(el=>{const style=getComputedStyle(el,'::after');return {name:style.animationName,play:style.animationPlayState,image:style.backgroundImage};});
+ assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);assert.equal(await page.locator('[data-story=tuition]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(201, 163, 91)');assert.match(await page.locator('.story-card h2').first().evaluate(el=>getComputedStyle(el).fontFamily),/Playfair Display/);assert.equal((await backdrop()).name,'story-market');assert.match((await backdrop()).image,/candles[^/]*\.svg/);
+ await page.screenshot({path:results+'/story-themed-desktop.png',fullPage:true});
+ await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();assert.equal((await backdrop()).play,'paused');assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');
+ await page.locator('[data-story=tuition]').click();await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal((await backdrop()).play,'paused');
+ await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();assert.equal((await backdrop()).play,'running');
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/story-themed-chapter-mobile.png',fullPage:true});
+ await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.story-motion').isVisible(),false);assert.equal((await backdrop()).name,'none');
+ await mainSection(page,'understanding');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 238, 226)');assert.equal((await backdrop()).name,'none');
+ await openSidebar(page);await openDetails(page,'.display-prefs');await page.getByRole('button',{name:'Dark mode',exact:true}).click();await mainSection(page,'story');await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);
+ assert.deepEqual(errors,[]);await context.close();
+});
