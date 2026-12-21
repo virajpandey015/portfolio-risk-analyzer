@@ -830,6 +830,8 @@ test('correlation window changes the sample scope and the exported matrix togeth
  const rows=(await readFile(await (await pending).path(),'utf8')).split('\n');
  assert.equal(rows.length,17);
  assert.ok(rows.slice(1).every(row=>row.startsWith('"'+match[1]+'","'+match[2]+'"')));
+ const pairs=rows.slice(1).map(line=>line.split(',').map(cell=>cell.slice(1,-1))).filter(row=>row[2]!==row[3]&&row[4]!=='').map(row=>Number(row[4]));
+ const insights=page.locator('#correlation-insights .metric');assert.match(await insights.first().innerText(),new RegExp(Math.max(...pairs).toFixed(2).replace('.','\\.')+'$'));assert.match(await insights.last().innerText(),new RegExp(Math.min(...pairs).toFixed(2).replace('-','−').replace('.','\\.')+'$'));
  assert.ok(await page.getByText('If returns moved independently',{exact:true}).isVisible());
  await context.close();
 });
@@ -921,8 +923,18 @@ test('portfolio-first navigation reads a compressed Excel export, reviews cash a
  assert.match(await page.locator('.risk-intro').innerText(),/\$10,000.*3 holdings/);assert.match(await page.locator('.risk-driver-sentence').innerText(),/allocation/);
  await page.getByLabel('Market decline').fill('30');assert.equal(await page.locator('#shock-loss').innerText(),'−27.0%');
  await openDetails(page,'.risk-all-holdings');assert.match(await page.locator('.risk-all-holdings').innerText(),/Asset annual volatility/);assert.match(await page.locator('.risk-all-holdings').innerText(),/Cash \(uninvested\)/);
- await page.getByRole('link',{name:'Explore stress scenarios',exact:true}).click();await page.getByRole('heading',{name:'Try a price shock'}).waitFor();assert.equal(await page.getByLabel('Allocation basis').inputValue(),'start');
+ await page.getByRole('link',{name:'Explore stress scenarios',exact:true}).click();await page.getByRole('heading',{name:'Try a price shock'}).waitFor();assert.equal(await page.getByLabel('Allocation basis').inputValue(),'start');assert.equal(await page.locator('#shocks [name=shock0]').inputValue(),'-30');assert.match(await page.locator('#shock-result').innerText(),/−27\.00%/);
  await page.getByRole('button',{name:'Market −20%',exact:true}).click();assert.match(await page.locator('#shock-result').innerText(),/−18\.00%/);
+ await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(await page.getByLabel('Market decline').inputValue(),'30');
+ await page.getByLabel('Rank holdings').selectOption('risk');await openDetails(page,'.risk-all-holdings');
+ const applied=await page.locator('#risk-holdings-table tbody tr').evaluateAll(rows=>Object.fromEntries(rows.map(row=>[row.cells[0].textContent,row.cells[3].textContent])));
+ const order=Object.values(applied).map(value=>value==='—'?0:Math.abs(Number(value.replace('−','-').replace('%',''))));assert.deepEqual(order,[...order].sort((a,b)=>b-a));
+ await page.getByRole('link',{name:'Explore detailed allocation risk'}).click();await page.getByRole('heading',{name:'Capital and risk are different questions'}).waitFor();
+ assert.equal(await page.getByLabel('Risk allocation basis').inputValue(),'applied');
+ const detail=()=>page.locator('#risk-capital tbody tr').evaluateAll(rows=>Object.fromEntries(rows.map(row=>[row.cells[0].textContent,row.cells[3].textContent])));
+ assert.deepEqual(await detail(),applied);await page.getByLabel('Risk allocation basis').selectOption('latest');assert.notDeepEqual(await detail(),applied);
+ const downloading=page.waitForEvent('download');await page.getByRole('button',{name:'Download allocation risk CSV'}).click();const exported=await readFile(await (await downloading).path(),'utf8');assert.match(exported,/"latest","AAPL"/);assert.match(exported,/Risk share/);
+ await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(await page.getByLabel('Rank holdings').inputValue(),'risk');await page.getByRole('link',{name:'Explore detailed allocation risk'}).click();assert.equal(await page.getByLabel('Risk allocation basis').inputValue(),'applied');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);await context.close();
 });
 
@@ -963,6 +975,7 @@ test('missing market prices can be replaced with user-supplied comparable histor
  await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'missing.csv',mimeType:'text/csv',buffer:Buffer.from(missing)});await page.locator('#own-prices-status').getByText(/must match all reviewed/).waitFor();assert.equal(await page.getByRole('button',{name:'Analyze with supplied prices'}).isDisabled(),true);
  const valid='Date,PRIVATE,SPY\n'+demo.dates.slice(0,70).map((date,i)=>date+','+(120+i)+','+(100+i)).join('\n');
  await page.getByLabel('Daily prices for reviewed holdings').setInputFiles({name:'complete.csv',mimeType:'text/csv',buffer:Buffer.from(valid)});await page.locator('#own-prices-status').getByText(/70 shared price dates/).waitFor();
+ await openDetails(page,'#advanced-import');await page.locator('#import-calendar').selectOption('365');assert.equal(await page.locator('#common-currency').isChecked(),true);assert.match(await page.locator('#own-prices-status').innerText(),/70 shared price dates/);
  await mainSection(page,'understanding');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();await mainSection(page,'portfolio');await page.locator('#own-prices-status').getByText(/70 shared price dates/).waitFor();await page.locator('#common-currency').check();await page.getByRole('button',{name:'Analyze with supplied prices'}).click();
  await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);assert.match(await page.locator('.risk-facts').innerText(),/PRIVATE/);assert.equal(await page.locator('#study-form [name=w1]').inputValue(),'60');assert.equal(calls,1);
  await notebookLink(page,'Stress scenarios');assert.equal(await page.locator('#simulation [name=basis]').inputValue(),'Starting mix');
@@ -1105,4 +1118,25 @@ test('homepage risk readouts update even when chart animation frames are delayed
   }finally{window.requestAnimationFrame=original;}
  });
  assert.equal(result.drop,'−2.8%');assert.equal(result.before,result.initial);assert.notEqual(result.after,result.initial);await context.close();
+});
+
+test('canceling price loading preserves the reviewed holdings and permits a successful retry',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];let signalStarted,release,calls=0;
+ page.on('pageerror',error=>errors.push(error.message));const started=new Promise(resolve=>{signalStarted=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+ const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
+ const prices={SPY:Object.fromEntries(demo.dates.slice(0,70).map((date,i)=>[date,demo.values[i][0]])),IEF:Object.fromEntries(demo.dates.slice(0,70).map((date,i)=>[date,demo.values[i][2]]))};
+ await page.route('**/api/prices?*',async route=>{calls++;if(calls===1){signalStarted();await gate;}await route.fulfill({json:{prices,currencies:{SPY:'USD',IEF:'USD'}}}).catch(()=>{});});
+ await page.goto(base+'/#/import');await page.getByLabel('Paste holdings table').fill('Symbol,Market Value\nSPY,6000\nIEF,4000');await page.getByRole('button',{name:'Review pasted holdings'}).click();
+ await page.locator('#common-currency').check();await page.getByRole('button',{name:'Analyze portfolio risk'}).click();await started;
+ await page.getByRole('button',{name:'Cancel price loading',exact:true}).click();await page.getByText(/Price loading canceled/).waitFor();assert.equal(await page.locator('#common-currency').isChecked(),true);assert.equal(await page.getByRole('button',{name:'Analyze portfolio risk'}).isEnabled(),true);assert.match(await page.locator('#review-summary').innerText(),/\$10,000/);release();
+ await page.getByRole('button',{name:'Analyze portfolio risk'}).click();await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(calls,2);assert.equal(await page.locator('#study-form [name=w0]').inputValue(),'60');assert.deepEqual(errors,[]);await context.close();
+});
+
+test('daily price CSVs can be retried after correcting the calendar without choosing the file again',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ const dates=Array.from({length:42},(_,i)=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10));
+ const text='Date,Example\n'+dates.map((date,i)=>date+','+(100+i)).join('\n');
+ await page.goto(base+'/#/import');await openDetails(page,'#advanced-import');await page.getByLabel('Daily prices CSV',{exact:true}).setInputFiles({name:'daily.csv',mimeType:'text/csv',buffer:Buffer.from(text)});
+ await page.locator('#file-status').getByText(/Weekend prices require the 365-day calendar/).waitFor();await page.locator('#import-calendar').selectOption('365');await page.getByLabel('CSV currency',{exact:true}).selectOption('EUR');await page.getByRole('button',{name:'Retry with selected calendar and currency'}).click();
+ await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.match(await page.locator('.risk-intro').innerText(),/€10,000/);assert.equal(await page.locator('#study-form [name=ppy]').inputValue(),'365');await context.close();
 });

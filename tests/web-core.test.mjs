@@ -405,3 +405,10 @@ test('offline reports identify applied allocation risk separately from modeled h
  const applied=riskShares(a.assetReturns,weights,252),latest=riskShares(a.assetReturns,a.path.weights.at(-1),252);assert.notEqual(pct(applied.shares[0],2),pct(latest.shares[0],2));
  const html=studyReport({study,analysis:a});assert.match(html,/Applied risk share/);assert.match(html,/Latest modeled risk share/);assert.ok(html.includes(pct(applied.shares[0],2)));assert.ok(html.includes(pct(latest.shares[0],2)));
 });
+
+test('correlation remains in the mathematically valid interval even for identical series',()=>{
+ const returns=Array.from({length:100},(_,i)=>{const value=Math.sin(i)*.01;return [value,value,-value,0];});
+ const covariance=riskShares(returns,[.4,.3,.2,.1]);
+ for(const row of covariance.correlations)for(const value of row)if(value!==null)assert.ok(value>=-1&&value<=1);
+ assert.equal(covariance.correlations[0][1],1);assert.equal(covariance.correlations[0][2],-1);assert.equal(covariance.correlations[0][3],null);
+});

@@ -1,7 +1,7 @@
 import {state,defaults,activeSection,sectionState} from './state.mjs';
 import {maxAssets,currencies,sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,monthly,riskShares,csv,priceCSV,validatePrices,alignPriceSeries,transfer} from './engine.mjs';
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
-import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes,latestRiskFor} from './workspaces.mjs';
+import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes,latestRiskFor,appliedRiskFor} from './workspaces.mjs';
 import {priceDiagnostics,largePriceMoves} from './data-quality.mjs';
 import {findingLimit,findingTypes,mergeFindings,findingScope} from './findings.mjs';
 import {cashSymbol} from './holdings.mjs';
@@ -41,7 +41,7 @@ function applyStudy(next){
   state.evidence=merged;
   state.lastRemovedEvidence=null;
  }
- state.studyDraft=null;state.pinnedStudy=null;state.study={...inputs,id};
+ state.studyDraft=null;state.pinnedStudy=null;state.riskBasis=null;state.study={...inputs,id};
  state.alternative=null;state.trial=null;state.simulation=null;state.simulationDraft=null;state.replayCursor=0;state.notes=notes;
 }
 function sourceLine(a){
@@ -98,8 +98,8 @@ function analystNote(a,route,equal=null){
   text='A starting '+money(s.capital,s.currency)+' became '+money(a.path.wealth.at(-1)*s.capital,s.currency)+' over this sample ('+pct(m.total_return)+'). The total return was '+num(Math.abs(gap)*100,1)+' percentage points '+(gap>=0?'above':'below')+' '+comparisonLabel()+'. The deepest drawdown was '+pct(m.max_drawdown)+'.';
   next='Open Time Machine to inspect a turning point, or Risk Detective to save its evidence.';
  }else if(route==='risk'){
-  const risk=latestRiskFor(a),ranked=risk.shares.map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v)).sort((x,y)=>y.v-x.v),top=ranked[0];
-  text=top?a.data.columns[top.i]+' accounts for '+pct(top.v)+' of estimated volatility risk contribution, with a latest holding weight of '+pct(a.path.weights.at(-1)[top.i])+'. Shares depend on volatility and co-movement, as well as allocation.':'The sample has no measurable portfolio volatility, so variance contributions are undefined.';
+  const {basis,weights,risk}=riskAllocation(a),ranked=risk.shares.map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v)).sort((x,y)=>y.v-x.v),top=ranked[0];
+  text=top?a.data.columns[top.i]+' accounts for '+pct(top.v)+' of estimated volatility risk contribution, with a '+(basis==='applied'?'applied':'latest modeled')+' holding weight of '+pct(weights[top.i])+'. Shares depend on volatility and co-movement, as well as allocation.':'The sample has no measurable portfolio volatility, so variance contributions are undefined.';
   next='Compare a deliberate allocation change in Tradeoff Lab; these sample estimates are not a forecast.';
  }else if(route==='stress'){
   text='The worst observed daily return was '+pct(m.worst_day,2)+'. At '+pct(a.settings.confidence,0)+' confidence, historical one-day VaR is a signed loss of '+pct(m.daily_var,2)+', or '+money(m.daily_var*s.capital,s.currency)+' on the starting value. Negative VaR represents a gain threshold.';
@@ -112,7 +112,7 @@ const comparisonLabel=()=>state.study.comparison?state.study.comparison+' (buy a
 function overviewMargins(a,equal){
  const s=state.study,delta=a.metrics.total_return-(equal.wealth.at(-1)-1),risk=latestRiskFor(a),ranked=risk.shares.map((v,i)=>({v,i})).filter(x=>Number.isFinite(x.v)).sort((a,b)=>b.v-a.v),top=ranked[0],dip=episodes(a.path.wealth)[0];
  const note=(label,title,text)=>'<section class="margin-note"><span class="eyebrow">'+esc(label)+'</span><h3>'+esc(title)+'</h3><p>'+esc(text)+'</p></section>';
- return '<div class="margin-grid">'+note('RETURN COMPARISON',(delta>=0?'+':'−')+num(Math.abs(delta)*100,1)+' percentage points','Total return versus '+comparisonLabel()+' on identical observation dates.')+note('CURRENT RISK DRIVER',top?a.data.columns[top.i]:'No measurable volatility',top?pct(top.v,0)+' of modeled volatility at latest weights, versus '+pct(a.path.weights.at(-1)[top.i],0)+' of capital.':'Risk shares are undefined for an effectively flat portfolio.')+note('DRAWDOWN RECOVERY',dip?'Trough · '+a.data.dates[dip.trough]:'No drawdown in this sample',dip?(dip.recovery===null?'Still below that peak at the end of the sample.':'Recovered on '+a.data.dates[dip.recovery]+'.'):'A smooth historical path does not guarantee low future risk.')+'</div>';
+ return '<div class="margin-grid">'+note('RETURN COMPARISON',(delta>=0?'+':'−')+num(Math.abs(delta)*100,1)+' percentage points','Total return versus '+comparisonLabel()+' on identical observation dates.')+note('LATEST MODELED RISK DRIVER',top?a.data.columns[top.i]:'No measurable volatility',top?pct(top.v,0)+' of modeled volatility at latest weights, versus '+pct(a.path.weights.at(-1)[top.i],0)+' of capital.':'Risk shares are undefined for an effectively flat portfolio.')+note('DRAWDOWN RECOVERY',dip?'Trough · '+a.data.dates[dip.trough]:'No drawdown in this sample',dip?(dip.recovery===null?'Still below that peak at the end of the sample.':'Recovered on '+a.data.dates[dip.recovery]+'.'):'A smooth historical path does not guarantee low future risk.')+'</div>';
 }
 function overview(a,root){
  const m=a.metrics,s=state.study,selected=s.comparison==null?-1:0,equal=comparisonFor(s,a).path,own=activeSection==='portfolio';
@@ -404,30 +404,46 @@ function tradeoff(a,root){
  return ()=>{open=false;dispose();};
 
 }
+function riskAllocation(a){
+ const basis=state.riskBasis??(activeSection==='portfolio'?'applied':'latest');
+ return basis==='applied'?{basis,weights:a.weights,risk:appliedRiskFor(a)}:{basis,weights:a.path.weights.at(-1),risk:latestRiskFor(a)};
+}
 function risk(a,root){
- const current=a.path.weights.at(-1),risk=latestRiskFor(a);
- const independence=Math.sqrt(Math.max(0,sum(current.map((weight,i)=>weight**2*risk.cov[i][i]))*a.settings.ppy));
- const effective=1/sum(current.map(weight=>weight**2));
- const capitalLens='<div class="metrics">'+metric('Effective holdings by weight',num(effective,2))+metric('Volatility at latest weights',pct(risk.volatility,2))+metric('If returns moved independently',pct(independence,2))+'</div>'+
-  '<p class="muted">The effective holdings count is 1 divided by the sum of squared weights. The independent estimate holds each asset’s volatility fixed and sets cross-asset covariance to zero.</p>';
- root.insertAdjacentHTML('beforeend',panel('Capital and risk are different questions',capitalLens+
-  table(['Asset','Starting weight','Latest weight','Risk share'],a.data.columns.map((n,i)=>[n,pct(a.weights[i]),pct(current[i]),pct(risk.shares[i])]))+
-  '<p class="muted">Volatility estimates use the full study’s daily asset returns at the latest modeled weights. Risk shares may be negative when a holding offsets variation in the rest of the portfolio.</p>')+
+ const initial=riskAllocation(a),fullRisk=initial.risk,latest=a.path.weights.at(-1);
+ root.insertAdjacentHTML('beforeend',panel('Capital and risk are different questions',
+  '<label>Risk allocation basis<select id="risk-basis" aria-label="Risk allocation basis"><option value="applied">Applied allocation</option><option value="latest">Latest modeled holdings</option></select></label><div id="risk-capital"></div><button type="button" class="quiet" id="risk-allocation-export">Download allocation risk CSV</button>')+
   panel('Observed correlations','<label>Correlation window<select id="correlation-window" aria-label="Correlation window"><option value="all">Full study</option>'+
    [21,63,126,252].filter(count=>count<a.assetReturns.length).map(count=>'<option value="'+count+'">Latest '+count+' observations</option>').join('')+
-   '</select></label><p id="correlation-scope" class="status" role="status"></p><div id="correlation-grid"></div><p id="correlation-change" class="muted"></p><button type="button" class="quiet" id="correlation-export">Download correlation matrix</button>'));
- const select=$('#correlation-window',root),names=a.data.columns,dates=a.data.dates;
+   '</select></label><p id="correlation-scope" class="status" role="status"></p><div id="correlation-insights" class="metrics"></div><div id="correlation-grid"></div><p id="correlation-change" class="muted"></p><button type="button" class="quiet" id="correlation-export">Download correlation matrix</button>'));
+ const basisSelect=$('#risk-basis',root),names=a.data.columns,dates=a.data.dates;
+ basisSelect.value=initial.basis;
+ function capitalRows(risk){return names.map((name,i)=>[name,a.weights[i],latest[i],risk.shares[i],Math.sqrt(Math.max(0,risk.cov[i][i])*a.settings.ppy)]);}
+ function drawCapital(){
+  const {basis,weights,risk}=riskAllocation(a),independence=Math.sqrt(Math.max(0,sum(weights.map((weight,i)=>weight**2*risk.cov[i][i]))*a.settings.ppy)),effective=1/sum(weights.map(weight=>weight**2));
+  $('#risk-capital',root).innerHTML='<div class="metrics">'+metric('Effective holdings by weight',num(effective,2))+metric(basis==='applied'?'Volatility at applied weights':'Volatility at latest weights',pct(risk.volatility,2))+metric('If returns moved independently',pct(independence,2))+'</div>'+
+   '<p class="muted">The effective holdings count is 1 divided by the sum of squared weights. The independent estimate holds each asset’s volatility fixed and sets cross-asset covariance to zero.</p>'+
+   table(['Asset','Applied weight','Latest modeled weight','Risk share','Asset annual volatility'],capitalRows(risk).map(([name,applied,last,share,volatility])=>[name,pct(applied,2),pct(last,2),pct(share,2),pct(volatility,2)]))+
+   '<p class="muted">Risk shares use full-sample daily returns at the selected '+(basis==='applied'?'applied allocation.':'end-of-period modeled allocation.')+' Negative shares can reflect holdings that offset variation.</p>';
+  const note=$('.analyst-note',root);if(note)note.outerHTML=analystNote(a,'risk');
+ }
+ basisSelect.onchange=()=>{state.riskBasis=basisSelect.value;drawCapital();};drawCapital();
+ $('#risk-allocation-export',root).onclick=()=>{const allocation=riskAllocation(a);download('allocation_risk.csv',csv(['Start','End','Basis','Asset','Applied weight','Latest modeled weight','Risk share','Asset annual volatility'],capitalRows(allocation.risk).map(row=>[dates[0],dates.at(-1),allocation.basis,...row])),'text/csv');};
+ const select=$('#correlation-window',root);
  if([...select.options].some(option=>option.value===state.correlationWindow))select.value=state.correlationWindow;
- let matrix=risk.correlations,left=dates[0];
+ let matrix=fullRisk.correlations,left=dates[0];
  function draw(){
   state.correlationWindow=select.value;
   const full=select.value==='all',count=full?a.assetReturns.length:Number(select.value);
-  matrix=full?risk.correlations:riskShares(a.assetReturns.slice(-count),current,a.settings.ppy).correlations;
+  matrix=full?fullRisk.correlations:riskShares(a.assetReturns.slice(-count),a.weights,a.settings.ppy).correlations;
   left=dates[dates.length-1-count];
   $('#correlation-scope',root).textContent=count+' daily returns · '+left+' to '+dates.at(-1)+'.';
-  let largest=null;
+  let largest=null,highest=null,lowest=null;
   const cells=matrix.map((row,i)=>'<tr><th scope="row">'+esc(names[i])+'</th>'+row.map((value,j)=>{
-   const original=risk.correlations[i][j];
+   const original=fullRisk.correlations[i][j];
+   if(j>i&&Number.isFinite(value)){
+    const pair={i,j,value};
+    if(!highest||value>highest.value)highest=pair;if(!lowest||value<lowest.value)lowest=pair;
+   }
    if(j>i&&Number.isFinite(value)&&Number.isFinite(original)){
     const change=Math.abs(value-original);
     if(!largest||change>largest.change)largest={i,j,value,original,change};
@@ -436,6 +452,8 @@ function risk(a,root){
    const tone=value<0?'negative':'positive',tint=Math.min(24,Math.abs(value)*24);
    return '<td class="numeric correlation-cell '+tone+'" style="--cell-tint:'+tint+'%">'+num(value,2)+'</td>';
   }).join('')+'</tr>').join('');
+  const pairText=pair=>names[pair.i]+' & '+names[pair.j]+' · '+num(pair.value,2);
+  $('#correlation-insights',root).innerHTML=highest?metric(highest===lowest?'Observed pair':'Highest observed correlation',pairText(highest))+(highest!==lowest?metric('Lowest observed correlation',pairText(lowest)):''):'<p class="muted">At least two varying price series are needed to compare correlations.</p>';
   $('#correlation-grid',root).innerHTML='<div class="table-wrap"><table class="correlation-table"><thead><tr><th scope="col">Asset</th>'+names.map(name=>'<th scope="col">'+esc(name)+'</th>').join('')+'</tr></thead><tbody>'+cells+'</tbody></table></div>';
   $('#correlation-change',root).textContent=!full&&largest&&largest.change>=.005?
    'Largest difference from the full sample: '+names[largest.i]+' and '+names[largest.j]+' shifted from '+num(largest.original,2)+' to '+num(largest.value,2)+'. Short windows are sensitive to individual days.':
@@ -469,7 +487,7 @@ function risk(a,root){
 
 }
 async function importer(root,signal){
- root.insertAdjacentHTML('beforeend','<div class="import-intro"><a class="text-button" href="'+(state.study?'#/portfolio/overview':'#/understanding/overview')+'">'+(state.study?'Return to your risk overview':'Explore a sample portfolio')+' ↗</a></div>'+panel('Choose a holdings export','<div id="holdings-workspace"></div>')+'<details class="panel advanced-import" id="advanced-import"><summary>Other ways to import</summary>'+panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–'+maxAssets+' assets) or restore a saved study. Set a common calendar for your own prices.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>CSV currency<select id="price-currency">'+opt(currencies,state.study?.currency??'USD')+'</select></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><div id="workspace-actions"></div><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
+ root.insertAdjacentHTML('beforeend','<div class="import-intro"><a class="text-button" href="'+(state.study?'#/portfolio/overview':'#/understanding/overview')+'">'+(state.study?'Return to your risk overview':'Explore a sample portfolio')+' ↗</a></div>'+panel('Choose a holdings export','<div id="holdings-workspace"></div>')+'<details class="panel advanced-import" id="advanced-import"><summary>Other ways to import</summary>'+panel('Start with daily prices','<p>Upload adjusted daily prices (Date column, 1–'+maxAssets+' assets) or restore a saved study. Set a common calendar for your own prices.</p><div class="grid"><label>Daily prices CSV<input id="price-file" type="file" accept=".csv"></label><label>Saved research workspace<input id="workspace-file" type="file" accept=".json"></label><label>CSV currency<select id="price-currency" aria-label="CSV currency">'+opt(currencies,state.study?.currency??'USD')+'</select></label><label>Calendar<select id="import-calendar"><option value="252">Weekday markets · 252</option><option value="365">Every-day markets · 365</option></select></label></div><p id="file-status" role="status"></p><div id="workspace-actions"></div><details id="combine-price-files"><summary>Combine separate price files</summary><div id="price-file-combiner"></div></details>')+
  panel('Fetch adjusted historical prices','<form id="market"><label>Ticker symbols<input name="symbols" value="SPY, QQQ, IEF, GLD" maxlength="700" required></label><div class="grid"><label>From<input type="date" name="start" value="'+new Date(Date.now()-3*365*864e5).toISOString().slice(0,10)+'" required></label><label>Through (exclusive)<input type="date" name="end" value="'+new Date().toISOString().slice(0,10)+'" required></label></div><label>Quote currency<select name="currency">'+opt(currencies.filter(code=>code!=='Units'),state.study?.currency??'USD')+'</select></label><p class="muted">Choose the common pricing currency. Histories in different currencies require conversion before upload.</p><p><button>Load historical prices</button></p><p id="market-status" role="status"></p></form>')+'</details><section class="import-privacy"><h2>What your file should contain</h2><p>Use a current positions table with a ticker and market value, number of shares, or percentage allocation. You can correct columns and rows before the analysis.</p><p>Supports up to '+maxAssets+' unique holdings. Stocks, ETFs, quoted funds and crypto need usable daily price history. For unsupported instruments or currencies, bring comparable daily prices through the other import options.</p><p>Remove any account numbers or personal details before uploading. Your uploaded file and amounts stay in this browser session; only reviewed tickers and dates are sent to fetch prices.</p></section>');
  const calendar=()=>Number($('#import-calendar',root).value);
  const context=state;
@@ -502,21 +520,28 @@ async function importer(root,signal){
   supersedeImports();fileStatus.className='status';fileStatus.textContent='';
   return uploadVersion;
  }
- $('#price-file',root).onchange=async e=>{
+ async function loadCSV(f){
   const version=nextUpload();
   try{
-   const f=e.target.files[0];if(!f)return;
    if(f.size>5000000)throw Error('Use a CSV under 5 MB.');
    const currency=$('#price-currency',root).value,ppy=calendar(),text=await f.text();
    if(signal?.aborted||version!==uploadVersion)return;
-   if(currency!==$('#price-currency',root).value||ppy!==calendar())throw Error('The CSV settings changed. Select the file again.');
+   if(currency!==$('#price-currency',root).value||ppy!==calendar())throw Error('The CSV settings changed. Review the new calendar and currency.');
    begin(priceCSV(text,ppy),'Uploaded CSV · '+f.name,null,10000,currency);
-  }catch(error){if(!signal?.aborted&&version===uploadVersion)errorBox(fileStatus,error);}
- };
+  }catch(error){
+   if(signal?.aborted||version!==uploadVersion)return;
+   errorBox(fileStatus,error);
+   if(/calendar|CSV settings changed/i.test(error.message)){
+    workspaceActions.innerHTML='<button type="button" class="quiet" id="retry-price-csv">Retry with selected calendar and currency</button>';
+    $('#retry-price-csv',workspaceActions).onclick=()=>{if(version===uploadVersion&&!signal?.aborted)loadCSV(f);};
+   }
+  }
+ }
+ $('#price-file',root).onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)loadCSV(file);};
  $('#workspace-file',root).onchange=async e=>{
   const version=nextUpload();
   try{
-   const f=e.target.files[0];if(!f)return;
+   const f=e.target.files[0];e.target.value='';if(!f)return;
    if(f.size>maxWorkspaceBytes)throw Error('Use a workspace up to 10 MB.');
    const text=await f.text();
    if(signal?.aborted||version!==uploadVersion)return;
@@ -568,6 +593,7 @@ async function importer(root,signal){
    return {...data,coverage,ppy:effective,unverifiedCurrencies:commonCurrency?priced.filter(symbol=>!quoteCurrencies.has(symbol)):[]};
   }catch(error){
    if(request.signal.aborted)throw Error('A newer import was selected.');
+   if(error.name==='TimeoutError')throw Error('The price provider took too long. Try again or supply your own daily prices.');
    throw error;
   }finally{
    if(priceOperation===request)priceOperation=null;

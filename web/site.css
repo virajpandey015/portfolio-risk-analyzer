@@ -552,3 +552,9 @@ body.theme-dark #app .section-nav a[aria-current=page]{background:#365547}
 
 /* The mobile section menu stays reachable even when the main page is scrolled. */
 @media(max-width:700px){.controls-open #app .research-sidebar{position:fixed;top:var(--menu-top,116px);left:0;right:0;z-index:35;max-height:calc(100dvh - var(--menu-top,116px));height:auto;overflow-y:auto;overscroll-behavior:contain;box-shadow:0 12px 28px #172b2250}}
+
+#app .risk-sort{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;color:var(--muted);font-size:12px;margin:15px 0}
+#app .risk-sort select{width:auto;max-width:100%;margin:0;padding:7px 10px;font-size:13px}
+#app .import-confirm>#cancel-holdings-fetch{margin-top:8px;min-height:36px}
+#app #correlation-insights{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:12px 0}
+#app #correlation-insights .metric strong{font-size:18px;line-height:1.35;overflow-wrap:anywhere}

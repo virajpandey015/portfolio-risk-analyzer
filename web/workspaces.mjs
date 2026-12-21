@@ -40,7 +40,7 @@ export function restoreWorkspace(raw){
   start:s.analysis_start,end:s.analysis_end,source:text(obj.source_label,1000,'source label'),name:text(obj.name,80,'study name'),notes:text(obj.notes,4000,'notes'),findings:restoreFindings(obj.findings,data.dates),coverage:restoreCoverage(obj.price_alignment,data)};
  analysisFor(study);return study;
 }
-const analyses=new WeakMap(),comparisons=new WeakMap(),latestRisks=new WeakMap();
+const analyses=new WeakMap(),comparisons=new WeakMap(),latestRisks=new WeakMap(),appliedRisks=new WeakMap();
 export function analysisFor(study){
  // Applying new research inputs replaces the study object.
  let result=analyses.get(study);
@@ -51,6 +51,11 @@ export function analysisFor(study){
   analyses.set(study,result);
  }
  return result;
+}
+export function appliedRiskFor(a){
+ let risk=appliedRisks.get(a);
+ if(!risk){risk=riskShares(a.assetReturns,a.weights,a.settings.ppy);appliedRisks.set(a,risk);}
+ return risk;
 }
 export function latestRiskFor(a){
  let risk=latestRisks.get(a);

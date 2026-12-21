@@ -1,10 +1,9 @@
 import {esc,pct,num,money,table,chart} from './ui.mjs';
-import {comparisonFor,latestRiskFor} from './workspaces.mjs';
+import {comparisonFor,latestRiskFor,appliedRiskFor} from './workspaces.mjs';
 import {findingScope} from './findings.mjs';
 import {priceDiagnostics} from './data-quality.mjs';
-import {riskShares} from './engine.mjs';
 export function studyReport({study:s,analysis:a,notes='',evidence=[]}){
- const diagnostics=priceDiagnostics(a),m=a.metrics,comparison=comparisonFor(s,a),capital=s.capital,latest=a.path.weights.at(-1),risk=latestRiskFor(a),appliedRisk=riskShares(a.assetReturns,a.weights,a.settings.ppy);
+ const diagnostics=priceDiagnostics(a),m=a.metrics,comparison=comparisonFor(s,a),capital=s.capital,latest=a.path.weights.at(-1),risk=latestRiskFor(a),appliedRisk=appliedRiskFor(a);
  const rows=[['Ending value',money(a.path.wealth.at(-1)*capital,s.currency)],['Total return',pct(m.total_return,2)],['Comparison total return',pct(comparison.path.wealth.at(-1)-1,2)],['Return gap',num((a.path.wealth.at(-1)-comparison.path.wealth.at(-1))*100,2)+' percentage points'],['Annualized growth',pct(m.annualized_return,2)],['Annualized volatility',pct(m.annualized_volatility,2)],['Deepest drawdown',pct(m.max_drawdown,2)],['Historical 1-day VaR · signed loss',pct(m.daily_var,2)],['Historical expected shortfall · signed loss',pct(m.daily_expected_shortfall,2)],['Sharpe ratio',m.sharpe_ratio===null?'Undefined':num(m.sharpe_ratio,2)],['Sortino ratio',m.sortino_ratio===null?'Undefined':num(m.sortino_ratio,2)]];
  const settings={source:s.source,currency:s.currency,starting_value:capital,dates:[a.data.dates[0],a.data.dates.at(-1)],daily_returns:a.path.returns.length,calendar:a.settings.ppy,rebalance:a.settings.policy,cost_bps_per_dollar_traded:a.settings.fee,annual_risk_free:a.settings.rf,loss_confidence:a.settings.confidence,comparison_asset:s.comparison??null};
  const assumptions=[['Starting value',money(capital,s.currency)],['Observation range',settings.dates.join(' — ')],['Daily return observations',num(settings.daily_returns)],['Calendar',a.settings.ppy+' observations/year'],['Rebalancing',a.settings.policy],['Rebalance cost',a.settings.fee+' bps per dollar bought or sold'],['Annual risk-free assumption',pct(a.settings.rf,2)],['Historical loss confidence',pct(a.settings.confidence,0)],['Comparison',comparison.label+' · '+comparison.policy+' · '+comparison.fee+' bps']];

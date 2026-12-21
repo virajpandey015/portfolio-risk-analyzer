@@ -148,7 +148,7 @@ export function riskShares(returns,weights,ppy=252) {
  }
  const marginal=cov.map(row=>sum(row.map((v,j)=>v*weights[j]))),variance=sum(marginal.map((v,i)=>v*weights[i]));
  return {cov,shares:weights.map((w,i)=>variance>1e-24?w*marginal[i]/variance:null),
-         correlations:cov.map((row,i)=>row.map((v,j)=>cov[i][i]>1e-24&&cov[j][j]>1e-24?v/Math.sqrt(cov[i][i])/Math.sqrt(cov[j][j]):null)),
+         correlations:cov.map((row,i)=>row.map((v,j)=>cov[i][i]>1e-24&&cov[j][j]>1e-24?Math.max(-1,Math.min(1,v/Math.sqrt(cov[i][i])/Math.sqrt(cov[j][j]))):null)),
          volatility:Math.sqrt(Math.max(0,variance)*ppy)};
 }
 export function csvRows(text,delimiter=',') {

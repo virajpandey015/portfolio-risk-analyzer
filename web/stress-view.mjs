@@ -1,5 +1,5 @@
 import {normalize,path,sum} from './engine.mjs';
-import {state} from './state.mjs';
+import {state,activeSection} from './state.mjs';
 import {cashSymbol} from './holdings.mjs';
 import {$,chart,download,errorBox,esc,metric,money,pct,table} from './ui.mjs';
 
@@ -18,7 +18,7 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
  const s=state.study,dates=a.data.dates,last=dates.length-1,replayDate=state.shockSnapshot?.study===s.id?state.shockSnapshot.date:null;
  const replayIndex=dates.indexOf(replayDate);
  const scope=s.id+':'+(replayIndex>=0?replayDate:'');
- if(state.shockDraft?.scope!==scope)state.shockDraft={scope,basis:replayIndex>=0?'replay':s.source.startsWith('Imported')?'start':'latest',shocks:a.data.columns.map(name=>name===cashSymbol?'0':'-20')};
+ if(state.shockDraft?.scope!==scope)state.shockDraft={scope,basis:replayIndex>=0?'replay':activeSection==='portfolio'?'start':'latest',shocks:a.data.columns.map(name=>name===cashSymbol?'0':'-20')};
  const draft=state.shockDraft;
  const bases=[['latest','Latest modeled holdings',last],['start','Applied allocation',0]];
  if(replayIndex>=0)bases.push(['replay','Replay date · '+replayDate,replayIndex]);
@@ -27,7 +27,7 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
  root.insertAdjacentHTML('beforeend',panel('Try a price shock',
   '<p class="muted">Choose a hypothetical market decline or enter your own price changes. Results show the immediate modeled effect on the selected allocation.</p><form id="shocks"><div class="inline-actions"><button type="button" class="quiet" id="market-shock-10">Market −10%</button><button type="button" class="quiet" id="market-shock-20">Market −20%</button></div><label>Allocation basis<select name="basis" aria-label="Allocation basis">'+bases.map(([value,label])=>'<option value="'+value+'"'+(draft.basis===value?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label><div class="grid">'+fields+'</div>'+
   '<div class="inline-actions"><button>Apply hypothetical shock</button><button type="button" class="quiet" id="zero-shocks">Reset shocks to zero</button><button type="button" class="quiet" id="largest-shock">Largest priced holding −25%</button></div><p id="shock-error" class="status" role="status"></p></form><div id="shock-result"></div>')+
-  panel('Resample historical joint returns','<p class="muted">Circular blocks keep assets together and retain dependence within each sampled block. The bands show percentiles at each horizon across the resampled paths.</p><form id="simulation"><div class="grid"><label>Horizon<select name="days">'+choose([63,126,252],252)+'</select></label><label>Paths<select name="count">'+choose([250,500,1000],500)+'</select></label><label>Block length<select name="block">'+choose([1,5,21],5)+'</select></label><label>Seed<input type="number" name="seed" min="0" max="4294967295" value="42" required></label><label>Initial allocation<select name="basis"><option value="Starting mix"'+(s.source.startsWith('Imported')?' selected':'')+'>Applied allocation</option><option value="Latest holdings"'+(!s.source.startsWith('Imported')?' selected':'')+'>Latest modeled holdings</option></select></label></div><p><button id="run-sim">Run resampling</button></p><p id="sim-status" role="status"></p></form><div id="sim-result"></div>'));
+  panel('Resample historical joint returns','<p class="muted">Circular blocks keep assets together and retain dependence within each sampled block. The bands show percentiles at each horizon across the resampled paths.</p><form id="simulation"><div class="grid"><label>Horizon<select name="days">'+choose([63,126,252],252)+'</select></label><label>Paths<select name="count">'+choose([250,500,1000],500)+'</select></label><label>Block length<select name="block">'+choose([1,5,21],5)+'</select></label><label>Seed<input type="number" name="seed" min="0" max="4294967295" value="42" required></label><label>Initial allocation<select name="basis"><option value="Starting mix"'+(activeSection==='portfolio'?' selected':'')+'>Applied allocation</option><option value="Latest holdings"'+(activeSection!=='portfolio'?' selected':'')+'>Latest modeled holdings</option></select></label></div><p><button id="run-sim">Run resampling</button></p><p id="sim-status" role="status"></p></form><div id="sim-result"></div>'));
  const form=$('#shocks',root),status=$('#shock-error',root),result=$('#shock-result',root);
  const basisField=form.elements.namedItem('basis');
  const inputs=a.weights.map((_,i)=>form.elements.namedItem('shock'+i));
@@ -72,6 +72,7 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
    $('#shock-back',result).onclick=()=>{state.replayCursor=index;location.hash='/replay';};
   }catch(error){errorBox(status,error);}
  };
+ if(draft.autoApply){delete draft.autoApply;form.requestSubmit();}
  const simForm=$('#simulation',root),run=$('#run-sim',root),simStatus=$('#sim-status',root),simResult=$('#sim-result',root);
  const signature=JSON.stringify([s.id,a.weights,a.settings,dates[0],dates[last]]);
  const saved=state.simulation?.signature===signature?state.simulation:null;
