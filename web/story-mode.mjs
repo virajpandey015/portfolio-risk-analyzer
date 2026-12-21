@@ -1,7 +1,7 @@
 import {state} from './state.mjs';
 import {stories,storyById,exposures,goalMath,revisions,chapters,evaluateStory,storyFeedback} from './story-model.mjs';
 import {profile} from './characters.mjs';
-import {ask} from './coach-client.mjs';
+import {ask,connected} from './coach-client.mjs';
 import {$,esc,pct,money,table,chart,download,errorBox,richText} from './ui.mjs';
 
 let styles=null;
@@ -74,10 +74,11 @@ function debrief(box,story,attempt,signal,restart){
  const balanceLine=outcome=>[story.start,...outcome.ledger.map(row=>row.balance)];
  const outcomeText=result.gap>0?dollars(result.gap)+' below revised goal':result.gap===0?'Exactly at revised goal':dollars(-result.gap)+' above revised goal';
  box.innerHTML='<section class="panel story-outcome"><h2>How the story ended</h2><p>'+esc(story.person)+' completed the three decisions. The numbers below describe invented paths using those exact choices.</p><div class="story-stats story-result-stats">'+smallStat('Ending balance',dollars(result.balance))+smallStat('Revised target',dollars(result.target))+smallStat('Goal difference',outcomeText)+smallStat('Original deadline balance',dollars(result.originalDeadlineBalance))+'</div><p>At the original '+story.months+'-month deadline, the target was '+dollars(story.target)+'. The final plan lasts '+result.deadline+' months.</p>'+chart([{name:'Chapter path',values:balanceLine(result)},{name:'Alternative rough path',values:balanceLine(rough),dash:true},{name:'Revised target',values:dates.map(()=>result.target),dash:true}],dates,{height:270})+'<p class="muted">Alternative rough path: the same savings, choices and expense with invented variable moves of −12%, −24% and −15%. Neither path has an assigned probability or predicts a real outcome.</p><div class="story-math">'+smallStat('Total saved',dollars(result.contributed))+smallStat('Modeled market change',dollars(result.marketChange))+smallStat('Essential expense paid',dollars(result.expensePaid))+smallStat('Rough-path ending',dollars(rough.balance))+'</div>'+table(['Checkpoint','Variable share','Invented move','Savings added','Expense paid','Market change','Balance'],result.ledger.map(ledgerRow))+(result.unfundedExpense?'<p class="notice">Essential expense still unfunded · '+dollars(result.unfundedExpense)+'.</p>':'')+'</section><section class="panel story-reflection"><h2>What to take away</h2><ul>'+lessons.map(lesson=>'<li>'+esc(lesson)+'</li>').join('')+'</ul><label for="story-reflection">What would you change if the story started again?</label><textarea id="story-reflection" maxlength="2000" rows="5" placeholder="Explain the goal, time horizon, budget, uncertainty and your next step.">'+esc(attempt.reflection)+'</textarea><details class="story-ai"><summary>Get optional AI feedback</summary><p class="muted">Share only this invented story and your reflection. The AI reviews reasoning, assumptions and uncertainty.</p><label class="check"><input id="story-ai-consent" type="checkbox"'+(attempt.consent?' checked':'')+'>Send this fictional case and reflection to OpenAI</label><button type="button" id="story-ai-review">Request AI feedback</button><p id="story-ai-status" role="status"></p><div id="story-ai-feedback"></div></details><div class="story-actions"><button type="button" id="story-download" class="quiet">Download story journal entry</button><button type="button" id="story-restart" class="quiet">Replay this story</button></div></section>';
- const reflection=$('#story-reflection',box),consent=$('#story-ai-consent',box),requestButton=$('#story-ai-review',box),status=$('#story-ai-status',box),feedback=$('#story-ai-feedback',box);
+ const reflection=$('#story-reflection',box),consent=$('#story-ai-consent',box),requestButton=$('#story-ai-review',box),status=$('#story-ai-status',box),feedback=$('#story-ai-feedback',box),details=$('.story-ai',box);
+ let enabled=null,active=true;
  function refresh(){
-  requestButton.disabled=!consent.checked||attempt.reflection.trim().length<20||Boolean(attempt.pending);
-  status.className='status';status.textContent=attempt.pending?'Reviewing the fictional case…':attempt.feedback?(attempt.feedback.reflection===attempt.reflection.trim()?'AI feedback on the submitted reflection.':'AI feedback refers to an earlier version of your reflection.'):'Write at least 20 characters and consent to request feedback.';
+  requestButton.disabled=enabled!==true||!consent.checked||attempt.reflection.trim().length<20||Boolean(attempt.pending);
+  status.className='status';status.textContent=attempt.pending?'Reviewing the fictional case…':attempt.feedback?(attempt.feedback.reflection===attempt.reflection.trim()?'AI feedback on the submitted reflection.':'AI feedback refers to an earlier version of your reflection.'):enabled===false?'Live AI feedback is currently unavailable. The built-in debrief above is ready.':enabled===null?'Checking the AI connection…':'Write at least 20 characters and consent to request feedback.';
   if(attempt.feedbackError)errorBox(status,attempt.feedbackError);
   feedback.replaceChildren();if(attempt.feedback)richText(feedback,attempt.feedback.text);
  }
@@ -85,7 +86,7 @@ function debrief(box,story,attempt,signal,restart){
  const onUpdate=event=>{if(event.detail===attempt.id&&!signal?.aborted)refresh();};
  window.addEventListener('portfolio-story-update',onUpdate);
  requestButton.onclick=async()=>{
-  if(!attempt.consent||attempt.reflection.trim().length<20||attempt.pending)return;
+  if(enabled!==true||!attempt.consent||attempt.reflection.trim().length<20||attempt.pending)return;
   const controller=new AbortController(),submitted=attempt.reflection.trim();attempt.pending=controller;attempt.feedbackError=null;refresh();
   try{const text=await ask({mode:'story',character:profile('rowan'),story_id:story.id,choices:attempt.choices,reflection:submitted},controller.signal);if(!controller.signal.aborted)attempt.feedback={reflection:submitted,text};}
   catch(error){if(!controller.signal.aborted)attempt.feedbackError=error;}
@@ -93,8 +94,10 @@ function debrief(box,story,attempt,signal,restart){
  };
  $('#story-download',box).onclick=()=>download('story_'+story.id+'.json',JSON.stringify({story,choices:attempt.choices,result,alternative:rough,lessons,reflection:attempt.reflection,ai_feedback:attempt.feedback},null,2));
  $('#story-restart',box).onclick=()=>{if(!confirm('Replay this story? The current choices and reflection will be replaced. You can download the journal entry first.'))return;restart();};
- if(attempt.feedback||attempt.pending||attempt.feedbackError)$('.story-ai',box).open=true;
- refresh();return ()=>window.removeEventListener('portfolio-story-update',onUpdate);
+ async function checkConnection(){enabled=null;refresh();const available=await connected();if(active&&!signal?.aborted){enabled=available;refresh();}}
+ details.ontoggle=()=>{if(details.open)checkConnection();};
+ if(attempt.feedback||attempt.pending||attempt.feedbackError)details.open=true;
+ refresh();return ()=>{active=false;window.removeEventListener('portfolio-story-update',onUpdate);};
 }
 export async function render(route,root,{signal}={}){
  const context=state;await loadStyles();if(signal?.aborted)return;
