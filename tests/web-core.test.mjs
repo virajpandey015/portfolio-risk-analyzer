@@ -412,3 +412,19 @@ test('correlation remains in the mathematically valid interval even for identica
  for(const row of covariance.correlations)for(const value of row)if(value!==null)assert.ok(value>=-1&&value<=1);
  assert.equal(covariance.correlations[0][1],1);assert.equal(covariance.correlations[0][2],-1);assert.equal(covariance.correlations[0][3],null);
 });
+
+test('fictional story chapters reconcile savings, expenses, modeled changes and revised goals',async()=>{
+ const {stories,storyById,goalMath,revisions,evaluateStory,storyFeedback}=await import('../web/story-model.mjs');
+ const maya=storyById('tuition'),choices={plan:{monthly:100,exposure:.5},event:{monthly:120,revision:'reduce'},finish:{exposure:0}};
+ const outcome=evaluateStory(maya,choices);assert.equal(outcome.ledger[0].balance,2454);assert.equal(outcome.balance,3370.76);assert.equal(outcome.target,3200);assert.equal(outcome.originalDeadlineBalance,3370.76);assert.equal(outcome.originalGap,229.24);assert.equal(goalMath(maya).monthlyNeed,100);
+ assert.equal(storyFeedback(maya,choices).rough.balance,3104.96);
+ assert.equal(evaluateStory(maya,{plan:choices.plan}).ledger.length,1);assert.throws(()=>evaluateStory(maya,{event:choices.event}));
+ for(const story of stories)for(const revision of revisions(story)){
+  const chosen={plan:{monthly:story.budget,exposure:1},event:{monthly:story.budget/2,revision:revision.id},finish:{exposure:.5}};
+  for(const adverse of [false,true]){const result=evaluateStory(story,chosen,{adverse});assert.equal(result.complete,true);assert.equal(result.elapsed,result.deadline);assert.ok(result.balance>=0);assert.ok(Math.abs(story.start+result.contributed+result.marketChange-result.expensePaid-result.balance)<.011);assert.ok(result.ledger.every(row=>row.balance>=0));}
+  assert.throws(()=>evaluateStory(story,{...chosen,plan:{monthly:story.budget+1,exposure:.5}}));
+ }
+ assert.throws(()=>evaluateStory(maya,{...choices,event:{monthly:100,revision:'extend'}}));assert.throws(()=>evaluateStory(maya,{...choices,finish:{exposure:1.5}}));
+ const body={mode:'story',character:profile('rowan'),consent:true,story_id:maya.id,choices,reflection:'The required saving amount is uncertain after the repair. I would revisit the goal.'};
+ assert.equal(validateBody(body).input[0].role,'user');assert.match(validateBody(body).input[0].content,/3370\.76/);assert.throws(()=>validateBody({...body,consent:false}));assert.throws(()=>validateBody({...body,story_id:'unknown'}));assert.throws(()=>validateBody({...body,choices:{plan:choices.plan}}));assert.throws(()=>validateBody({...body,reflection:'short'}));
+});

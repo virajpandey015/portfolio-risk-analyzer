@@ -23,10 +23,11 @@ The default example contains **invented assets and synthetic prices**, not actua
 
 ## Workflow
 
-The restored learning-led homepage offers two main workspaces. Their own sidebars expose the related tools, and their studies remain separate in the browser session.
+The restored learning-led homepage offers three main sections. Their sidebars expose related tools, and their data and progress remain separate in the browser session.
 
 - **Understanding:** learn the concepts with sample prices, a getting-started guide, the original overview and analyst notes, Time Machine, Risk Detective, Tradeoff Lab, Risk & allocation, Stress lab, Data & report, AI studio and Portfolio game. Experiment with the sample allocation in Portfolio settings.
 - **Upload portfolio:** upload and review your own holdings, then inspect the risk overview, stress scenarios, detailed research and downloadable reports. Your portfolio and the learning study keep their own settings, notes and data as you switch sections.
+- **Story Mode:** explore six fictional financial goals through three decision chapters, unexpected expenses, revised targets or timelines, and comparative invented outcomes. Review a journal entry locally or explicitly consent to optional AI feedback on the choices and reflection.
 
 ### Everyday conveniences
 
@@ -166,7 +167,7 @@ Review the normalized allocation and total (if supplied as values), inspect any 
 
 The branch uses softer ivory surfaces, muted green accents, quieter table and chart framing, rounded controls, and more consistent spacing. Metrics and charts do not animate into place on every calculation update. Navigation and focus outlines remain native, and reduced-motion preferences disable decorative animation.
 
-The native homepage retains the animated, sample-derived candlestick backdrop and its motion control. The landing page restores the earlier research examples and learning-oriented tool explanations, with entry links to Understanding and Upload portfolio. System reduced-motion preferences are respected. The original illustrated window remains available in the classic Python notebook.
+The native homepage retains the animated, sample-derived candlestick backdrop and its motion control. The landing page restores the earlier research examples and learning-oriented tool explanations, with entry links to Understanding, Upload portfolio and Story Mode. System reduced-motion preferences are respected. The original illustrated window remains available in the classic Python notebook.
 
 ## Homepage research paths
 

@@ -4,8 +4,8 @@ import {$,esc,table,download,errorBox,richText} from './ui.mjs';
 import {mountStudyGuide} from './study-guide.mjs';
 import {mountRoundPractice} from './game-practice.mjs';
 import {analysisFor} from './workspaces.mjs';
-const session=crypto.randomUUID(),pendingChats=new Map(),chatErrors=new Map();
-let statusPromise=null;
+import {connected,ask} from './coach-client.mjs';
+const pendingChats=new Map(),chatErrors=new Map();
 const persona=()=>profile(state.character,state.profiles[state.character]);
 function choices(root,refresh){
  root.insertAdjacentHTML('beforeend','<div class="character-grid" role="group" aria-label="Teaching characters">'+characters.map(c=>'<button data-character="'+c.id+'" aria-pressed="'+(state.character===c.id)+'">'+c.icon+' '+c.name+'</button>').join('')+'</div><div id="character-summary"></div><details><summary>Customize this character</summary><form id="profile"><div class="grid"><label>Character name<input name="name" maxlength="24" required value="'+esc(persona().name)+'"></label><label>Explanation depth<select name="depth">'+depths.map(d=>'<option'+(d===persona().depth?' selected':'')+'>'+d+'</option>').join('')+'</select></label><label>Teaching style<select name="style">'+styles.map(d=>'<option'+(d===persona().style?' selected':'')+'>'+d+'</option>').join('')+'</select></label></div><p><button class="quiet">Save character</button></p><p id="profile-status" role="status"></p></form></details>');
@@ -13,21 +13,6 @@ function choices(root,refresh){
  root.querySelectorAll('[data-character]').forEach(b=>b.onclick=()=>{state.character=b.dataset.character;refresh();});
  $('#profile',root).onsubmit=e=>{e.preventDefault();try{const fd=new FormData(e.currentTarget);state.profiles[state.character]=profile(state.character,{name:fd.get('name'),depth:fd.get('depth'),style:fd.get('style')});$('#character-summary',root).textContent=persona().icon+' '+persona().name+' · '+persona().focus;$('#profile-status',root).textContent='Character updated for this session.';}catch(error){errorBox($('#profile-status',root),error);}};
  root.insertAdjacentHTML('beforeend','<p class="muted">Eight AI teaching characters, one shared accuracy standard. Depth changes the explanation, not facts, reliability or underlying model. No live market feed or broker access.</p>');
-}
-async function connected(){
- const pending=statusPromise??=fetch('/api/coach',{signal:AbortSignal.timeout(7000)}).then(response=>{
-  if(!response.ok)throw Error('Connection check failed.');
-  return response.json();
- }).catch(()=>({enabled:false}));
- const result=await pending;if(result?.enabled!==true&&statusPromise===pending)statusPromise=null;return result?.enabled===true;
-}
-async function ask(payload,signal){
- const timeout=AbortSignal.timeout(45000);
- const response=await fetch('/api/coach',{method:'POST',headers:{'Content-Type':'application/json','x-session-id':session},body:JSON.stringify({...payload,consent:true}),signal:signal?AbortSignal.any([signal,timeout]):timeout});
- const data=await response.json();
- if(!response.ok)throw Error(data.error||'The assistant is unavailable.');
- if(typeof data.text!=='string'||!data.text.trim())throw Error('The assistant returned an empty reply. Try sending again.');
- return data.text;
 }
 function speech(root,text,p){
  if(!('speechSynthesis' in window)){root.textContent='Read-aloud is unavailable in this browser.';return;}

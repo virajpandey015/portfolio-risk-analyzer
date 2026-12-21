@@ -2,20 +2,20 @@ import {mountVoid} from './void-field.mjs';
 import {activeSection,selectSection,state} from './state.mjs';
 const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page');
 const sidebar=document.querySelector('#research-sidebar'),menuButton=document.querySelector('#toggle-controls'),appHeader=document.querySelector('.app-header');
-const routeTitles={overview:'Overview',guide:'Getting started',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Upload your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game'};
-const routes={understanding:['overview','guide','replay','detective','tradeoff','risk','stress','data','assistant','game'],portfolio:['import','overview','risk','stress','replay','detective','tradeoff','data']};
-const lastRoute={understanding:'overview',portfolio:'import'};
+const routeTitles={overview:'Overview',guide:'Getting started',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Upload your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game',stories:'Story Mode',chapter:'Current story',journal:'Story journal'};
+const routes={understanding:['overview','guide','replay','detective','tradeoff','risk','stress','data','assistant','game'],portfolio:['import','overview','risk','stress','replay','detective','tradeoff','data'],story:['stories','chapter','journal']};
+const lastRoute={understanding:'overview',portfolio:'import',story:'stories'};
 const sectionLinks=[...document.querySelectorAll('.main-sections [data-section]')];
 let cleanup=()=>{},ticket=0,controller=null;
 const homeTitle=document.title,updateVoid=mountVoid(home);
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
-function moduleFor(route){return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
+function moduleFor(route){return routes.story.includes(route)?'./story-mode.mjs':['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
 function resolveRoute(hash){
  if(!hash.startsWith('#/'))return null;
  const [first,second,...rest]=hash.slice(2).split('/');if(rest.length)return null;
  if(Object.hasOwn(routes,first)){const route=second||lastRoute[first];return routes[first].includes(route)?{section:first,route}:null;}
  if(!Object.hasOwn(routeTitles,first)||second)return null;
- const section=first==='import'?'portfolio':['guide','assistant','game'].includes(first)?'understanding':activeSection;
+ const section=routes.story.includes(first)?'story':first==='import'?'portfolio':['guide','assistant','game'].includes(first)||activeSection==='story'?'understanding':activeSection;
  return {section,route:first};
 }
 function titleFor(section,route){return section==='portfolio'&&route==='overview'?'Risk overview':section==='portfolio'&&route==='stress'?'Stress scenarios':routeTitles[route];}
@@ -24,10 +24,9 @@ function showSection(section,route){
  if(changed)sidebar.scrollTop=0;
  for(const link of sectionLinks){const name=link.dataset.section;link.href='#/'+name+'/'+lastRoute[name];if(name===section)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');}
  document.querySelectorAll('[data-section-nav]').forEach(group=>{group.hidden=group.dataset.sectionNav!==section;for(const link of group.querySelectorAll('a[data-route]')){if(!group.hidden&&link.dataset.route===route)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}});
- document.querySelector('#section-kicker').textContent=section==='understanding'?'Learning lab':'Portfolio analysis';
- document.querySelector('#section-name').textContent=section==='understanding'?'Understanding':'Your portfolio';
- document.querySelector('#section-description').textContent=section==='understanding'?'Learn the concepts with sample investments.':'Upload your holdings and investigate their risk.';
- document.querySelector('#study-controls').hidden=['assistant','game','guide','import'].includes(route)||(section==='portfolio'&&!state.study);
+ const group=document.querySelector('[data-section-nav='+section+']');
+ for(const name of ['kicker','name','description'])document.querySelector('#section-'+name).textContent=group.dataset[name];
+ document.querySelector('#study-controls').hidden=section==='story'||['assistant','game','guide','import'].includes(route)||(section==='portfolio'&&!state.study);
  document.querySelector('#import-guide').hidden=route!=='import';
 }
 async function navigate(){
@@ -48,7 +47,7 @@ async function navigate(){
  catch(e){
   if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);
-  if(id!==ticket||!buildRevision||typeof latest?.revision!=='string'||! /^[a-f0-9]{12}$/.test(latest.revision)||latest.revision===buildRevision)return;
+  if(section==='story'||id!==ticket||!buildRevision||typeof latest?.revision!=='string'||! /^[a-f0-9]{12}$/.test(latest.revision)||latest.revision===buildRevision)return;
   p.className='notice';p.setAttribute('role','status');p.textContent='This tab is using an earlier version of Portfolio Lab. Your work is still in this tab.';
   const recovery=document.createElement('section');recovery.className='panel';recovery.setAttribute('aria-label','New version recovery');recovery.innerHTML='<h2>A newer version is available</h2><p>Save the applied study, research notes and its saved findings before reloading. Download chats and pinned comparisons from their own views.</p><div class="inline-actions"><button id="save-before-reload">Save research inputs</button><button id="reload-version" class="quiet">Reload latest version</button><a class="btn quiet" href="#/data">Open Data & report</a></div><p id="version-save-status" role="status"></p>';page.append(recovery);
   recovery.querySelector('#save-before-reload').onclick=async event=>{const button=event.currentTarget,status=recovery.querySelector('#version-save-status');button.disabled=true;try{const module=await import('./research.mjs');if(signal.aborted||id!==ticket)return;module.saveResearchInputs();status.textContent='Research input download prepared.';}catch{status.textContent='The inputs could not be saved here. Return to a view that already opened and use its download controls.';}finally{button.disabled=false;}};

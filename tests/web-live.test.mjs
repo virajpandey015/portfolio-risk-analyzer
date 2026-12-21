@@ -94,7 +94,10 @@ test('public release loads anonymously without browser Python',async()=>{
  await page.getByRole('button',{name:'Download both timelines',exact:true}).waitFor();
  await mainSection(page,'understanding');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/Synthetic demo/);
  await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Time Machine',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);
- assert.equal(await page.getByRole('navigation',{name:'Main sections',exact:true}).getByRole('link').count(),2);
+ assert.equal(await page.getByRole('navigation',{name:'Main sections',exact:true}).getByRole('link').count(),3);
+ await mainSection(page,'story');await page.getByRole('heading',{name:'Every goal has a story.'}).waitFor();assert.equal(await page.locator('.story-card').count(),6);
+ await page.locator('[data-story=tuition]').click();await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();await page.getByRole('button',{name:'Continue to next chapter'}).click();await page.getByRole('heading',{name:'Chapter 2 · An unexpected event'}).waitFor();await page.getByRole('button',{name:'Continue to next chapter'}).click();await page.getByRole('heading',{name:'Chapter 3 · The final stretch'}).waitFor();await page.getByRole('button',{name:'Reveal the outcome'}).click();await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.match(await page.locator('.story-result-stats').innerText(),/\$3,560\.00/);
+ await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Time Machine',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);
 
 
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));assert.ok(requests.every(url=>url.startsWith(origin)),'Normal navigation must not require third-party frontend downloads.');
