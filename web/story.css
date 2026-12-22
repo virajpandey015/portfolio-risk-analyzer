@@ -1,53 +1,23 @@
-/* Story Mode shares the landing page's void, typography, and market colors. */
-body #app[data-section=story]{
- --bg:#050C09;--surface:#0C1A15;--surface-2:#10241B;--ink:#ECE7DC;--ink-strong:#F3EEE3;--muted:#AEC0B4;
- --line:#28483B;--line-strong:#526B60;--primary:#C9A35B;--accent:#C9A35B;--jade:#3FB68B;
- --sidebar-bg:rgba(7,17,13,.96);--sidebar-ink:#ECE7DC;--sidebar-line:#29453A;--field-bg:#0B1812;--field-ink:#ECE7DC;
- --chip-bg:#183328;--series-0:#3FB68B;--series-1:#E07A62;--series-2:#C9A35B;--loss:#E07A62;
- position:relative;isolation:isolate;color-scheme:dark;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;
-}
-#app[data-section=story]::before,#app[data-section=story]::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
-#app[data-section=story]::before{background:radial-gradient(circle at 1px 1px,#24443899 .65px,transparent 1px) 0 0/8px 53px,radial-gradient(ellipse at 80% 9%,#C9A35B10,transparent 40%),radial-gradient(ellipse at 14% 72%,#3FB68B0c,transparent 50%)}
-#app[data-section=story]::after{z-index:-2;opacity:.12;background:url(candles.svg) 0 50%/1440px 500px repeat-x;mask-image:linear-gradient(transparent,black 20%,black 80%,transparent);animation:story-market 120s linear infinite}
-@keyframes story-market{0%{background-position:0 50%;opacity:.10}50%{opacity:.18}100%{background-position:-1440px 50%;opacity:.10}}
-body:has(#home.scene-paused) #app[data-section=story]::after{animation-play-state:paused}
-#app[data-section=story] .app-header{background:rgba(7,17,13,.94);border-color:var(--line);backdrop-filter:blur(10px)}
-#app[data-section=story] .research-sidebar{background:var(--sidebar-bg);color:var(--sidebar-ink);border-color:var(--line)}
-#app[data-section=story] .main-sections{background:transparent;border:0;padding:0;gap:6px}
-#app[data-section=story] .main-sections a{background:rgba(7,17,13,.65);border:1px solid var(--line-strong);color:var(--ink);border-radius:2px}
-body #app[data-section=story] .main-sections a[aria-current=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
-#app[data-section=story] .main-sections a:hover:not([aria-current=true]){background:var(--surface-2);border-color:var(--accent)}
-#app[data-section=story] .section-nav a:hover{background:#10241B;color:var(--ink)}
-body #app[data-section=story] .section-nav a[aria-current=page]{color:var(--accent);background:#10241B;border-color:var(--line-strong)}
-#app[data-section=story] .display-prefs{display:none}
+/* Story Mode layout and story-specific components. */
 #app[data-section=story] .story-page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;border-color:var(--line)}
 #app[data-section=story] .page-head h1{font:600 clamp(38px,4.5vw,58px)/1.05 var(--serif);letter-spacing:-.02em;color:var(--ink)}
 #app[data-section=story] .page-head p{max-width:65ch}
 #app[data-section=story] .story-motion{flex:none;font-size:12px;min-height:36px;padding:8px 11px;white-space:nowrap}
-#app[data-section=story] .panel{background:rgba(12,26,21,.92);border:1px solid var(--line);border-radius:4px;box-shadow:0 8px 30px #0003}
 #app[data-section=story] .story-card{padding:25px;transition:border-color .18s ease,transform .18s ease,background-color .18s ease}
-@media(hover:hover) and (pointer:fine){#app[data-section=story] .story-card:hover{border-color:#577a68;transform:translateY(-2px);background:#10241B}}
+@media(hover:hover) and (pointer:fine){#app[data-section=story] .story-card:hover{border-color:var(--line-strong);transform:translateY(-2px);background:var(--surface-2)}}
 #app[data-section=story] .story-card .story-stats{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:15px 0}
 #app[data-section=story] .story-person{color:var(--accent);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
-#app[data-section=story] .story-state{color:var(--jade);border-color:#315C4A;border-radius:2px}
-#app[data-section=story] button,#app[data-section=story] .btn{background:var(--accent);border-color:var(--accent);color:var(--bg);border-radius:2px;font-weight:600;transition:background .18s ease,border-color .18s ease,transform .16s ease}
-#app[data-section=story] button:not(:disabled):hover,#app[data-section=story] .btn:hover{background:#DDB971;border-color:#DDB971}
-#app[data-section=story] button.quiet,#app[data-section=story] .btn.quiet{background:rgba(7,17,13,.6);border-color:var(--line-strong);color:var(--ink)}
-#app[data-section=story] button.quiet:not(:disabled):hover,#app[data-section=story] .btn.quiet:hover{background:var(--surface-2);border-color:var(--accent);color:var(--accent)}
-#app[data-section=story] :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-#app[data-section=story] .story-choice:has(input:checked){background:#142D21;border-color:#5aa281}
+#app[data-section=story] .story-state{color:var(--jade);border-color:var(--line-strong);border-radius:2px}
+#app[data-section=story] .story-choice:has(input:checked){background:var(--selected-surface);border-color:var(--jade)}
 #app[data-section=story] input[type=radio],#app[data-section=story] input[type=checkbox],#app[data-section=story] input[type=range]{accent-color:var(--jade)}
 #app[data-section=story] .story-journey li.done span{background:var(--jade);color:var(--bg)}
-#app[data-section=story] .status,#app[data-section=story] .muted{color:var(--muted)}
-#app[data-section=story] .notice{background:var(--surface-2);border-color:var(--line);border-left-color:var(--accent);color:var(--ink)}
-#app[data-section=story] .error{background:#241A16;border-color:#604137;border-left-color:var(--loss);color:#F2C4B0}
 @media(max-width:700px){#app[data-section=story] .story-page-head{flex-wrap:wrap;gap:10px}#app[data-section=story] .story-card{padding:18px}}
 @media(prefers-reduced-motion:reduce){#app[data-section=story] .story-motion{display:none}}
-#app[data-section=story] .story-welcome,#app[data-section=story] .story-brief{background:linear-gradient(120deg,rgba(12,35,27,.95),rgba(7,17,13,.78));color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:30px;margin:18px 0 22px}
-#app[data-section=story] .story-welcome h2,#app[data-section=story] .story-brief h2{color:#f6efda;font:600 clamp(29px,4.5vw,45px)/1.12 var(--serif);margin:0 0 10px}
-#app[data-section=story] .story-welcome p,#app[data-section=story] .story-brief p{color:#deebd6;max-width:70ch;line-height:1.65}
+#app[data-section=story] .story-welcome,#app[data-section=story] .story-brief{background:var(--feature-bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:30px;margin:18px 0 22px}
+#app[data-section=story] .story-welcome h2,#app[data-section=story] .story-brief h2{color:var(--ink-strong);font:600 clamp(29px,4.5vw,45px)/1.12 var(--serif);margin:0 0 10px}
+#app[data-section=story] .story-welcome p,#app[data-section=story] .story-brief p{color:var(--muted);max-width:70ch;line-height:1.65}
 #app[data-section=story] .story-welcome h2 em{color:var(--accent);font-style:italic}
-#app[data-section=story] .story-model-note{font-size:12px;margin-bottom:0;color:#d5c7a5}
+#app[data-section=story] .story-model-note{font-size:12px;margin-bottom:0;color:var(--accent)}
 #app .story-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 #app .story-card{margin:0;padding:20px;display:flex;flex-direction:column;min-width:0;border-radius:8px}
 #app .story-card h2{margin:8px 0 10px;font:600 24px/1.2 var(--serif);overflow-wrap:anywhere}
@@ -59,8 +29,8 @@ body #app[data-section=story] .section-nav a[aria-current=page]{color:var(--acce
 #app .story-math,#app .story-result-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr));border:1px solid var(--line);background:var(--surface-2);padding:14px;border-radius:5px}
 #app .story-stats small,#app .story-math small,#app .story-journal-summary small{display:block;font-size:11px;color:var(--muted);line-height:1.45}
 #app .story-stats strong,#app .story-math strong,#app .story-journal-summary strong{display:block;color:var(--ink-strong);font:600 16px/1.35 Inter,system-ui,sans-serif;margin-top:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#app .story-brief .story-person{color:#d5c7a5}
-#app .story-brief .story-stats small{color:#c3d2bf}#app .story-brief .story-stats strong{color:#f3efde}
+#app .story-brief .story-person{color:var(--accent)}
+#app .story-brief .story-stats small{color:var(--muted)}#app .story-brief .story-stats strong{color:var(--ink-strong)}
 #app .story-card .story-budget{font-size:12px;color:var(--muted);margin-top:auto}
 #app .story-card button{margin-top:5px;width:100%}
 #app .story-journey ol{margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;gap:8px}
@@ -68,7 +38,7 @@ body #app[data-section=story] .section-nav a[aria-current=page]{color:var(--acce
 #app .story-journey li span{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:var(--surface-2);font-weight:600}
 #app .story-journey li[aria-current=step]{border-color:var(--primary);color:var(--ink-strong);font-weight:700}
 #app .story-journey li[aria-current=step] span{background:var(--primary);color:var(--surface)}
-#app .story-journey li.done span{background:var(--accent);color:#182f26}
+#app .story-journey li.done span{background:var(--accent);color:var(--cta-ink)}
 #app .story-chapter fieldset{border:0;padding:0;margin:20px 0 15px;min-width:0}
 #app .story-chapter legend{color:var(--ink-strong);font-weight:600;margin-bottom:10px;font-size:14px}
 #app .story-chapter p,#app .story-outcome p,#app .story-reflection li{line-height:1.65}

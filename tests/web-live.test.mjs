@@ -101,6 +101,10 @@ test('public release loads anonymously without browser Python',async()=>{
  await mainSection(page,'portfolio');await page.getByRole('heading',{name:'Time Machine',exact:true}).waitFor();assert.match(await page.locator('.source').innerText(),/user-supplied daily prices/);
 
 
+ const darkColor=await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor);assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).backgroundColor),darkColor);
+ await page.getByRole('button',{name:'Light mode',exact:true}).click();assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 238, 226)');
+ await mainSection(page,'understanding');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 238, 226)');
+ await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).backgroundColor),darkColor);
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));assert.ok(requests.every(url=>url.startsWith(origin)),'Normal navigation must not require third-party frontend downloads.');
  const api=await page.request.get(new URL('/api/coach',config.url).href);assert.equal(api.status(),200);const status=await api.json();assert.equal(typeof status.enabled,'boolean');
  await mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/live-workspace.png',fullPage:true});

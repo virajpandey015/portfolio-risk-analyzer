@@ -29,6 +29,14 @@ function showSection(section,route){
  document.querySelector('#study-controls').hidden=section==='story'||['assistant','game','guide','import'].includes(route)||(section==='portfolio'&&!state.study);
  document.querySelector('#import-guide').hidden=route!=='import';
 }
+// Keep the workspace styles off the critical landing-page path.
+let workspaceStyles;
+function loadWorkspaceStyles(){
+ return workspaceStyles??=new Promise((resolve,reject)=>{
+  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=new URL('./workspace-theme.css',import.meta.url).href;
+  sheet.onload=resolve;sheet.onerror=()=>{workspaceStyles=null;sheet.remove();reject(new Error('Workspace styles could not load.'));};document.head.append(sheet);
+ });
+}
 async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,target=resolveRoute(location.hash),focusOrigin=document.activeElement;
@@ -43,7 +51,7 @@ async function navigate(){
  const title=titleFor(section,route);
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=title;page.append(heading);
  document.title=title+' · Portfolio Lab';
- try{const module=await import(moduleFor(route));if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ try{const [module]=await Promise.all([import(moduleFor(route)),loadWorkspaceStyles()]);if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
  catch(e){
   if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -54,18 +62,26 @@ async function navigate(){
   recovery.querySelector('#reload-version').onclick=()=>location.reload();
  }
 }
-const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const target=resolveRoute(a.hash);if(!target)return;const file=moduleFor(target.route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
+const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const target=resolveRoute(a.hash);if(!target)return;loadWorkspaceStyles().catch(()=>{});const file=moduleFor(target.route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
 document.addEventListener('pointerover',prewarm,{passive:true});document.addEventListener('focusin',prewarm);
+let dark=true;try{dark=localStorage.getItem('portfolio-theme')!=='light';}catch{}
+const themeButtons=document.querySelectorAll('.theme-switch');
+function theme(){
+ document.body.classList.toggle('theme-dark',dark);document.body.classList.toggle('theme-light',!dark);
+ document.querySelector('meta[name=theme-color]').content=dark?'#050C09':'#F3EEE2';
+ for(const button of themeButtons){button.textContent=dark?'Light mode':'Dark mode';button.hidden=false;}
+}
+for(const button of themeButtons)button.onclick=()=>{dark=!dark;try{localStorage.setItem('portfolio-theme',dark?'dark':'light');}catch{}theme();};
+theme();
+const motion=document.querySelector('#motion'),workspaceMotion=document.querySelector('#workspace-motion');
+function syncMotion(){const paused=home.classList.contains('scene-paused');workspaceMotion.textContent=paused?'Resume backdrop':'Pause backdrop';workspaceMotion.setAttribute('aria-pressed',String(paused));const storyMotion=page.querySelector('.story-motion');if(storyMotion){storyMotion.textContent=paused?'Resume motion':'Pause motion';storyMotion.setAttribute('aria-label',paused?'Resume scene motion':'Pause scene motion');storyMotion.setAttribute('aria-pressed',String(paused));}}
+motion.addEventListener('click',syncMotion);workspaceMotion.onclick=()=>motion.click();
 window.addEventListener('hashchange',navigate);navigate();
-
-let dark=false;try{dark=localStorage.getItem('portfolio-theme')==='dark';}catch{}
-function theme(){document.body.classList.toggle('theme-dark',dark);document.querySelector('#theme').textContent=dark?'Light mode':'Dark mode';document.querySelector('#theme').setAttribute('aria-pressed',String(dark));}
-document.querySelector('#theme').onclick=()=>{dark=!dark;try{localStorage.setItem('portfolio-theme',dark?'dark':'light');}catch{}theme();};theme();
 
 function warmNotebook(){
  const connection=navigator.connection;
  if(home.hidden||document.visibilityState!=='visible'||connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
- import('./research.mjs').then(module=>module.preload()).catch(()=>{});
+ loadWorkspaceStyles().catch(()=>{});import('./research.mjs').then(module=>module.preload()).catch(()=>{});
 }
 const lpNav=document.querySelector('.lp-nav'),lpAxis=document.querySelector('.lp-axis');
 // The nav turns solid once you scroll; the backdrop's price axis pans down with the page and ends at its 0.00 baseline.

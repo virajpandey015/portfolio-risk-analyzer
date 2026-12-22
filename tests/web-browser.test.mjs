@@ -9,7 +9,7 @@ const browserName=process.env.TEST_BROWSER||'chromium',results='test-results/'+b
 let server,browser,base;
 const root=resolve('dist');
 before(async()=>{
- server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost'),path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
+ server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost'),path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;const type={chromium,firefox,webkit}[browserName];if(!type)throw Error('Choose chromium, firefox or webkit for TEST_BROWSER.');browser=await type.launch({headless:true});await mkdir(results,{recursive:true});
 });
 after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));});
@@ -113,7 +113,7 @@ test('mobile layout avoids horizontal page overflow',async()=>{
  await page.screenshot({path:results+'/home-mobile.png',fullPage:true});
  await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});await page.getByRole('button',{name:'Sections & settings',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-dark')),true);await context.close();
+ await page.screenshot({path:results+'/workspace-mobile.png',fullPage:true});await page.getByRole('button',{name:'Sections & settings',exact:true}).click();await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Light mode',exact:true}).click();assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('theme-light')),true);await context.close();
 });
 
 test('late idle demo loading cannot overwrite a restored study',async()=>{
@@ -242,7 +242,7 @@ test('research drafts, evidence filters, filtered downloads and undo keep their 
 });
 
 
-test('integrated paper UI keeps notes optional and replay steady in dark mode',async()=>{
+test('workspace keeps notes optional and replay steady when changing themes',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.goto(base);
  await page.getByRole('link',{name:'Enter the lab →'}).first().click();
@@ -250,7 +250,7 @@ test('integrated paper UI keeps notes optional and replay steady in dark mode',a
  assert.match(await page.locator('.metric strong').first().innerText(),/^\$/);
  await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Hide analyst notes',exact:true}).click();
  assert.equal(await page.locator('.analyst-note').isVisible(),false);
- await page.getByRole('button',{name:'Dark mode',exact:true}).click();
+ await page.getByRole('button',{name:'Light mode',exact:true}).click();
  await notebookLink(page,'Risk & allocation');
  await page.getByRole('heading',{name:'Observed correlations'}).waitFor();
  assert.ok(await page.locator('td.numeric').count()>0);
@@ -266,10 +266,10 @@ test('integrated paper UI keeps notes optional and replay steady in dark mode',a
  assert.deepEqual(errors,[]);await context.close();
 });
 
-test('Varun layout keeps controls in the green sidebar and page tabs above the title',async()=>{
+test('workspace keeps controls in the sidebar and section tabs above the title',async()=>{
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
  await page.goto(base+'/#/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight',exact:true}).waitFor();
- assert.equal(await page.locator('#research-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 60, 53)');
+ assert.equal(await page.locator('#research-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(7, 17, 13, 0.96)');
  assert.equal(await page.locator('#main #study-form').count(),0);
  assert.equal(await page.locator('#research-sidebar #study-form').count(),1);
  const tabs=await page.locator('.main-sections').boundingBox(),heading=await page.getByRole('heading',{name:'Overview',exact:true}).boundingBox(),side=await page.locator('.notebook-tabs').boundingBox();
@@ -280,7 +280,7 @@ test('Varun layout keeps controls in the green sidebar and page tabs above the t
  await openDetails(page,'#study-settings');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
  assert.notEqual(await page.locator('.metric strong').first().innerText(),original);
  assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'20000');
- await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Dark mode',exact:true}).click();
+ await page.locator('.display-prefs > summary').click();await page.getByRole('button',{name:'Light mode',exact:true}).click();
  await page.screenshot({path:results+'/varun-layout-dark.png',fullPage:true});
  await notebookLink(page,'Data & report');await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'20000');
@@ -1158,19 +1158,27 @@ test('Story Mode has its own navigation, branching decisions, journal and consen
  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Replay this story'}).click();await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal(await page.locator('[name=monthly]').inputValue(),'120');assert.deepEqual(errors,[]);await context.close();
 });
 
-test('Story Mode matches the landing page palette and shares its motion preference',async()=>{
+test('all sections match the landing palette and share appearance and motion preferences',async()=>{
  const context=await browser.newContext({viewport:{width:1365,height:900},reducedMotion:'no-preference'}),page=await context.newPage(),errors=[];
  page.on('pageerror',error=>errors.push(error.message));await page.goto(base);
  const landingColor=await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor);await page.getByRole('link',{name:'Story Mode',exact:true}).click();await page.getByRole('heading',{name:'Every goal has a story.'}).waitFor();
  const app=page.locator('#app'),backdrop=()=>app.evaluate(el=>{const style=getComputedStyle(el,'::after');return {name:style.animationName,play:style.animationPlayState,image:style.backgroundImage};});
- assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);assert.equal(await page.locator('[data-story=tuition]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(201, 163, 91)');assert.match(await page.locator('.story-card h2').first().evaluate(el=>getComputedStyle(el).fontFamily),/Playfair Display/);assert.equal((await backdrop()).name,'story-market');assert.match((await backdrop()).image,/candles[^/]*\.svg/);
+ assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);assert.equal(await page.locator('[data-story=tuition]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(201, 163, 91)');assert.match(await page.locator('.story-card h2').first().evaluate(el=>getComputedStyle(el).fontFamily),/Playfair Display/);assert.equal((await backdrop()).name,'workspace-market');assert.match((await backdrop()).image,/candles[^/]*\.svg/);
  await page.screenshot({path:results+'/story-themed-desktop.png',fullPage:true});
  await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();assert.equal((await backdrop()).play,'paused');assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');
  await page.locator('[data-story=tuition]').click();await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal((await backdrop()).play,'paused');
  await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();assert.equal((await backdrop()).play,'running');
+ await mainSection(page,'understanding');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();await openDetails(page,'.display-prefs');await page.getByRole('button',{name:'Pause backdrop',exact:true}).click();assert.equal((await backdrop()).play,'paused');
+ await mainSection(page,'story');await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();assert.equal((await backdrop()).play,'running');
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/story-themed-chapter-mobile.png',fullPage:true});
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('.story-motion').isVisible(),false);assert.equal((await backdrop()).name,'none');
- await mainSection(page,'understanding');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 238, 226)');assert.equal((await backdrop()).name,'none');
- await openSidebar(page);await openDetails(page,'.display-prefs');await page.getByRole('button',{name:'Dark mode',exact:true}).click();await mainSection(page,'story');await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);
+ await mainSection(page,'understanding');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);assert.equal((await backdrop()).name,'none');
+ await page.getByRole('button',{name:'Light mode',exact:true}).click();const lightColor='rgb(243, 238, 226)';assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),lightColor);
+ await mainSection(page,'portfolio');await page.locator('#holdings-file').waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),lightColor);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/upload-light-mobile.png',fullPage:true});
+ await mainSection(page,'story');await page.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),lightColor);
+ await page.reload();await page.getByRole('button',{name:'Dark mode',exact:true}).waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),lightColor);
+ await page.locator('.wordmark').click();await page.locator('#home').waitFor();assert.equal(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor),lightColor);await page.screenshot({path:results+'/landing-light-mobile.png'});
+ await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);
+ await page.getByRole('link',{name:'Upload portfolio',exact:true}).click();await page.locator('#holdings-file').waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);await page.setViewportSize({width:1365,height:900});await page.screenshot({path:results+'/upload-dark-desktop.png'});
  assert.deepEqual(errors,[]);await context.close();
 });
