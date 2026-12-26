@@ -382,10 +382,9 @@ html:has(#home:not([hidden])){scroll-padding-top:84px}
 .lp-section-tabs .lp-btn{min-width:140px}
 #app .app-header{display:grid;grid-template-columns:minmax(144px,1fr) auto minmax(0,1fr);align-items:center;gap:15px;position:sticky;top:0;z-index:40;padding:14px 30px;background:var(--bg);border-bottom:1px solid var(--line);min-height:76px}
 #app .app-header .wordmark{font:600 22px/1.2 var(--serif);color:var(--ink-strong);white-space:nowrap}
-#app .main-sections{display:flex;gap:5px;justify-content:center;min-width:0;padding:4px;border:1px solid var(--line);background:var(--surface);border-radius:6px}
-#app .main-sections a{display:inline-flex;align-items:center;justify-content:center;min-height:39px;padding:8px 25px;border-radius:4px;text-decoration:none;font:600 14px/1.4 Inter,system-ui,sans-serif;color:var(--muted);white-space:nowrap}
+#app .main-sections{display:flex;gap:5px;justify-content:center;min-width:0;padding:4px;border:1px solid var(--line);background:var(--surface);border-radius:2px}
+#app .main-sections a{display:inline-flex;align-items:center;justify-content:center;min-height:39px;padding:8px 25px;border-radius:2px;text-decoration:none;font:600 14px/1.4 Inter,system-ui,sans-serif;color:var(--muted);white-space:nowrap}
 #app .main-sections a[aria-current=true]{background:var(--primary);color:#fff}
-body.theme-dark #app .main-sections a[aria-current=true]{color:#10251d}
 #app .main-sections a:hover:not([aria-current=true]){background:var(--surface-2);color:var(--ink-strong)}
 #app #toggle-controls{display:none}
 #app .app-layout{min-height:calc(100svh - 76px);grid-template-columns:270px minmax(0,1fr)}
@@ -396,14 +395,12 @@ body.theme-dark #app .main-sections a[aria-current=true]{color:#10251d}
 #app .sidebar-section-title p{margin:0;font-size:12px;line-height:1.5;color:#bfccbd}
 #app .notebook-tabs{display:block;overflow:visible;position:static;border:0;white-space:normal;margin:0 0 20px;padding:0;scrollbar-width:auto}
 #app .section-nav{display:flex;flex-direction:column;gap:3px}
-#app .section-nav a{display:block;padding:10px 12px;min-height:40px;line-height:1.36;font:500 13px/1.4 Inter,system-ui,sans-serif;border:1px solid transparent;border-radius:4px;color:#d9e1d3;text-decoration:none;white-space:normal}
+#app .section-nav a{display:block;padding:10px 12px;min-height:40px;line-height:1.36;font:500 13px/1.4 Inter,system-ui,sans-serif;border:1px solid transparent;border-radius:2px;color:#d9e1d3;text-decoration:none;white-space:normal}
 #app .section-nav a:hover{background:#35594b;color:#fff}
 #app .section-nav a[aria-current=page]{background:#42644f;border-color:#bfa76c;color:#fff7e2;font-weight:600}
-body.theme-dark #app .section-nav a:hover{background:#263f35}
-body.theme-dark #app .section-nav a[aria-current=page]{background:#365547}
 #app .section-nav-label{font-size:10px;text-transform:uppercase;letter-spacing:.09em;font-weight:600;color:#d5c7a5;margin:13px 12px 4px}
 #app main{padding-top:32px}
-#app .learning-banner{display:flex;align-items:center;justify-content:space-between;gap:18px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:4px;background:var(--surface);padding:17px 20px;margin:16px 0 22px}
+#app .learning-banner{display:flex;align-items:center;justify-content:space-between;gap:18px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:2px;background:var(--surface);padding:17px 20px;margin:16px 0 22px}
 #app .learning-banner h2{font:600 20px/1.3 var(--serif);color:var(--ink-strong);margin:0 0 8px}
 #app .learning-banner p{font-size:13px;line-height:1.6;margin:0}
 #app .learning-banner .btn{white-space:nowrap;flex:none}

@@ -1,4 +1,17 @@
-# After-hours notebook
+# Portfolio Lab interface
+
+These rules cover the native site: the landing page and every workspace view. Shared workspace rules live at the end of `web/workspace-theme.css`; story layouts are in `web/story.css`.
+
+- **Colour:** ground `#050C09`, panel `#0C1A15`, ink `#ECE7DC`, muted ink `#B4C2BA`. Light mode uses paper `#F3EEE2`. Jade marks a gain and coral a loss, always with a sign or label. Neutral chart lines are ink, then gold.
+- **Gold:** `#C9A35B` fills one action per view. Give every other button the `quiet` class.
+- **Type:** Playfair Display 600 for headings; Inter for everything else, including headings that carry values. Labels are 11px tracked capitals.
+- **Shape:** 2px corners, hairlines, no shadows and no gradient boxes.
+- **Motion:** 150-160ms, `cubic-bezier(.23,1,.32,1)`, `.97` on press, still under reduced motion.
+- **Voice:** calm and plain. Label demo results "sample". No emoji.
+
+The sections below describe the separate Python notebook at `/classic/`.
+
+## After-hours notebook
 
 Portfolio Lab now uses a coherent illustrated study, inspired by the sense of place and guide interactions at QuantTrain (https://quanttrain.pages.dev/). Its scenery and character are original; no reference artwork or character was copied.
 

@@ -1,14 +1,14 @@
 export const depths=['First steps','Foundations','Applied','Analytical','Quantitative','Research'];
 export const styles=['Calm and clear','Direct and practical','Ask me questions'];
 export const characters=[
-{id:'rowan',name:'Rowan',icon:'🌿',depth:'First steps',style:'Calm and clear',focus:'A patient guide to your first portfolio questions.',pitch:1},
-{id:'mira',name:'Mira',icon:'🧭',depth:'Foundations',style:'Ask me questions',focus:'Turns big ideas into a clear research plan.',pitch:1.15},
-{id:'jun',name:'Jun',icon:'🛠️',depth:'Applied',style:'Direct and practical',focus:'Works through practical examples and assumptions.',pitch:.9},
-{id:'sage',name:'Sage',icon:'🔎',depth:'Analytical',style:'Calm and clear',focus:'Looks for concentration, uncertainty, and missing evidence.',pitch:.85},
-{id:'iris',name:'Iris',icon:'📊',depth:'Quantitative',style:'Direct and practical',focus:'Explains what the data can and cannot establish.',pitch:1.1},
-{id:'theo',name:'Theo',icon:'📐',depth:'Research',style:'Ask me questions',focus:'Explores models, statistics, and their limitations.',pitch:.8},
-{id:'nova',name:'Nova',icon:'✨',depth:'Applied',style:'Ask me questions',focus:'Finds a fresh question when a study gets stuck.',pitch:1.2},
-{id:'ellis',name:'Ellis',icon:'📓',depth:'Analytical',style:'Calm and clear',focus:'Helps turn observations into a written argument.',pitch:1}];
+{id:'rowan',name:'Rowan',depth:'First steps',style:'Calm and clear',focus:'A patient guide to your first portfolio questions.',pitch:1},
+{id:'mira',name:'Mira',depth:'Foundations',style:'Ask me questions',focus:'Turns big ideas into a clear research plan.',pitch:1.15},
+{id:'jun',name:'Jun',depth:'Applied',style:'Direct and practical',focus:'Works through practical examples and assumptions.',pitch:.9},
+{id:'sage',name:'Sage',depth:'Analytical',style:'Calm and clear',focus:'Looks for concentration, uncertainty, and missing evidence.',pitch:.85},
+{id:'iris',name:'Iris',depth:'Quantitative',style:'Direct and practical',focus:'Explains what the data can and cannot establish.',pitch:1.1},
+{id:'theo',name:'Theo',depth:'Research',style:'Ask me questions',focus:'Explores models, statistics, and their limitations.',pitch:.8},
+{id:'nova',name:'Nova',depth:'Applied',style:'Ask me questions',focus:'Finds a fresh question when a study gets stuck.',pitch:1.2},
+{id:'ellis',name:'Ellis',depth:'Analytical',style:'Calm and clear',focus:'Helps turn observations into a written argument.',pitch:1}];
 export const companies=[{"name":"Apple","business":"Consumer devices and services"},{"name":"Microsoft","business":"Business software and cloud"},{"name":"Amazon","business":"Retail and cloud services"},{"name":"Alphabet","business":"Search, advertising, and cloud"},{"name":"NVIDIA","business":"Computing chips and platforms"},{"name":"Costco","business":"Membership retail"},{"name":"Coca-Cola","business":"Beverages"},{"name":"PepsiCo","business":"Food and beverages"},{"name":"McDonald's","business":"Restaurants and franchising"},{"name":"Starbucks","business":"Coffee shops"},{"name":"Nike","business":"Athletic apparel and footwear"},{"name":"Disney","business":"Entertainment and experiences"},{"name":"Netflix","business":"Streaming entertainment"},{"name":"Visa","business":"Payment networks"},{"name":"Mastercard","business":"Payment networks"},{"name":"Johnson & Johnson","business":"Healthcare"},{"name":"Procter & Gamble","business":"Household and personal products"},{"name":"Walmart","business":"Retail"},{"name":"Home Depot","business":"Home improvement retail"},{"name":"ExxonMobil","business":"Energy"},{"name":"Chevron","business":"Energy"},{"name":"UPS","business":"Parcel delivery and logistics"},{"name":"FedEx","business":"Parcel delivery and logistics"},{"name":"Adobe","business":"Creative and business software"}];
 export function profile(id,changes={}){
  const base=characters.find(c=>c.id===id);if(!base)throw Error('Choose an available character.');

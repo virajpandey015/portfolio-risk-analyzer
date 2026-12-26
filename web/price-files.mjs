@@ -78,7 +78,7 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal,supers
     const options=file.names.map((name,j)=>j===file.date?'':'<option value="'+j+'"'+(j===file.guess?' selected':'')+'>'+esc(name)+'</option>').join('');
     const name=chosen[i].name.replace(/\.[^.]+$/,'').slice(0,60);
     return '<fieldset class="price-file"><legend>'+esc(chosen[i].name)+'</legend><div class="grid"><label>Asset name<input name="asset'+i+'" maxlength="60" value="'+esc(name)+'" required></label><label>Price column<select name="price'+i+'" aria-label="Price column" required><option value="">Choose a column</option>'+options+'</select></label><label>Decimal convention<select name="decimal'+i+'" aria-label="Decimal convention"><option value="dot">Point · 1234.56</option><option value="comma">Comma · 1234,56</option></select></label></div></fieldset>';
-   }).join('')+'<button>Preview aligned prices</button>';
+   }).join('')+'<button class="quiet">Preview aligned prices</button>';
    form.hidden=false;invalidate();
   }catch(error){if(!signal?.aborted&&current===selection)errorBox(status,error);}
  };
@@ -94,7 +94,7 @@ export function mountPriceFiles(root,{calendar,calendarInput,begin,signal,supers
    preview.innerHTML='<h3>Review the common dates</h3><p>'+data.dates.length+' shared rows · '+data.dates[0]+' to '+data.dates.at(-1)+'. Excluded dates stay out of the study. No prices are filled or interpolated.</p>'+
     table(['Asset','File start','File end','File rows','Excluded rows','Excluded within common span'],coverage.map(r=>[r.name,r.start,r.end,r.total,r.excluded,r.inside]))+
     '<details><summary>Preview the first and last prices</summary>'+table(['Date',...data.columns],[...rows.slice(0,3),...rows.slice(-3)].map(([date,...prices])=>[date,...prices.map(price=>num(price,4))]))+'</details>'+
-    '<form id="apply-price-files"><label>Display currency<select name="currency" aria-label="Display currency">'+currencies.map(code=>'<option>'+code+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" required>These are comparable, adjusted prices or total return series in a common currency.</label><div class="inline-actions"><button>Use these aligned prices</button><button class="quiet" id="export-price-files" type="button">Download aligned CSV</button></div></form>';
+    '<form id="apply-price-files"><label>Display currency<select name="currency" aria-label="Display currency">'+currencies.map(code=>'<option>'+code+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" required>These are comparable, adjusted prices or total return series in a common currency.</label><div class="inline-actions"><button class="quiet">Use these aligned prices</button><button class="quiet" id="export-price-files" type="button">Download aligned CSV</button></div></form>';
    $('#export-price-files',preview).onclick=()=>download('aligned_daily_prices.csv',csv(['Date',...data.columns],rows),'text/csv');
    $('#apply-price-files',preview).onsubmit=event=>{
     event.preventDefault();

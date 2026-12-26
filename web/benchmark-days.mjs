@@ -44,7 +44,7 @@ export function mountBenchmarkDays(root,{analysis:a,comparison,saveFinding,bindN
     '<p>'+summary.below+' behind · '+summary.tied+' tied. '+(days.length<10?'This group contains fewer than 10 observations.':'')+'</p>'+
     table(['Relative result','Date','Portfolio','Comparison','Gap'],[['Lowest gap',lowest],['Highest gap',highest]].map(([label,row])=>[label,row.date,pct(row.original,2),pct(row.other,2),points(row.gap)]))+
     '<label>Daily comparison note<textarea id="benchmark-day-note" maxlength="1000"></textarea></label>'+
-    '<div class="inline-actions"><button type="button" id="save-benchmark-days">Save group finding</button><button type="button" class="quiet" id="replay-low-gap">Replay the lowest gap</button></div><p id="benchmark-day-saved" role="status"></p>';
+    '<div class="inline-actions"><button type="button" id="save-benchmark-days" class="quiet">Save group finding</button><button type="button" class="quiet" id="replay-low-gap">Replay the lowest gap</button></div><p id="benchmark-day-saved" role="status"></p>';
    bindNote(groupBox,band,key);
    $('#save-benchmark-days',groupBox).onclick=()=>saveFinding({
     type:'benchmark_days',weights:a.weights,comparison:comparison.label,quiet_band:band,group:key,summary,

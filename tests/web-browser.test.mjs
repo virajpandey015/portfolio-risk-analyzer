@@ -61,7 +61,7 @@ test('cold homepage and normal research use no external CDN or Python runtime',a
  await notebookLink(page,'Risk Detective');await page.getByRole('button',{name:'Consistency Lens',exact:true}).click();await page.getByRole('button',{name:'Save window finding'}).click();
  await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();await page.getByPlaceholder('Asset, date, note, or assumption').fill('allocation_transfer');
  assert.ok((await page.locator('#evidence-list').innerText()).includes('allocation transfer'));assert.ok(!(await page.locator('#evidence-list').innerText()).includes('rolling window'));
- await notebookLink(page,'Time Machine');await page.getByLabel('Replay date').evaluate(el=>{el.value='10';el.dispatchEvent(new Event('input'));});assert.ok((await page.locator('#replay-readout').innerText()).includes('Original'));
+ await notebookLink(page,'Time Machine');await page.getByLabel('Replay date').evaluate(el=>{el.value='10';el.dispatchEvent(new Event('input'));});assert.ok(/original/i.test(await page.locator('#replay-readout').innerText()));
  await page.getByRole('button',{name:'Play',exact:true}).click();await notebookLink(page,'Data & report');
  const saved=page.waitForEvent('download');await page.getByRole('button',{name:'Save research workspace',exact:true}).click();const file=await saved;assert.ok(file.suggestedFilename().endsWith('.json'));
  const zip=page.waitForEvent('download');await page.getByRole('button',{name:'Complete research pack',exact:true}).click();assert.ok((await zip).suggestedFilename().endsWith('.zip'));
@@ -86,8 +86,8 @@ test('AI consent, context preview, separate characters and text rendering',async
  await page.getByLabel('Send my messages to OpenAI to generate replies').check();await page.getByLabel('Message your assistant').fill('Explain drawdown.');
  await page.getByRole('button',{name:'Send message',exact:true}).click();await page.locator('.chat-message.assistant').waitFor();
  assert.equal(sent.length,1);assert.equal(sent[0].context,null);assert.equal(await page.evaluate(()=>window.unsafe),undefined);
- await page.getByRole('button',{name:'🧭 Mira',exact:true}).click();assert.equal(await page.locator('.chat-message').count(),0);
- await page.getByRole('button',{name:'🌿 Rowan',exact:true}).click();await page.locator('.chat-message.assistant').waitFor();assert.equal(await page.locator('.chat-message.assistant').count(),1);
+ await page.getByRole('button',{name:'Mira',exact:true}).click();assert.equal(await page.locator('.chat-message').count(),0);
+ await page.getByRole('button',{name:'Rowan',exact:true}).click();await page.locator('.chat-message.assistant').waitFor();assert.equal(await page.locator('.chat-message.assistant').count(),1);
  await page.getByLabel('Attach this study summary').check();await page.getByLabel('Message your assistant').fill('Which assumptions matter?');await page.getByRole('button',{name:'Send message',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('.chat-message.assistant').length===2);
  assert.ok(sent[1].context.source.includes('Synthetic'));assert.equal(sent[1].context.prices,undefined);assert.equal(sent[1].context.capital,undefined);
  assert.deepEqual(errors,[]);await context.close();
@@ -321,7 +321,7 @@ test('pinned comparison retains applied inputs, checks date scope and clears on 
  page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/#/overview');await openDetails(page,'#overview-advanced');await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).waitFor();
  await openDetails(page,'#study-settings');await page.locator('#study-form [name=w0]').fill('100');
  await openDetails(page,'#overview-advanced');await page.getByRole('button',{name:'Pin this allocation for comparison',exact:true}).click();
- assert.match(await page.locator('#pinned-result').innerText(),/Pinned mix/);
+ assert.match(await page.locator('#pinned-result').innerText(),/Pinned mix/i);
  await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('20000');await openDetails(page,'#study-settings');await page.locator('#study-form [name=policy]').selectOption('Monthly');await openDetails(page,'#study-settings');await page.locator('#study-form [name=fee]').fill('10');
  await openDetails(page,'#study-settings');await page.getByRole('button',{name:'Apply study changes',exact:true}).click();
  const downloading=page.waitForEvent('download');await openDetails(page,'#overview-advanced');await page.getByRole('button',{name:'Download pinned comparison',exact:true}).click();
@@ -743,7 +743,7 @@ test('benchmark day groups compare matched dates and replay the weakest relative
  await page.getByRole('button',{name:/Comparison fell.*days/}).click();
  const group=page.locator('#benchmark-group');
  await group.getByRole('row',{name:/Lowest gap/}).waitFor();
- assert.match(await group.innerText(),/Mean portfolio return/);
+ assert.match(await group.innerText(),/Mean portfolio return/i);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  const low=await group.getByRole('row',{name:/Lowest gap/}).getByRole('cell').nth(1).innerText();
  await page.getByLabel('Daily comparison note',{exact:true}).fill('Check which positions mattered on the down days.');
@@ -922,7 +922,7 @@ test('portfolio-first navigation reads a compressed Excel export, reviews cash a
  assert.equal(requests.length,1);assert.deepEqual(requests[0].searchParams.get('symbols').split(','),['AAPL','SPY']);assert.equal(requests[0].searchParams.has('amounts'),false);
  assert.match(await page.locator('.risk-intro').innerText(),/\$10,000.*3 holdings/);assert.match(await page.locator('.risk-driver-sentence').innerText(),/allocation/);
  await page.getByLabel('Market decline').fill('30');assert.equal(await page.locator('#shock-loss').innerText(),'−27.0%');
- await openDetails(page,'.risk-all-holdings');assert.match(await page.locator('.risk-all-holdings').innerText(),/Asset annual volatility/);assert.match(await page.locator('.risk-all-holdings').innerText(),/Cash \(uninvested\)/);
+ await openDetails(page,'.risk-all-holdings');assert.match(await page.locator('.risk-all-holdings').innerText(),/Asset annual volatility/i);assert.match(await page.locator('.risk-all-holdings').innerText(),/Cash \(uninvested\)/);
  await page.getByRole('link',{name:'Explore stress scenarios',exact:true}).click();await page.getByRole('heading',{name:'Try a price shock'}).waitFor();assert.equal(await page.getByLabel('Allocation basis').inputValue(),'start');assert.equal(await page.locator('#shocks [name=shock0]').inputValue(),'-30');assert.match(await page.locator('#shock-result').innerText(),/−27\.00%/);
  await page.getByRole('button',{name:'Market −20%',exact:true}).click();assert.match(await page.locator('#shock-result').innerText(),/−18\.00%/);
  await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(await page.getByLabel('Market decline').inputValue(),'30');
@@ -1181,4 +1181,23 @@ test('all sections match the landing palette and share appearance and motion pre
  await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);
  await page.getByRole('link',{name:'Upload portfolio',exact:true}).click();await page.locator('#holdings-file').waitFor();assert.equal(await app.evaluate(el=>getComputedStyle(el).backgroundColor),landingColor);await page.setViewportSize({width:1365,height:900});await page.screenshot({path:results+'/upload-dark-desktop.png'});
  assert.deepEqual(errors,[]);await context.close();
+});
+
+test('each workspace view follows the shared brand rules in both themes',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ for(const theme of ['dark','light']){
+  await page.goto(base);await page.evaluate(value=>localStorage.setItem('portfolio-theme',value),theme);
+  for(const route of ['understanding/overview','understanding/guide','understanding/replay','understanding/detective','understanding/tradeoff','understanding/risk','understanding/stress','understanding/data','understanding/assistant','understanding/game','portfolio/import','story/stories']){
+   await page.goto(base+'/#/'+route);await page.reload();await page.locator('#page[aria-busy=false]').waitFor();
+   const seen=await page.evaluate(()=>{
+    const shown=[...document.querySelectorAll('#app *')].filter(el=>el.checkVisibility());
+    return {gold:shown.filter(el=>getComputedStyle(el).backgroundColor==='rgb(201, 163, 91)'&&el.matches('button,a')).map(el=>el.textContent),
+     corners:shown.filter(el=>!['0px','2px','50%'].includes(getComputedStyle(el).borderTopLeftRadius)&&!el.matches('input')).map(el=>el.className),
+     shadows:shown.filter(el=>getComputedStyle(el).boxShadow!=='none').map(el=>el.className)};
+   });
+   assert.ok(seen.gold.length<=1,route+' has several gold actions: '+seen.gold.join(', '));
+   assert.deepEqual([seen.corners,seen.shadows],[[],[]],theme+' '+route);
+  }
+ }
+ await context.close();
 });

@@ -4,7 +4,7 @@ import {csv} from './engine.mjs';
 export function mountPolicyLab(root,{analysis:a,study,saveFinding,bindNote}){
  const dates=a.data.dates,currency=study.currency,capital=study.capital;
  root.innerHTML='<p>Start each policy with this study’s applied weights and price history. Change the fee to see how costs affect the same three choices.</p>'+
-  '<form id="policy-form"><div class="controls"><label>Test fee per dollar traded (bps)<input name="fee" type="number" min="0" max="100" step="any" value="'+a.settings.fee+'" required></label><button>Compare policies</button></div></form>'+
+  '<form id="policy-form"><div class="controls"><label>Test fee per dollar traded (bps)<input name="fee" type="number" min="0" max="100" step="any" value="'+a.settings.fee+'" required></label><button class="quiet">Compare policies</button></div></form>'+
   '<p id="policy-status" class="status" role="status"></p><div id="policy-results"></div>';
  const form=$('#policy-form',root),status=$('#policy-status',root),results=$('#policy-results',root);
  const source=a.settings.policy;
@@ -31,7 +31,7 @@ export function mountPolicyLab(root,{analysis:a,study,saveFinding,bindNote}){
   results.innerHTML='<div class="metrics">'+metric('Monthly vs. buy and hold',money((policies[1].ending-hold.ending)*capital,currency,2))+metric('Daily vs. buy and hold',money((policies[2].ending-hold.ending)*capital,currency,2))+'</div>'+
    table(headers,rows)+'<p class="muted">Total traded includes both purchases and sales. Fees paid are the sum of historical model charges. Ending value lost to fees compares each policy with its own zero-fee path and includes compounding. Initial purchases are excluded.</p>'+
    '<label>Chart measure<select id="policy-chart-measure" aria-label="Chart measure"><option value="wealth">Portfolio value</option><option value="drawdown">Drawdown</option></select></label><div id="policy-chart"></div>'+
-   '<label>Policy comparison note<textarea id="policy-note" maxlength="1000"></textarea></label><div class="inline-actions"><button type="button" id="save-policy">Save policy comparison</button><button type="button" id="download-policy" class="quiet">Download policy comparison</button></div><p id="policy-saved" class="status" role="status"></p>';
+   '<label>Policy comparison note<textarea id="policy-note" maxlength="1000"></textarea></label><div class="inline-actions"><button type="button" id="save-policy" class="quiet">Save policy comparison</button><button type="button" id="download-policy" class="quiet">Download policy comparison</button></div><p id="policy-saved" class="status" role="status"></p>';
   bindNote(results,fee);
   const chartMeasure=$('#policy-chart-measure',results);
   const draw=()=>{
