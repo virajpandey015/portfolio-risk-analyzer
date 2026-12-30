@@ -68,13 +68,13 @@ test('account status stays off by default, follows the AI key and is never cache
  const saved={ACCOUNTS_ON:process.env.ACCOUNTS_ON,OPENAI_API_KEY:process.env.OPENAI_API_KEY};
  async function ask(env={},method='GET'){
   for(const key of Object.keys(saved)){delete process.env[key];if(key in env)process.env[key]=env[key];}
-  const res={headers:{},setHeader(k,v){this.headers[k]=v;return this;},status(v){this.code=v;return this;},json(v){this.body=v;return this;},end(){return this;}};
+  const res={headers:{},getHeader(k){return this.headers[k];},setHeader(k,v){this.headers[k]=v;return this;},status(v){this.code=v;return this;},json(v){this.body=v;return this;},end(){return this;}};
   await me({method},res);assert.equal(res.headers['Cache-Control'],'private, no-store');return res;
  }
  try{
   const off=await ask();assert.equal(off.code,200);assert.deepEqual(off.body,{accounts:false,ai:false,user:null});
   assert.deepEqual((await ask({OPENAI_API_KEY:'test-private-token'})).body,{accounts:false,ai:true,user:null});
-  assert.deepEqual((await ask({ACCOUNTS_ON:'true'})).body,{accounts:true,ai:false,user:null});
+  assert.equal((await ask({ACCOUNTS_ON:'true'})).code,503,'accounts on without their settings must not look signed in or switched off');
   assert.equal((await ask({ACCOUNTS_ON:'false'})).body.accounts,false);
   const post=await ask({},'POST');assert.equal(post.code,405);assert.equal(post.headers.Allow,'GET');assert.equal(post.body,undefined);
  }finally{for(const [key,value] of Object.entries(saved))if(value===undefined)delete process.env[key];else process.env[key]=value;}

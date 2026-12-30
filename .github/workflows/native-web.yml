@@ -21,7 +21,7 @@ jobs:
       - run: python web/build.py
       - run: node --test tests/web-core.test.mjs
       - run: npm install --no-save --package-lock=false @playwright/test
-      - run: node --test tests/accounts-db.test.mjs
+      - run: node --test tests/accounts-db.test.mjs tests/accounts-api.test.mjs
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node --test --test-timeout=60000 tests/web-browser.test.mjs
         env:

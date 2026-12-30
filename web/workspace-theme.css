@@ -275,3 +275,12 @@ body #app[data-section] .section-nav a:hover{background:none;color:var(--ink-str
  #app main :is(h2,.risk-overview-grid h2,.lesson-card h2){font-size:22px}
  .controls-open #app .research-sidebar{background:var(--bg);border-bottom:1px solid var(--line-strong)}
 }
+
+/* Accounts: the sign-in page, and the signed-in line in the sidebar. */
+#app .sign-in{max-width:560px}
+#app .sign-in fieldset{border:0;padding:0;margin:0}
+#app .sign-in legend{padding:0;margin-bottom:12px;font-weight:600;color:var(--ink-strong)}
+#app .sign-in-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#app .account-box{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+#app .account-box p{margin:0 0 8px;overflow-wrap:anywhere}
+#app[data-locked] :is(#study-controls,#import-guide){display:none}

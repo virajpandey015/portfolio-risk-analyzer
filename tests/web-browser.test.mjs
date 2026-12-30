@@ -1203,3 +1203,46 @@ test('each workspace view follows the shared brand rules in both themes',async()
  }
  await context.close();
 });
+
+test('signed-out visitors keep the homepage, answer the age question, and go to Google',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],asked=[],sent=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/api/me',route=>{asked.push(1);return route.fulfill({json:{accounts:true,ai:true,user:null}});});
+ let answer={status:403,json:{error:'You can’t create an account right now.'}};
+ await page.route('**/api/auth-start',route=>{sent.push(route.request().postDataJSON());return route.fulfill(answer);});
+ await page.goto(base);await page.locator('#lab .lp-tabs').waitFor();assert.equal(asked.length,0,'the homepage never asks who is visiting');
+ await page.getByRole('link',{name:'Upload my portfolio'}).click();await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();
+ assert.equal(await page.locator('#account').isVisible(),false);assert.equal(await page.locator('#import-guide').isVisible(),false);
+ const month=page.getByRole('combobox',{name:'Month'}),year=page.getByRole('combobox',{name:'Year'}),go=page.getByRole('button',{name:'Continue with Google',exact:true});
+ assert.equal(await month.inputValue(),'');assert.equal(await year.inputValue(),'');await go.click();assert.equal(sent.length,0,'an unanswered question is never sent');
+ await month.selectOption('5');await year.selectOption('1990');await go.click();await page.getByText('You can’t create an account right now.',{exact:true}).waitFor();
+ assert.deepEqual(sent[0],{month:5,year:1990,provider:'google',section:'portfolio',route:'import'});assert.equal(await go.isEnabled(),true);
+ await mainSection(page,'story');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(asked.length,1);
+ answer={json:{url:base+'/?arrived=1'}};await month.selectOption('5');await year.selectOption('1990');await go.click();await page.waitForURL(/arrived=1/);assert.equal(sent[1].section,'story');
+ await page.goto(base+'/?signin=cancelled#/understanding/overview');await page.getByText('Sign-in was cancelled. You can try again.',{exact:true}).waitFor();assert.equal(new URL(page.url()).search,'');
+ for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/sign-in-'+width+'.png'});}
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('signing out clears the last person’s work, and a failed sign-out says so',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let user={id:'a',name:'<b>Ada</b>',email:'ada@example.com'},status=500;
+ await page.route('**/api/me',route=>route.fulfill({json:{accounts:true,ai:true,user}}));
+ await page.route('**/api/account',route=>{if(status===200)user=null;return route.fulfill({status,json:{}});});
+ await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ await openSidebar(page);assert.equal(await page.locator('#account-name').innerText(),'<b>Ada</b>');
+ await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('54321');
+ const other=await context.newPage();await other.route('**/api/me',route=>route.fulfill({json:{accounts:true,ai:true,user}}));await other.goto(base+'/#/understanding/risk');await other.locator('#study-form').waitFor({state:'attached'});
+ const out=page.getByRole('button',{name:'Sign out',exact:true});await out.click();await page.getByText('Sign-out did not work.',{exact:false}).waitFor();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'54321');
+ // A site update removes the old files, and signing out must still work from a tab that was already open.
+ await page.route('**/assets/**',route=>route.request().url().includes('account.')?route.fulfill({status:404,body:''}):route.continue());
+ status=200;await out.click();for(const tab of [page,other]){await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(await tab.locator('#study-form').count(),0);}
+ await page.unroute('**/assets/**');
+ await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(await page.locator('#study-form').count(),0);assert.equal(await page.locator('#account').isVisible(),false);
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('an account outage lets nobody in and Retry recovers; accounts off changes nothing',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();let reply={status:503,json:{}};
+ await page.route('**/api/me',route=>route.fulfill(reply));
+ await page.goto(base+'/#/understanding/overview');await page.getByText('We can’t reach accounts right now.',{exact:false}).waitFor();assert.equal(await page.locator('#study-form').count(),0);
+ reply={json:{accounts:false,ai:false,user:null}};await page.getByRole('button',{name:'Retry opening this view'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ assert.equal(await page.locator('#account').isVisible(),false);await context.close();
+});
