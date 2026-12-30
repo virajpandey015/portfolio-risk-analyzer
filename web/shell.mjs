@@ -41,6 +41,22 @@ function loadWorkspaceStyles(){
   sheet.onload=resolve;sheet.onerror=()=>{workspaceStyles=null;sheet.remove();reject(new Error('Workspace styles could not load.'));};document.head.append(sheet);
  });
 }
+// Asked once per page load. A failed check is forgotten, so Retry asks again and nobody is let in by accident.
+let account;
+function checkAccount(){
+ return account??=fetch('/api/me',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async reply=>{
+  if(!reply.ok)throw Error();const me=await reply.json();
+  if(me.user){document.querySelector('#account-name').textContent=me.user.name||me.user.email;document.querySelector('#account').hidden=false;}
+  return me;
+ }).catch(()=>{account=null;throw Object.assign(Error(),{account:true});});
+}
+// Every open tab goes back to a fresh homepage, so nobody's work is left on a shared computer.
+const tabs=new BroadcastChannel('account'),leave=()=>location.replace('/');tabs.onmessage=leave;
+document.querySelector('#sign-out').onclick=async event=>{
+ const button=event.currentTarget,status=document.querySelector('#account-status');button.disabled=true;status.textContent='Signing out…';
+ try{if(!(await fetch('/api/account',{method:'POST',signal:AbortSignal.timeout(15000)})).ok)throw Error();tabs.postMessage('out');leave();}
+ catch{status.textContent='Sign-out did not work. You are still signed in. Check your connection and try again.';button.disabled=false;}
+};
 async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,target=resolveRoute(location.hash),focusOrigin=document.activeElement;
@@ -55,9 +71,10 @@ async function navigate(){
  const title=titleFor(section,route);
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=title;page.append(heading);
  document.title=title+' · Portfolio Lab';
- try{const [module]=await Promise.all([import(moduleFor(route)),loadWorkspaceStyles()]);if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ const view=import(moduleFor(route));view.catch(()=>{});
+ try{const [me]=await Promise.all([checkAccount(),loadWorkspaceStyles()]),locked=me.accounts&&!me.user;app.toggleAttribute('data-locked',locked);const module=await (locked?import('./account.mjs'):view);if(id!==ticket)return;const done=await module.render(route,page,{signal,section})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
  catch(e){
-  if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
+  if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent=e.account?'We can’t reach accounts right now. Anything open is still in this tab. Check your connection and retry.':'This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);
   if(section==='story'||id!==ticket||!buildRevision||typeof latest?.revision!=='string'||! /^[a-f0-9]{12}$/.test(latest.revision)||latest.revision===buildRevision)return;
   p.className='notice';p.setAttribute('role','status');p.textContent='This tab is using an earlier version of Portfolio Lab. Your work is still in this tab.';
