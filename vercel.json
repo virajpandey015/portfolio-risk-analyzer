@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "python3 -m pip install --target /tmp/portfolio-build -r requirements-build.txt",
+  "installCommand": "python3 -m pip install --target /tmp/portfolio-build -r requirements-build.txt && npm ci --omit=dev",
   "buildCommand": "PYTHONPATH=/tmp/portfolio-build python3 web/build.py",
   "outputDirectory": "dist",
   "headers": [
