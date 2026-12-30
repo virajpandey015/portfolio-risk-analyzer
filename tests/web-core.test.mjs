@@ -444,3 +444,43 @@ test('fictional story chapters reconcile savings, expenses, modeled changes and 
  const body={mode:'story',character:profile('rowan'),consent:true,story_id:maya.id,choices,reflection:'The required saving amount is uncertain after the repair. I would revisit the goal.'};
  assert.equal(validateBody(body).input[0].role,'user');assert.match(validateBody(body).input[0].content,/3370\.76/);assert.throws(()=>validateBody({...body,consent:false}));assert.throws(()=>validateBody({...body,story_id:'unknown'}));assert.throws(()=>validateBody({...body,choices:{plan:choices.plan}}));assert.throws(()=>validateBody({...body,reflection:'short'}));
 });
+
+test('paper fills use the quoted price and reconcile cash, average cost and total gain or loss',async()=>{
+ const {paperBook,trade,balance,canFill}=await import('../web/paper-book.mjs');
+ const now=1800000000,book=paperBook(),q={symbol:'ABC',currency:'USD',kind:'EQUITY',price:100,time:now-10,openTime:now-3600,closeTime:now+3600};
+ assert.equal(canFill({...q,time:now-1201},now),false);
+ assert.equal(canFill({...q,closeTime:now},now),false);
+ assert.equal(canFill({...q,currency:'CAD'},now),false);
+ assert.throws(()=>trade(book,'sell',q,1,now),/already hold/);
+ assert.throws(()=>trade(book,'buy',q,101,now),/available cash/);
+ assert.throws(()=>trade(book,'buy',q,1.5,now),/whole number/);
+ trade(book,'buy',q,10,now);
+ trade(book,'buy',{...q,price:120},10,now);
+ const mark={...q,price:125,time:now};
+ assert.deepEqual([balance(book,new Map([['ABC',mark]])).result,book.trades.length],[300,2]);
+ trade(book,'sell',mark,5,now);
+ const b=balance(book,new Map([['ABC',mark]]));
+ assert.deepEqual([b.total,b.cash,b.realized,b.unrealized,b.result,b.positions[0].average,b.positions[0].shares],
+  [10300,8425,75,225,300,110,15]);
+ trade(book,'sell',{...mark,price:80},15,now);
+ assert.deepEqual([balance(book,new Map()).result,balance(book,new Map()).unrealized,book.positions.size],[-375,0,0]);
+});
+
+test('stock snapshots use regular-session quotes and financials use annual rather than quarterly flows',async()=>{
+ const {stockSnapshot}=await import('../api/stock.mjs');
+ const {companyFinancials}=await import('../api/stock-financials.mjs');
+ const result={meta:{currency:'GBp',regularMarketPrice:10100,previousClose:10000,regularMarketTime:160,
+  regularMarketChangePercent:1,regularMarketDayLow:9900,fiftyTwoWeekHigh:11100,instrumentType:'EQUITY',
+  currentTradingPeriod:{regular:{start:100,end:220}},fulldayPrice:45000},
+  timestamp:[100,140,150],indicators:{quote:[{close:[10000,null,10050]}]}};
+ const q=stockSnapshot('ABC.L',result,'1d');
+ assert.deepEqual([q.price,q.previousClose,q.change,q.dayLow,q.yearHigh,q.currency,q.openTime],
+  [101,100,.01,99,111,'GBP',100]);
+ assert.deepEqual(q.points,[[100,100],[150,100.5],[160,101]]);
+ assert.deepEqual(stockSnapshot('ABC.L',result,'quote').points,[]);
+ const annual={start:'2024-10-01',end:'2025-09-30',filed:'2025-11-01',form:'10-K',val:1000};
+ const quarter={start:'2025-10-01',end:'2025-12-31',filed:'2026-01-30',form:'10-Q',val:275};
+ const data=companyFinancials({'us-gaap':{Revenues:{units:{USD:[annual,quarter]}},
+  Assets:{units:{USD:[{...quarter,start:undefined,val:5000}]}},EarningsPerShareDiluted:{units:{'USD/shares':[{...annual,val:7}]}}}});
+ assert.equal(data.revenue.value,1000);assert.equal(data.assets.value,5000);assert.equal(data.dilutedEPS.unit,'USD/shares');
+});
