@@ -148,7 +148,7 @@ activemq-data/
 *.sage.py
 
 # Environments
-.env
+.env*
 .envrc
 .venv
 env/
@@ -221,3 +221,4 @@ __marimo__/
 node_modules/
 test-results/
 .gstack/
+.vercel
