@@ -1,3 +1,5 @@
+import {quoteCurrency, yahooChart} from '../server/market-feed.mjs';
+
 // Return daily adjusted closes on each exchange's local trading date.
 const DAY = 86_400;
 function midnight(value) {
@@ -7,12 +9,9 @@ function midnight(value) {
 }
 
 async function history(ticker, start, end) {
-  const url = new URL("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(ticker));
   // Include adjacent UTC dates, then trim to the requested exchange dates.
-  url.search = new URLSearchParams({ period1: midnight(start) - DAY, period2: midnight(end) + DAY,
-    interval: "1d", includeAdjustedClose: "true" });
-  const response = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; PortfolioLab/1.0)" },
-    signal: AbortSignal.timeout(12000) });
+  const response = await yahooChart(ticker, {period1:midnight(start) - DAY, period2:midnight(end) + DAY,
+    interval:"1d", includeAdjustedClose:"true"});
   if (response.status === 404) throw new Error("No adjusted prices for " + ticker + ".");
   if (!response.ok) throw new Error("The price provider is unavailable. Try again or upload a CSV.");
   const result = (await response.json()).chart?.result?.[0];
@@ -21,10 +20,7 @@ async function history(ticker, start, end) {
   const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: result.meta.exchangeTimezoneName,
     year: "numeric", month: "2-digit", day: "2-digit" });
   // Some exchanges quote in minor currency units, for example UK pence.
-  const rawCurrency = result.meta?.currency;
-  const minor = { GBp: 'GBP', GBX: 'GBP', ZAc: 'ZAR', ZAX: 'ZAR', ILA: 'ILS' };
-  const currency = Object.hasOwn(minor,rawCurrency) ? minor[rawCurrency] : (/^[A-Z]{3}$/.test(rawCurrency || '') ? rawCurrency : null);
-  const scale = Object.hasOwn(minor, rawCurrency) ? 0.01 : 1;
+  const {currency,scale} = quoteCurrency(result.meta?.currency);
   const prices = {};
   for (const [index, seconds] of (result.timestamp || []).entries()) {
     const parts = Object.fromEntries(dateFormat.formatToParts(seconds * 1000).map(p => [p.type, p.value]));

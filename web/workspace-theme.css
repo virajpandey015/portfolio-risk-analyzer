@@ -284,3 +284,32 @@ body #app[data-section] .section-nav a:hover{background:none;color:var(--ink-str
 #app .account-box{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
 #app .account-box p{margin:0 0 8px;overflow-wrap:anywhere}
 #app[data-locked] :is(#study-controls,#import-guide){display:none}
+/* Stock research and paper trading */
+#app .stock-search{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+#app .stock-search label{flex:1 1 170px;margin:0;max-width:365px}
+#app .stock-search input{margin-bottom:0}
+#app .stock-toolbar .status:empty,#app #stock-trade-status:empty{display:none}
+#app .stock-toolbar .status{margin-bottom:0}
+#app .stock-held{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:14px;color:var(--muted);font-size:12px}
+#app .stock-held button{min-height:36px;padding:6px 11px}
+#app .stock-workbench{display:grid;gap:16px}
+#app .stock-paper{grid-template-columns:minmax(0,1fr) minmax(220px,.43fr);align-items:start}
+#app .stock-workbench>.panel{margin:0;min-width:0}
+#app .stock-market[hidden]+.stock-order{grid-column:1/-1}
+#app .stock-quote-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center}
+#app .stock-quote-head h2{margin:5px 0;font-size:clamp(22px,3vw,34px);overflow-wrap:anywhere}
+#app .stock-label{color:var(--accent);font-size:12px;font-weight:600;letter-spacing:.06em}
+#app .stock-price{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;font-variant-numeric:tabular-nums}
+#app .stock-price strong{font:600 clamp(21px,3vw,32px)/1.2 Inter,system-ui,sans-serif;color:var(--ink-strong)}
+#app .stock-positive{color:var(--jade)}
+#app .stock-quote-meta,#app .stock-trend{font-size:12px;line-height:1.5}
+#app .stock-facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));gap:9px}
+#app .stock-facts .metric{min-height:84px}
+#app .stock-facts .metric strong{font-size:clamp(16px,1.5vw,22px);overflow-wrap:anywhere}
+#app .stock-chart-title{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#app .stock-chart-title label{display:flex;align-items:center;gap:8px;margin:0}
+#app .stock-chart-title select{margin:0;width:auto}
+#app .stock-order button[type=submit]{width:100%}
+#app .stock-order label{display:block}
+@media(max-width:1000px){#app .stock-paper{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){#app .stock-search label{flex-basis:100%;max-width:none}#app .stock-facts{grid-template-columns:repeat(2,minmax(0,1fr))}#app .stock-chart-title{flex-wrap:wrap}}

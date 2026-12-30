@@ -1246,3 +1246,54 @@ test('an account outage lets nobody in and Retry recovers; accounts off changes 
  reply={json:{accounts:false,ai:false,user:null}};await page.getByRole('button',{name:'Retry opening this view'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  assert.equal(await page.locator('#account').isVisible(),false);await context.close();
 });
+test('stock research and paper trading share the selected ticker, show quote recency and reconcile live marks',async()=>{
+ const context=await browser.newContext({viewport:{width:1365,height:900},reducedMotion:'reduce'}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const epoch=1800000000;await page.clock.install({time:new Date(epoch*1000)});
+ let price=100,closed=false,failed=false,requests=0;
+ await page.route('**/api/stock?*',route=>{
+  requests++;
+  if(failed)return route.fulfill({status:502,json:{error:'Quote source unavailable.'}});
+  const {searchParams}=new URL(route.request().url()),symbol=searchParams.get('symbol'),range=searchParams.get('range');
+  return route.fulfill({json:{symbol,name:'Example Company',exchange:'Nasdaq',kind:'EQUITY',zone:'America/New_York',currency:'USD',
+   price,time:epoch+Math.floor((price-100)/10),change:.025,previousClose:97.5,openTime:epoch-3600,closeTime:closed?epoch-1:epoch+3600,
+   dayLow:96,dayHigh:123,yearLow:80,yearHigh:145,volume:450000,
+   points:range==='1mo'?[[epoch-86400*20,89],[epoch-86400,95],[epoch,price]]:[[epoch-900,97],[epoch-300,99],[epoch,price]]}});
+ });
+ await page.route('**/api/stock-financials?*',route=>route.fulfill({json:{cik:'0000001234',financials:{
+  revenue:{unit:'USD',value:1200000000,end:'2026-09-30'},income:{unit:'USD',value:98000000,end:'2026-09-30'}
+ }}}));
+ await page.goto(base+'/#/portfolio/import');await page.locator('#holdings-file').waitFor();
+ await notebookLink(page,'Stress scenarios');await page.locator('#page').getByRole('link',{name:'Stock research',exact:true}).click();await page.getByRole('heading',{name:'Stock research',exact:true}).waitFor();
+ assert.equal(requests,0);
+ await page.getByLabel('Ticker symbol').fill('abc');await page.getByRole('button',{name:'Look up stock'}).click();
+ await page.getByRole('heading',{name:'Example Company'}).waitFor();await page.getByText('Annual revenue · 2026-09-30',{exact:true}).waitFor();
+ assert.match(await page.locator('#stock-quote').innerText(),/Regular session open.*Quote as of.*Yahoo Finance/s);
+ const chartRequest=page.waitForResponse(r=>r.url().includes('range=1mo'));
+ await page.getByLabel('Chart range').selectOption('1mo');await chartRequest;
+ await page.getByText(/Daily prices · USD/).waitFor();await page.screenshot({path:results+'/stock-research.png'});
+ await page.getByRole('link',{name:'Practice trading this stock'}).click();await page.getByRole('heading',{name:'Practice account'}).waitFor();
+ assert.equal(await page.getByLabel('Ticker symbol').inputValue(),'ABC');
+ await page.getByLabel('Shares',{exact:true}).fill('10');await page.getByRole('button',{name:'Place practice order'}).click();
+ await page.getByText(/Bought 10 ABC at \$100.00/).waitFor();
+ price=120;await page.clock.fastForward(31000);
+ await page.waitForFunction(()=>document.querySelector('#stock-balance').textContent.includes('+$200.00'));
+ await page.getByLabel('Side',{exact:true}).selectOption('sell');await page.getByLabel('Shares',{exact:true}).fill('4');
+ await page.getByRole('button',{name:'Place practice order'}).click();await page.getByText(/Sold 4 ABC at \$120.00/).waitFor();
+ const totals=page.locator('#stock-balance');
+ for(const [label,value] of [['Total gain / loss','+$200.00'],['Realized gain / loss','+$80.00'],['Unrealized gain / loss','+$120.00']]){
+  assert.equal(await totals.locator('.metric').filter({has:page.getByText(label,{exact:true})}).locator('strong').innerText(),value);
+ }
+ failed=true;await page.getByRole('button',{name:'Refresh quotes'}).click();await page.getByText(/Showing the last available quote/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Place practice order'}).isDisabled(),true);
+ assert.match(await totals.innerText(),/\+\$200.00/);
+ failed=false;closed=true;await page.getByRole('button',{name:'Refresh quotes'}).click();await page.getByText(/Regular session closed · Quote as of/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Place practice order'}).isDisabled(),true);
+ await notebookLink(page,'Upload holdings');await page.locator('#holdings-file').waitFor();
+ const before=requests;await page.clock.fastForward(31000);assert.equal(requests,before);
+ await notebookLink(page,'Paper trading');await page.getByRole('heading',{name:'Practice account'}).waitFor();assert.match(await totals.innerText(),/\+\$200.00/);
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Light mode',exact:true}).click();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.screenshot({path:results+'/paper-trading-mobile.png',fullPage:true});
+ assert.deepEqual(errors,[]);await context.close();
+});

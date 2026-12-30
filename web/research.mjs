@@ -649,12 +649,15 @@ export async function render(route,root,{signal:externalSignal}={}){
   return ()=>{if(routeSignal===signal){activeCleanup();activeCleanup=()=>{};}else dispose();};
  }
  if(route==='import'){root.innerHTML=pageHeader(route);return finish(await importer(root,signal));}
- if(activeSection==='portfolio'&&!state.study){root.innerHTML=pageHeader(route)+'<section class="panel portfolio-empty"><h2>Upload holdings to start your analysis</h2><p>Review a current positions export or paste a table, then calculate risk for your own investments. To explore the sample portfolio, switch to Understanding.</p><div class="inline-actions"><a class="btn" href="#/portfolio/import">Upload holdings</a><a class="btn quiet" href="#/understanding/overview">Explore the sample</a></div></section>';$('#study-controls').innerHTML='';return;}
+ const stockTools=activeSection==='portfolio'&&route==='stress'?
+  '<section class="learning-banner"><div><h2>Stock tools</h2><p>Look up a company or practice trading with a separate simulated account.</p></div><div class="inline-actions"><a class="btn quiet" href="#/portfolio/stock">Stock research</a><a class="btn quiet" href="#/portfolio/paper">Paper trading</a></div></section>':'';
+
+ if(activeSection==='portfolio'&&!state.study){root.innerHTML=pageHeader(route)+'<section class="panel portfolio-empty"><h2>Upload holdings to start your analysis</h2><p>Review a current positions export or paste a table, then calculate risk for your own investments. To explore the sample portfolio, switch to Understanding.</p><div class="inline-actions"><a class="btn" href="#/portfolio/import">Upload holdings</a><a class="btn quiet" href="#/understanding/overview">Explore the sample</a></div></section>'+stockTools;$('#study-controls').innerHTML='';return;}
  if(activeSection==='understanding')await ensureStudy();
  const stress=route==='stress'?(await import('./stress-view.mjs')).renderStress:null;
  if(signal?.aborted||version!==renderVersion)return;
 
- try{const a=analysisFor(state.study);root.innerHTML=pageHeader(route)+sourceLine(a);$('#study-controls').innerHTML=studyControls(a);
+ try{const a=analysisFor(state.study);root.innerHTML=pageHeader(route)+sourceLine(a)+stockTools;$('#study-controls').innerHTML=studyControls(a);
  const unmatched=state.study.coverage?.some(row=>row.inside>0);
  if(unmatched&&route!=='data')root.insertAdjacentHTML('beforeend','<p class="notice">Some price dates inside the shared range were missing from one or more sources. <a href="#/data">See the price alignment</a>.</p>');
  const diagnostics=priceDiagnostics(a);if(diagnostics.largeMoveCount&&route!=='data')root.insertAdjacentHTML('beforeend','<p class="notice">Observed '+diagnostics.largeMoveCount+' asset price move'+(diagnostics.largeMoveCount===1?'':'s')+' larger than 50% in magnitude. <a href="#/data">Review data checks</a> before interpreting risk.</p>');
