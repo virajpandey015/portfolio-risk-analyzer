@@ -23,17 +23,18 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));
  // The test below blocks something on purpose, and browsers may report it late.
- const surprises=blocked.filter(report=>!/injected|frame-ancestors/.test(report));if(surprises.length)announce(browserName+' blocked: '+surprises.join('\n'));assert.deepEqual(surprises,[]);
+ const surprises=blocked.filter(report=>!/injected/.test(report));if(surprises.length)announce(browserName+' blocked: '+surprises.join('\n'));assert.deepEqual(surprises,[]);
 });
 
 // GitHub shows these lines to everyone, while its full logs need a sign-in.
 const announce=text=>{if(process.env.GITHUB_ACTIONS)console.log('\n::error::'+text.slice(0,3000).replaceAll('%','%25').replaceAll('\n','%0A'));};
 afterEach(t=>{if(t.error)announce(browserName+': '+t.name+'\n'+(t.error.cause?.stack??t.error.stack));});
 test('the protection headers block injected scripts',async()=>{
- const context=await browser.newContext(),page=await context.newPage(),address=base+'/?injected';await page.goto(address);
+ const context=await browser.newContext(),page=await context.newPage(),reply=await page.goto(base+'/?injected');
+ // Asking a browser about a frame it refused can hang, so check the rule itself.
+ assert.match(reply.headers()['content-security-policy'],/frame-ancestors 'none'/);assert.equal(reply.headers()['x-frame-options'],'DENY');
  await page.evaluate(()=>{const script=document.createElement('script');script.textContent='window.injected=true';document.body.append(script);});assert.equal(await page.evaluate(()=>window.injected),undefined);
  for(let i=0;!blocked.length&&i<50;i++)await page.waitForTimeout(100);assert.ok(blocked.some(report=>/script-src/.test(report)),'blocked scripts are reported');
- const frame=await context.newPage();await frame.setContent('<iframe src="'+address+'"></iframe>');await frame.waitForTimeout(300);assert.equal(await frame.frames()[1]?.locator('#home').count().catch(()=>0)??0,0,'no other site can show this one in a frame');
  await context.close();
 });
 async function openSidebar(page){
