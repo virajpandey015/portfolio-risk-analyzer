@@ -1,28 +1,14 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {PGlite} from '@electric-sql/pglite';
-// The parts of a Supabase project the setup file relies on, including its generous default grants.
-const supabase=`
-create role anon nologin;create role authenticated nologin;
-create schema auth;grant usage on schema auth,public to anon,authenticated;
-create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,created_at timestamptz default now(),last_sign_in_at timestamptz);
-create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-alter default privileges in schema public grant all on tables to anon,authenticated;
-alter default privileges in schema public grant all on sequences to anon,authenticated;
-alter default privileges in schema public grant all on functions to anon,authenticated;`;
+import {openDatabase,runAs} from './accounts-database.mjs';
 const A=randomUUID(),B=randomUUID();let db;
 before(async()=>{
- db=new PGlite();await db.exec(supabase);await db.exec(await readFile('database/sign-in-schema.sql','utf8'));
+ db=await openDatabase();
  await db.query(`insert into auth.users(id,email,raw_user_meta_data) values($1,'a@example.com','{"full_name":"Customer A"}'),($2,'b@example.com','{"name":"Customer B"}')`,[A,B]);
 });
 after(()=>db?.close());
-// Runs one statement exactly as the public API would for this customer (null means signed out).
-const as=(user,sql,values=[])=>db.transaction(async tx=>{
- await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[user??'']);
- await tx.exec('set local role '+(user?'authenticated':'anon'));return tx.query(sql,values);
-});
+const as=(...query)=>runAs(db,...query);
 const create=(user,item={})=>{
  const row={id:randomUUID(),kind:'study',name:'My study',content:{notes:'private'},...item};
  if(row.kind==='study'&&!('prices' in row))row.prices={columns:['SPY']};
