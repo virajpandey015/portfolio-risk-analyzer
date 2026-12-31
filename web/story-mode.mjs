@@ -3,6 +3,7 @@ import {stories,storyById,exposures,goalMath,revisions,chapters,evaluateStory,st
 import {profile} from './characters.mjs';
 import {ask,connected} from './coach-client.mjs';
 import {$,esc,pct,money,table,chart,download,errorBox,richText} from './ui.mjs';
+import {slideIn} from './slide.mjs';
 
 let styles=null;
 function loadStyles(){
@@ -43,15 +44,19 @@ function journey(stage){return '<div class="story-journey"><ol>'+chapterNames.ma
 function modelOptions(selected){return '<fieldset><legend>Choose a hypothetical model</legend><div class="story-choices">'+exposures.map(item=>radio('exposure',item.value,item.label,item.detail,selected)).join('')+'</div></fieldset>';}
 function monthlyInput(story,value){return '<label class="story-monthly">Monthly savings ($)<input name="monthly" type="number" min="0" max="'+story.budget+'" step="0.01" value="'+esc(value)+'" required><small>Available budget · up to '+briefMoney(story.budget)+' per month.</small></label>';}
 function brief(story,result){return '<section class="story-brief"><div><span class="story-person">'+esc(story.person)+'</span><h2>'+esc(story.title)+'</h2><p>'+esc(story.description)+'</p></div><div class="story-stats">'+smallStat('Starting savings',briefMoney(story.start))+smallStat('Target',briefMoney(result.target))+smallStat('Deadline',result.deadline+' months')+'</div></section>';}
+// Safari's engine can leave a focused heading off screen, so scroll to it as well.
+function showHeading(box){const title=$('h2',box);title.tabIndex=-1;title.focus();title.scrollIntoView({block:'center'});}
 function chapter(root,context,story,attempt,signal){
- let disposeFeedback=()=>{};
+ let disposeFeedback=()=>{},shownStage=stageOf(attempt);
  const rerender=(focus=false)=>{
   disposeFeedback();disposeFeedback=()=>{};
   if(signal?.aborted)return;
   const stage=stageOf(attempt),result=evaluateStory(story,attempt.choices),math=goalMath(story),draft=attempt.draft;
   root.innerHTML=heading(stage===3?'Story debrief':'Current story',stage===3?'Reflect on the decisions and what the numbers can tell you.':'A fictional financial goal, three choices and an ending shaped by your plan.')+brief(story,result)+journey(stage)+'<div id="story-chapter"></div><div class="story-bottom">'+storyLink('Browse stories','#/story/stories')+storyLink('Open journal','#/story/journal')+'</div>';
   bindMotion(root);const box=$('#story-chapter',root);
-  if(stage===3){disposeFeedback=debrief(box,story,attempt,signal,()=>{attempt.pending?.abort();attempt=context.attempts[story.id]=newAttempt();rerender(true);});if(focus){const title=$('h2',box);title.tabIndex=-1;title.focus();}return;}
+  // The next chapter arrives from the right; replaying goes back to the start, from the left.
+  slideIn(box,stage-shownStage);shownStage=stage;
+  if(stage===3){disposeFeedback=debrief(box,story,attempt,signal,()=>{attempt.pending?.abort();attempt=context.attempts[story.id]=newAttempt();rerender(true);});if(focus)showHeading(box);return;}
   const defaultMonthly=stage===0?story.budget:attempt.choices.plan.monthly;
   const saving=draft.monthly??defaultMonthly,exposure=draft.exposure??(stage===0?0:attempt.choices.plan?.exposure??0);
   let intro='',fields='';
@@ -71,7 +76,7 @@ function chapter(root,context,story,attempt,signal){
   function read(){const fd=new FormData(form),value={};if(fd.has('monthly'))value.monthly=fd.get('monthly')===''?'':Number(fd.get('monthly'));if(fd.has('exposure'))value.exposure=Number(fd.get('exposure'));if(fd.has('revision'))value.revision=fd.get('revision');return value;}
   form.oninput=()=>{attempt.draft=read();};
   form.onsubmit=event=>{event.preventDefault();try{const key=['plan','event','finish'][stage],choices={...attempt.choices,[key]:read()};evaluateStory(story,choices);attempt.choices=choices;attempt.draft={};rerender(true);}catch(error){errorBox($('#story-choice-status',box),error);}};
-  if(focus){const title=$('h2',box);title.tabIndex=-1;title.focus();}
+  if(focus)showHeading(box);
  };
  rerender();return ()=>disposeFeedback();
 }

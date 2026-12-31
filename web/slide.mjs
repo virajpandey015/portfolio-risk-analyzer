@@ -26,3 +26,5 @@ export function glide(items,key,change){
   if(!a||x||y)gliding.set(el,el.animate(a?{transform:['translate('+x+'px,'+y+'px)','none']}:{opacity:[0,1]},{duration:200,easing}));
  }
 }
+// A card that was just revealed swings round from edge-on to its new face.
+export function turnOver(card){if(!still())card.animate({transform:['perspective(800px) rotateY(90deg)','none']},{duration:200,easing});}

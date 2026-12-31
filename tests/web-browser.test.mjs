@@ -264,6 +264,30 @@ test('evidence findings glide, stay open, and a removed one leaves an Undo in it
  }
 });
 
+test('story chapters arrive from the right and only freshly picked company cards turn over',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:390,height:800},reducedMotion}),page=await context.newPage(),errors=[],moves=reducedMotion==='no-preference';page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  // Clicks, then lists which elements started moving and their first frame.
+  const act=selector=>page.evaluate(async selector=>{document.querySelector(selector).click();return document.getAnimations().filter(a=>a.effect.target.matches?.('#story-chapter,.company-card,#game-body > .grid > .panel')&&a.effect.getKeyframes()[0].transform).map(a=>[a.effect.target.id||a.effect.target.dataset.card||'panel',a.effect.getKeyframes()[0].transform]);},selector);
+  await page.goto(base+'/#/story/stories');await page.locator('[data-story]').first().click();await page.locator('#story-choice-form').waitFor();
+  const next='#story-choice-form .story-actions button',sideways=()=>page.evaluate(()=>document.documentElement.scrollWidth);
+  assert.deepEqual(await act(next),moves?[['story-chapter','translateX(16px)']]:[]);assert.equal(await sideways(),390);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/^Chapter 2/);
+  // Every new heading must land on screen, which Safari's engine does not do by itself.
+  const headingSeen=async()=>{await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>{const r=document.activeElement.getBoundingClientRect();return document.activeElement.matches('h2')&&r.top>=0&&r.bottom<=innerHeight;}),true);};
+  for(const name of ['Chapter 3 · The final stretch','How the story ended']){await headingSeen();await page.locator(next).focus();await page.keyboard.press('Enter');await page.getByRole('heading',{name}).waitFor();}
+  await headingSeen();
+  assert.deepEqual(await act('#story-restart'),moves?[['story-chapter','translateX(-16px)']]:[]);
+  await page.goto(base+'/#/understanding/game');await page.locator('.company-card').first().waitFor();const turn='perspective(800px) rotateY(90deg)';
+  assert.deepEqual(await act('[data-card="4"]'),moves?[['4',turn]]:[]);await page.waitForTimeout(300);
+  assert.deepEqual(await act('[data-card="7"]'),moves?[['7',turn]]:[]);assert.equal(await sideways(),390);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.card),'8','focus moves to the neighbouring card');
+  assert.deepEqual(await act('#surprise'),moves?[['panel',turn]]:[]);assert.equal(await page.locator('#game-body > .grid > .panel').count(),3);
+  assert.equal(await page.evaluate(()=>document.activeElement===document.querySelectorAll('#game-body h3')[2]),true,'then to the company just revealed');
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
 test('shock and rebalancing figures roll to new results while their real text changes once',async()=>{
  for(const reducedMotion of ['no-preference','reduce']){
   const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
