@@ -14,3 +14,15 @@ export function slideIn(panel,step){
  const x=16*Math.sign(step)*(getComputedStyle(panel).direction==='rtl'?-1:1);
  panel.animate({opacity:[0,1],transform:['translateX('+x+'px)','none']},{duration:180,easing});
 }
+// Runs change, which may reorder, add, drop or rebuild a list, then moves each item from where it was on screen to its new place. New items fade in.
+// items() returns the current elements and key(el) says which old item an element stands for.
+const gliding=new WeakMap();
+export function glide(items,key,change){
+ const was=new Map(items().map(el=>[key(el),el.getBoundingClientRect()]));
+ change();const now=items();now.forEach(el=>gliding.get(el)?.cancel());
+ if(still()||!was.size)return;
+ for(const el of now){
+  const a=was.get(key(el)),b=el.getBoundingClientRect(),x=a?a.left-b.left:0,y=a?a.top-b.top:0;
+  if(!a||x||y)gliding.set(el,el.animate(a?{transform:['translate('+x+'px,'+y+'px)','none']}:{opacity:[0,1]},{duration:200,easing}));
+ }
+}

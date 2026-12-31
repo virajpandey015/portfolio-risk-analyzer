@@ -233,6 +233,37 @@ test('selected markers slide from the last item, redirect mid-way, and Risk Dete
  }
 });
 
+test('evidence findings glide, stay open, and a removed one leaves an Undo in its place for six seconds',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:390,height:800},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{const real=window.setTimeout;window.setTimeout=(run,ms,...rest)=>ms===6000?(window.expire=run,0):real(run,ms,...rest);});
+  await page.goto(base+'/#/understanding/detective');
+  for(const n of ['0','1','2']){await page.locator('#case').selectOption(n);await page.locator('#case-note').fill('Note '+n);await page.locator('#save-case').click();}
+  await page.locator('[data-tab=evidence]').click();const entry=n=>page.locator('#evidence-list > details').filter({hasText:'Note '+n}),row=page.locator('.undo-row');
+  await entry(1).locator('> summary').click();await entry(2).locator('> summary').click();await page.waitForTimeout(350);
+  // Runs a click and reads how many items the list set moving, and where the last finding was drawn before and just after.
+  const act=selector=>page.evaluate(selector=>{
+   const last=()=>[...document.querySelectorAll('#evidence-list > details')].at(-1).getBoundingClientRect().top,before=last();document.querySelector(selector).click();
+   return {before,after:last(),moving:document.getAnimations().filter(a=>a.effect.target?.closest?.('#evidence-list')&&a.effect.getKeyframes().some(k=>k.transform||k.opacity)).length};
+  },selector);
+  const settle=()=>page.waitForTimeout(350),names=()=>page.locator('#evidence-list > *').evaluateAll(els=>els.map(el=>el.className||el.querySelector('.finding-note').textContent));
+  const removed=await act('#evidence-list > details:nth-child(2) > .inline-actions button:last-child');
+  if(reducedMotion==='reduce')assert.equal(removed.moving,0);else{assert.ok(removed.moving>0);assert.ok(Math.abs(removed.after-removed.before)<2,'the next finding starts where it was '+JSON.stringify(removed));}
+  assert.deepEqual(await names(),['Note 0','undo-row','Note 2']);assert.equal(await entry(2).evaluate(el=>el.open),true,'other open findings stay open');
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Undo');await settle();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await page.keyboard.press('Enter');await settle();assert.deepEqual(await names(),['Note 0','Note 1','Note 2']);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/^2\. drawdown case/);
+  // An expired timer from the undone removal does nothing; a live one closes the row, keeps focus, and leaves the lasting Undo.
+  await page.evaluate(()=>window.expire());assert.deepEqual(await names(),['Note 0','Note 1','Note 2']);
+  await act('#evidence-list > details:nth-child(1) > .inline-actions button:last-child');await settle();assert.deepEqual(await names(),['undo-row','Note 1','Note 2']);
+  await page.evaluate(()=>window.expire());await settle();assert.equal(await row.count(),0);assert.equal(await page.evaluate(()=>document.activeElement.id),'undo-evidence');
+  await page.locator('#evidence-search').fill('Note 2');await settle();assert.deepEqual(await names(),['Note 2']);
+  await page.locator('#evidence-search').fill('');await page.locator('#undo-evidence').click();await settle();assert.deepEqual(await names(),['Note 0','Note 1','Note 2']);
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
 test('shock and rebalancing figures roll to new results while their real text changes once',async()=>{
  for(const reducedMotion of ['no-preference','reduce']){
   const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -1049,7 +1080,14 @@ test('portfolio-first navigation reads a compressed Excel export, reviews cash a
  await page.getByRole('link',{name:'Explore stress scenarios',exact:true}).click();await page.getByRole('heading',{name:'Try a price shock'}).waitFor();assert.equal(await page.getByLabel('Allocation basis').inputValue(),'start');assert.equal(await page.locator('#shocks [name=shock0]').inputValue(),'-30');assert.match(await page.locator('#shock-result').innerText(),/−27\.00%/);
  await page.getByRole('button',{name:'Market −20%',exact:true}).click();assert.match(await page.locator('#shock-result').innerText(),/−18\.00%/);
  await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(await page.getByLabel('Market decline').inputValue(),'30');
- await page.getByLabel('Rank holdings').selectOption('risk');await openDetails(page,'.risk-all-holdings');
+ // This portfolio ranks alike both ways, so start from shuffled rows to make the redraw move them.
+ const ranked=await page.getByLabel('Rank holdings').evaluate(select=>{
+  const list=document.querySelector('.exposure-list');list.append(list.firstChild);
+  const rows=()=>[...document.querySelectorAll('.exposure-row')].map(row=>[row.firstChild.textContent,Math.round(row.getBoundingClientRect().top)]),before=new Map(rows()),order=[...before.keys()].join();
+  select.value='risk';select.dispatchEvent(new Event('change',{bubbles:true}));const after=rows();return {reordered:after.map(r=>r[0]).join()!==order,jumped:after.filter(([name,top])=>before.has(name)&&Math.abs(before.get(name)-top)>1)};
+ });
+ assert.ok(ranked.reordered,'the redraw puts the rows back in order');assert.deepEqual(ranked.jumped,[],'each holding starts from its old place');
+ await openDetails(page,'.risk-all-holdings');
  const applied=await page.locator('#risk-holdings-table tbody tr').evaluateAll(rows=>Object.fromEntries(rows.map(row=>[row.cells[0].textContent,row.cells[3].textContent])));
  const order=Object.values(applied).map(value=>value==='—'?0:Math.abs(Number(value.replace('−','-').replace('%',''))));assert.deepEqual(order,[...order].sort((a,b)=>b-a));
  await page.getByRole('link',{name:'Explore detailed allocation risk'}).click();await page.getByRole('heading',{name:'Capital and risk are different questions'}).waitFor();

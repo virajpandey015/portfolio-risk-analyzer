@@ -230,6 +230,8 @@ body #app[data-section] .section-nav a[aria-current=page]{background:none;color:
 /* A rolling figure: the real text stays in place, unseen, while roll.mjs draws the moving number over it. */
 #app [data-roll]{position:relative;-webkit-text-fill-color:transparent}
 #app [data-roll]::after{content:attr(data-roll);content:attr(data-roll) / "";position:absolute;inset:0;-webkit-text-fill-color:currentcolor}
+/* Stands in for a removed finding for six seconds. */
+#app .undo-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;color:var(--muted)}#app .undo-row button{margin:0}
 /* Selected markers. slide.mjs moves them from the last item to the new one. */
 #app :is(.main-sections a,.section-nav a,[data-tab]){position:relative}
 #app :is(.main-sections a,.section-nav a,[data-tab])::after{content:"";position:absolute;inset:auto -1px -1px;border:0 solid var(--ink-strong);border-bottom-width:2px;transform-origin:0 0;opacity:0;pointer-events:none}

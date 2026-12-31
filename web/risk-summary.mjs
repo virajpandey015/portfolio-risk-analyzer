@@ -4,6 +4,7 @@ import {appliedRiskFor} from './workspaces.mjs';
 import {state} from './state.mjs';
 import {$,esc,money,pct,num,table} from './ui.mjs';
 import {rolling} from './roll.mjs';
+import {glide} from './slide.mjs';
 
 // Measure the applied allocation, rather than mistaking a historical buy-and-hold path's drift for today's holdings.
 export function riskSnapshot(analysis){
@@ -35,7 +36,8 @@ export function mountRiskSummary(root,analysis,study){
   const score=row=>rank.value==='risk'?Math.abs(row.share??0):row.weight;
   const ranked=[...weights].sort((a,b)=>score(b)-score(a)||b.weight-a.weight),visible=ranked.slice(0,5);
   if(ranked.length>5){const other=ranked.slice(5);visible.push({name:'Other '+other.length+' holdings',weight:sum(other.map(row=>row.weight)),share:other.every(row=>Number.isFinite(row.share))?sum(other.map(row=>row.share)):null});}
-  $('.exposure-list',root).innerHTML=rows(visible);
+  const list=$('.exposure-list',root);
+  glide(()=>[...list.children],row=>row.firstChild.textContent,()=>{list.innerHTML=rows(visible);});
   $('#risk-holdings-table',root).innerHTML=table(['Holding','Applied weight','Applied value','Estimated risk share','Asset annual volatility','Asset max drawdown'],ranked.map(row=>[row.name,pct(row.weight,2),money(study.capital*row.weight,study.currency,2),pct(row.share,2),pct(row.volatility,2),pct(row.drawdown,2)]));
  }
  rank.onchange=drawHoldings;drawHoldings();
