@@ -54,6 +54,17 @@ test('a study is created, listed, opened in two parts, saved, renamed and delete
  assert.equal((await call(A,'DELETE',{id:one.id})).status,200);assert.deepEqual((await call(A,'GET')).items,[]);
  assert.equal((await call(A,'GET',{id:one.id})).code,'gone');assert.equal((await call(A,'PATCH',{id:one.id,version:3,name:'x'})).code,'gone');
 });
+test('stories arrive whole, rounds are listed with studies, and each story has one copy',async()=>{
+ const story={id:randomUUID(),kind:'story',story_id:'tuition',name:'The tuition deadline',content:{choices:{},reflection:'mine'}},round={id:randomUUID(),kind:'game',name:'Round',content:{draft:'plan'}},one=study();
+ for(const item of [story,round,one])assert.equal((await call(A,'POST',item)).status,200);
+ const {items:stories}=await call(A,'GET',{kind:'story'});assert.deepEqual(stories.map(row=>[row.id,row.content]),[[story.id,story.content]]);
+ const {items:others}=await call(A,'GET');assert.deepEqual(others.map(row=>row.kind).sort(),['game','study']);assert.ok(others.every(row=>!('content' in row)));
+ assert.deepEqual((await call(A,'GET',{id:round.id})).content,round.content);assert.equal((await call(A,'PATCH',{id:round.id,version:1,name:'Round',content:{draft:'longer'}})).version,2);
+ assert.equal((await call(A,'POST',{...story,content:{choices:{},reflection:'other tab'}})).code,'clash');assert.equal((await call(A,'POST',story)).status,200,'repeating the same save is fine');
+ assert.deepEqual((await call(B,'GET',{kind:'story'})).items,[]);
+ for(const bad of [{...story,story_id:undefined},{...round,story_id:'tuition'},{...round,prices:{columns:[]}},{...round,kind:'chat'},{...one,prices:undefined}])assert.equal((await call(A,'POST',{...bad,id:randomUUID()})).code,'invalid');
+ assert.equal((await call(A,'GET',{kind:'chat'})).code,'invalid');
+});
 test('the most recently saved study is listed first',async()=>{
  const first=study(),second=study();await call(A,'POST',first);await call(A,'POST',second);assert.equal((await call(A,'GET')).items[0].id,second.id);
  await call(A,'PATCH',{id:first.id,version:1,name:'Newer'});assert.equal((await call(A,'GET')).items[0].id,first.id);

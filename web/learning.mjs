@@ -1,4 +1,4 @@
-import {state} from './state.mjs';
+import {keep,state} from './state.mjs';
 import {characters,depths,styles,profile,deal,pick,submit} from './characters.mjs';
 import {$,esc,table,download,errorBox,richText} from './ui.mjs';
 import {mountStudyGuide} from './study-guide.mjs';
@@ -88,6 +88,12 @@ async function studio(root,signal){
  toggle();
  return ()=>window.removeEventListener('portfolio-chat-update',refresh);
 }
+// Rounds are saved only when someone presses the button.
+async function saveRound(game,button,status){
+ button.disabled=true;status.className='status';status.textContent='Saving…';
+ const saved=await keep.game(game);button.disabled=false;
+ status.textContent=saved?'Saved at '+new Date().toLocaleTimeString(undefined,{timeStyle:'short'})+'. Save again to keep later changes.':'Not saved yet. The message at the top of the page says why.';
+}
 async function gameView(root,signal){
  state.game??=deal();const game=state.game;choices(root,()=>render('game',root));
  root.insertAdjacentHTML('beforeend','<p class="muted">An imaginary $10,000 learning round. Broad company labels are research prompts, not current financial facts, prices or recommendations.</p><div id="game-body"></div>');const box=$('#game-body',root);
@@ -100,12 +106,12 @@ async function gameView(root,signal){
  const total=()=>$('#allocation-total',round).textContent=game.allocations.some(value=>value===null)?'Enter all four allocations.':'Allocated: '+game.allocations.reduce((a,b)=>a+b,0).toFixed(1)+'% of the imaginary $10,000.';
  round.querySelectorAll('[data-allocation]').forEach(input=>input.oninput=()=>{game.allocations[Number(input.dataset.allocation)]=input.value===''?null:Number(input.value);total();});total();
  const tick=()=>{if(!round.isConnected)return;const left=Math.min(900,Math.max(0,Math.ceil((game.deadline-Date.now())/1000)));$('#timer',round).textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');$('#timer-status',round).textContent=left?'':'Time is up. Submission will be marked overtime practice.';};tick();const timer=setInterval(tick,1000);
- $('#save-draft',round).onclick=()=>$('#game-error',round).textContent='Draft saved in this tab. Download it before refreshing.';
+ $('#save-draft',round).onclick=event=>{const status=$('#game-error',round);if(keep.game)saveRound(game,event.currentTarget,status);else status.textContent='Draft saved in this tab. Download it before refreshing.';};
  $('#download-draft',round).onclick=()=>download('portfolio_game_draft.txt',game.draft,'text/plain');
  $('#plan-form',round).onsubmit=e=>{e.preventDefault();try{game.draft=plan.value;submit(game);clearInterval(timer);render('game',root);}catch(error){errorBox($('#game-error',round),error);}};return ()=>clearInterval(timer);
  }
  const submission=game.submission;
- round.innerHTML='<section class="panel"><span class="pill">'+(submission.on_time?'Plan locked · within 15 minutes':'Plan locked · overtime practice')+'</span><p>Elapsed: '+Math.floor(submission.elapsed_seconds/60)+'m '+submission.elapsed_seconds%60+'s</p><details open><summary>Read your submitted plan</summary><p id="submitted-plan" style="white-space:pre-wrap"></p>'+table(['Company / cash','Allocation'],Object.entries(submission.allocation_percent).map(([name,v])=>[name,v.toFixed(1)+'%']))+'</details><p class="notice" id="game-connection">Checking the AI connection…</p><label class="check"><input id="game-consent" type="checkbox"'+(game.consent?' checked':'')+'>Send this locked plan and its company cards to OpenAI for feedback</label><button id="review-plan" disabled>Ask '+esc(persona().name)+' to review</button><p class="status" id="review-status" role="status"></p><div id="review"></div><div class="inline-actions"><button class="quiet" id="download-round">Download this round</button><button class="quiet" id="new-round">Deal a new round</button></div><p class="muted">A new deal replaces the current round. Download first to keep it. Feedback reviews reasoning and missing evidence, not predicted performance.</p></section>';
+ round.innerHTML='<section class="panel"><span class="pill">'+(submission.on_time?'Plan locked · within 15 minutes':'Plan locked · overtime practice')+'</span><p>Elapsed: '+Math.floor(submission.elapsed_seconds/60)+'m '+submission.elapsed_seconds%60+'s</p><details open><summary>Read your submitted plan</summary><p id="submitted-plan" style="white-space:pre-wrap"></p>'+table(['Company / cash','Allocation'],Object.entries(submission.allocation_percent).map(([name,v])=>[name,v.toFixed(1)+'%']))+'</details><p class="notice" id="game-connection">Checking the AI connection…</p><label class="check"><input id="game-consent" type="checkbox"'+(game.consent?' checked':'')+'>Send this locked plan and its company cards to OpenAI for feedback</label><button id="review-plan" disabled>Ask '+esc(persona().name)+' to review</button><p class="status" id="review-status" role="status"></p><div id="review"></div><div class="inline-actions">'+(keep.game?'<button class="quiet" id="save-round">Save this round</button>':'')+'<button class="quiet" id="download-round">Download this round</button><button class="quiet" id="new-round">Deal a new round</button></div><p id="save-round-status" role="status"></p><p class="muted">A new deal replaces the current round. '+(keep.game?'Save it first to keep it. Saved rounds are listed under <a href="#/portfolio/saved">Saved studies</a>.':'Download first to keep it.')+' Feedback reviews reasoning and missing evidence, not predicted performance.</p></section>';
  round.insertAdjacentHTML('beforeend','<div id="game-practice"></div>');
  mountRoundPractice($('#game-practice',round),game);
  $('#submitted-plan',round).textContent=submission.plan;const consent=$('#game-consent',round),review=$('#review-plan',round),reviewStatus=$('#review-status',round);let enabled=false;
@@ -122,6 +128,7 @@ async function gameView(root,signal){
   catch(error){if(!request.signal.aborted)game.reviewError=error;}
   finally{if(game.pending===request){game.pending=null;window.dispatchEvent(new CustomEvent('portfolio-game-update',{detail:game.id}));}}
  };
+ if(keep.game)$('#save-round',round).onclick=event=>saveRound(game,event.currentTarget,$('#save-round-status',round));
  $('#download-round',round).onclick=()=>download('portfolio_card_round.json',JSON.stringify({submission,feedback:game.feedback,practice:game.practice},null,2));
  $('#new-round',round).onclick=()=>{game.pending?.abort();state.game=deal();render('game',root);};const refresh=event=>{if(signal?.aborted||event.detail!==game.id)return;show();showStatus();toggle();};window.addEventListener('portfolio-game-update',refresh);show();showStatus();enabled=await connected();if(signal?.aborted){window.removeEventListener('portfolio-game-update',refresh);return;}$('#game-connection',round).textContent=enabled?'AI review is available after you consent.':'Live AI review is currently unavailable. The practice scenarios below use your locked allocation.';toggle();return ()=>window.removeEventListener('portfolio-game-update',refresh);
 }

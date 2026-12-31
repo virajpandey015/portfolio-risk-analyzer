@@ -22,7 +22,7 @@ export async function answer(db,user,req,body){
  const url=new URL(req.url,'http://x'),values=[],put=value=>'$'+values.push(value!==null&&typeof value==='object'?JSON.stringify(value):value);
  // Supabase writes a renamed JSON field as name:column->>key.
  const columns=(url.searchParams.get('select')||'*').replace(/(\w+):(\w+)->>(\w+)/g,"$2->>'$3' as $1"),order=url.searchParams.get('order');
- const where=[...url.searchParams].filter(([,value])=>value.startsWith('eq.')).map(([key,value])=>key+'='+put(value.slice(3))).join(' and ')||'true';
+ const where=[...url.searchParams].filter(([,value])=>/^(eq|in)\./.test(value)).map(([key,value])=>value.startsWith('eq.')?key+'='+put(value.slice(3)):key+' in ('+value.slice(4,-1).split(',').map(put)+')').join(' and ')||'true';
  const fields=body?Object.keys(JSON.parse(body)):[],given=body?Object.values(JSON.parse(body)):[];
  const sql={GET:()=>`select ${columns} from saved_items where ${where}`+(order?' order by '+order.replace('.',' '):''),
   POST:()=>`insert into saved_items(${fields}) values(${given.map(put)}) returning ${columns}`,

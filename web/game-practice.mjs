@@ -25,7 +25,8 @@ export function mountRoundPractice(root,game){
  const submission=game.submission;
  const companies=submission.companies.map(c=>c.name);
  const defaultCompany=companies.reduce((best,name)=>submission.allocation_percent[name]>submission.allocation_percent[best]?name:best);
- game.practice??={scenario:'broad',company:defaultCompany,note:''};
+ // A saved round may bring its own practice notes. Anything that no longer fits falls back to the start.
+ if(!scenarios.some(({id})=>id===game.practice?.scenario)||!companies.includes(game.practice.company))game.practice={scenario:'broad',company:defaultCompany,note:''};
  const practice=game.practice;
  root.innerHTML='<section class="panel"><h2>Put your plan under pressure</h2><p>Try a made-up market day on your locked allocation. Cash stays flat and the company moves are hypothetical.</p>'+
   '<div class="controls"><label>Practice scenario<select id="practice-scenario" aria-label="Practice scenario">'+scenarios.map(({id,label})=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label>'+

@@ -484,3 +484,15 @@ test('stock snapshots use regular-session quotes and financials use annual rathe
   Assets:{units:{USD:[{...quarter,start:undefined,val:5000}]}},EarningsPerShareDiluted:{units:{'USD/shares':[{...annual,val:7}]}}}});
  assert.equal(data.revenue.value,1000);assert.equal(data.assets.value,5000);assert.equal(data.dilutedEPS.unit,'USD/shares');
 });
+
+test('saved stories and rounds are checked when they open',async()=>{
+ const {storyById,restoreAttempt}=await import('../web/story-model.mjs'),{restoreRound}=await import('../web/characters.mjs');
+ const story=storyById('tuition'),plan={monthly:100,exposure:.5},kept=restoreAttempt(story,{choices:{plan},draft:{revision:'reduce'},reflection:'Mine',feedback:{text:'ok'}});
+ assert.deepEqual([kept.choices,kept.draft,kept.reflection,kept.feedback],[{plan},{revision:'reduce'},'Mine',null]);
+ const reset=restoreAttempt(story,{choices:{plan:{monthly:99999,exposure:0}},reflection:'Still mine'});assert.deepEqual([reset.choices,reset.reflection],[{},'Still mine']);
+ const game=deal();for(const i of [4,0,9])pick(game,i,1000);game.draft='x'.repeat(50);game.allocations=[40,30,20,10];
+ const saved={id:game.id,deck:game.deck.map(card=>card.name),selected:game.selected,started:1000,draft:game.draft,allocations:game.allocations};
+ assert.equal(restoreRound(saved).deadline,901000,'the first deadline is kept');assert.equal(restoreRound(saved).submission,null);
+ submit(game,950000);const locked=restoreRound({...saved,submitted_at:950000});assert.deepEqual(locked.submission,game.submission);assert.equal(locked.submission.on_time,false);
+ for(const bad of [{deck:saved.deck.slice(1)},{deck:[...saved.deck.slice(1),'Nobody Inc']},{selected:[1,1,2]},{selected:[1,2,30]},{started:null},{submitted_at:950000,draft:'short'}])assert.throws(()=>restoreRound({...saved,...bad}));
+});

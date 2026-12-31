@@ -25,6 +25,16 @@ export function validateChoices(story,choices){
  if(!validMonthly(event.monthly,story)||!revisions(story).some(item=>item.id===event.revision))throw Error('Choose an available goal revision and a saving amount within budget.');
  if(finish&&!exposures.some(item=>item.value===finish.exposure))throw Error('Choose a final model.');
 }
+export const newAttempt=()=>({id:crypto.randomUUID(),choices:{},draft:{},reflection:'',feedback:null,feedbackError:null,pending:null,consent:false});
+// Choices that no longer fit the story start it again, but the written reflection always comes back.
+export function restoreAttempt(story,saved){
+ const {choices,draft,reflection,feedback}=saved,attempt=newAttempt();
+ if(typeof reflection==='string')attempt.reflection=reflection.slice(0,2000);
+ try{validateChoices(story,choices);}catch{return attempt;}
+ if(draft&&typeof draft==='object')attempt.draft=draft;
+ if(typeof feedback?.text==='string'&&typeof feedback.reflection==='string')attempt.feedback=feedback;
+ return Object.assign(attempt,{choices});
+}
 export function evaluateStory(story,choices,{adverse=false}={}){
  validateChoices(story,choices);
  const ledger=[],periods=chapters(story),{plan,event,finish}=choices;

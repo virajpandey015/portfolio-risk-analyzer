@@ -1258,7 +1258,8 @@ function savedStudies(){
   const request=route.request(),method=request.method(),input=method==='GET'?Object.fromEntries(new URL(request.url()).searchParams):request.postDataJSON();
   calls.push({method,...input});const row=rows.get(input.id),send=(status,json)=>route.fulfill({status,json});
   if(box.fail==='network')return route.abort();if(box.fail)return send(...box.fail);
-  if(method==='GET'&&!input.id)return send(200,{items:[...rows.values()].sort((a,b)=>b.order-a.order).map(({content,prices,...row})=>({...row,source:content.source_label}))});
+  const listed=[...rows.values()].sort((a,b)=>b.order-a.order);
+  if(method==='GET'&&!input.id)return send(200,{items:input.kind==='story'?listed.filter(row=>row.kind==='story'):listed.filter(row=>row.kind!=='story').map(({content,prices,...row})=>({...row,source:content.source_label}))});
   if(method==='GET')return row?send(200,row):send(404,{code:'gone',error:'This study was deleted.'});
   if(method==='DELETE'){rows.delete(input.id);return send(200,{});}
   const same=row&&row.name===input.name&&(!input.content||JSON.stringify(row.content)===JSON.stringify(input.content));
@@ -1341,8 +1342,10 @@ test('a lost connection, an expired session and a full account all keep the work
  const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);
  await uploadPrices(page);await writeNotes(page,'One');await settled(page);const [row]=store.rows.values(),id=row.id;
  // The save arrives but its reply does not, and then more is typed.
- store.dropReply=true;await page.getByLabel('Research notes').fill('Two');await saveProblem(page).getByText('can’t reach your saved studies',{exact:false}).waitFor();
- await page.getByLabel('Research notes').fill('Three');await page.getByRole('button',{name:'Try again'}).click();await page.waitForFunction(()=>document.querySelector('.save-state').textContent==='Saved');
+ store.dropReply=true;await page.getByLabel('Research notes').fill('Two');await saveProblem(page).getByText('can’t reach your saved work',{exact:false}).waitFor();
+ await page.getByLabel('Research notes').fill('Three');
+ // The page also retries by itself after a few seconds, so on a slow computer the button may already be gone.
+ await page.getByRole('button',{name:'Try again'}).click({timeout:3000}).catch(()=>{});await page.waitForFunction(()=>document.querySelector('.save-state').textContent==='Saved');
  assert.equal(store.rows.get(id).content.notes,'Three');assert.equal(store.rows.size,1);assert.equal(await saveProblem(page).isVisible(),false,'not mistaken for a clash');
  store.fail=[401,{code:'signed_out',error:'You are signed out.'}];await page.getByLabel('Research notes').fill('Four');const again=page.getByRole('link',{name:'Sign in again'});await again.waitFor();
  assert.equal(await again.getAttribute('target'),'_blank');assert.equal(await page.getByLabel('Research notes').inputValue(),'Four');
@@ -1352,7 +1355,7 @@ test('a lost connection, an expired session and a full account all keep the work
  store.fail=[422,{code:'item_limit',error:'You already have 20 saved studies. Delete one to make room.'}];await uploadPrices(page,'extra.csv');await saveProblem(page).getByText('20 saved studies',{exact:false}).waitFor();
  const file=page.waitForEvent('download');await page.getByRole('button',{name:'Download my version'}).click();const kept=JSON.parse(await readFile(await (await file).path(),'utf8'));assert.equal(kept.format,'portfolio-lab-workspace');assert.equal(kept.prices.columns[0],'AAA');
  store.fail=null;await page.getByRole('link',{name:'See saved studies'}).click();await page.getByRole('button',{name:/^Delete /}).first().click();await page.getByRole('button',{name:/^Delete for good/}).click();await page.getByText('Deleted “',{exact:false}).waitFor();
- await settled(page);assert.equal(store.rows.size,1);assert.ok(!store.rows.has(id));
+ await notebookLink(page,'Data & report');await settled(page);assert.equal(store.rows.size,1);assert.ok(!store.rows.has(id));
  await context.close();
 });
 test('work is sent straight away when the tab is hidden, and signing out waits for it',async()=>{
@@ -1407,8 +1410,51 @@ test('the saved studies page opens, renames and deletes, and explains an empty l
  await page.getByRole('button',{name:'Delete House deposit',exact:true}).click();await page.getByText('It will also close in this tab.',{exact:false}).waitFor();await page.getByRole('button',{name:'Keep it'}).click();assert.equal(store.rows.size,2);
  await page.getByRole('button',{name:'Delete House deposit',exact:true}).click();await page.getByRole('button',{name:'Delete for good House deposit'}).click();await page.getByText('Deleted “House deposit”.').waitFor();assert.deepEqual([...store.rows.keys()],[first.id]);
  await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();
- store.fail='network';await notebookLink(page,'Saved studies');await page.getByText('can’t reach your saved studies',{exact:false}).first().waitFor();store.fail=null;await page.getByRole('button',{name:'Try again'}).click();
+ store.fail='network';await notebookLink(page,'Saved studies');await page.getByText('can’t reach your saved work',{exact:false}).first().waitFor();store.fail=null;await page.getByRole('button',{name:'Try again'}).click();
  await page.getByRole('button',{name:'Open Retirement'}).click();await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();assert.ok(await page.locator('#study-controls').isVisible());
+ assert.deepEqual(errors,[]);await context.close();
+});
+// Safari’s engine reports a request that a refresh cancelled as a page error.
+const cancelled=/due to access control checks/;
+test('a story saves by itself, resumes after a refresh and never overwrites a newer copy',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],store=savedStudies();page.on('pageerror',e=>{if(!cancelled.test(e.message))errors.push(e.message);});await store.use(context);
+ const begin=async tab=>{await tab.goto(base+'/#/story/stories');await tab.locator('[data-story=tuition]').click();await tab.getByLabel('Monthly savings ($)',{exact:false}).waitFor();};
+ await begin(page);await page.waitForTimeout(2300);assert.equal(store.rows.size,0,'looking at a story saves nothing');
+ await page.locator('[name=monthly]').fill('90');await settled(page);await page.getByRole('button',{name:'Continue to next chapter'}).click();await page.getByRole('heading',{name:'Chapter 2 · An unexpected event'}).waitFor();
+ await page.locator('[name=revision][value=reduce]').check();await settled(page);const [row]=store.rows.values();assert.deepEqual([store.rows.size,row.kind,row.story_id,row.content.choices.plan.monthly],[1,'story','tuition',90]);
+ const saves=store.count('PATCH');await page.goto(base+'/#/story/chapter');await page.reload();await page.getByRole('heading',{name:'Chapter 2 · An unexpected event'}).waitFor();assert.equal(await page.locator('[name=revision][value=reduce]').isChecked(),true);
+ await page.waitForTimeout(2300);assert.equal(store.count('PATCH'),saves,'opening saves nothing');
+ const other=await context.newPage();other.on('pageerror',e=>{if(!cancelled.test(e.message))errors.push(e.message);});await begin(other).catch(()=>{});
+ await other.getByRole('heading',{name:'Chapter 2 · An unexpected event'}).waitFor();await page.getByRole('button',{name:'Continue to next chapter'}).click();await page.getByRole('button',{name:'Reveal the outcome'}).click();await page.getByLabel('What would you change',{exact:false}).fill('Start with a smaller goal.');await settled(page);
+ await other.locator('[name=revision][value=keep]').check();await saveProblem(other).getByRole('button',{name:'Open the newer one'}).waitFor();assert.equal(row.id&&store.rows.get(row.id).content.reflection,'Start with a smaller goal.');assert.equal(await other.getByRole('button',{name:'Keep mine as a copy'}).count(),0);
+ await other.getByRole('button',{name:'Open the newer one'}).click();await other.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await other.getByLabel('What would you change',{exact:false}).inputValue(),'Start with a smaller goal.');
+ // Replaying replaces the one saved copy. The other choice keeps this tab's version.
+ other.on('dialog',dialog=>dialog.accept());await other.getByRole('button',{name:'Replay this story'}).click();await other.getByRole('heading',{name:'Chapter 1 · Make a plan'}).waitFor();await settled(other);assert.equal(store.rows.size,1);assert.deepEqual(store.rows.get(row.id).content.choices,{});
+ await page.getByLabel('What would you change',{exact:false}).fill('Mine wins.');await page.getByRole('button',{name:'Keep mine instead'}).click();await settled(page);assert.equal(store.rows.get(row.id).content.reflection,'Mine wins.');assert.equal(store.rows.size,1);
+ await notebookLink(page,'Story journal');await page.getByText('Stories save by themselves',{exact:false}).waitFor();assert.deepEqual(errors,[]);await context.close();
+});
+test('a game round is saved only on a click, keeps its first deadline and can be reopened from the list',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],store=savedStudies();page.on('pageerror',e=>{if(!cancelled.test(e.message))errors.push(e.message);});await store.use(context);
+ const deal=()=>page.getByRole('button',{name:'Pick the remaining cards randomly'}).click(),plan=page.getByLabel('Your investment game plan');
+ await page.goto(base+'/#/understanding/game');await deal();await plan.fill('A plan nobody asked to save');await page.waitForTimeout(2300);assert.equal(store.rows.size,0);
+ await page.reload();await deal();await plan.fill('Draft kept on purpose, with a thesis for each company.');await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Saved at',{exact:false}).waitFor();
+ const [first]=store.rows.values(),started=first.content.started;assert.deepEqual([store.rows.size,first.kind],[1,'game']);assert.match(first.name,/^Round · /);assert.equal(await saveLine(page).textContent(),'');
+ await plan.fill('Typed later and never saved');await page.waitForTimeout(2300);await page.reload();await plan.waitFor();assert.equal(await plan.inputValue(),'Draft kept on purpose, with a thesis for each company.');
+ await page.getByRole('button',{name:'Lock plan for review'}).click();await page.getByRole('button',{name:'Save this round'}).click();await page.getByText('Saved at',{exact:false}).waitFor();
+ assert.equal(store.rows.size,1);assert.equal(store.rows.get(first.id).content.started,started);assert.ok(store.rows.get(first.id).content.submitted_at);
+ await page.reload();await page.getByText('Plan locked · within 15 minutes').waitFor();await page.getByRole('heading',{name:'Put your plan under pressure'}).waitFor();
+ // A second round is its own copy. A failed save says so and can be tried again.
+ await page.getByRole('button',{name:'Deal a new round'}).click();await deal();await plan.fill('Second round');store.fail='network';await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Not saved yet.',{exact:false}).waitFor();assert.equal(await saveProblem(page).isVisible(),true);
+ store.fail=null;await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Saved at',{exact:false}).waitFor();assert.equal(store.rows.size,2);assert.equal(await saveProblem(page).isVisible(),false);
+ // Renaming the open round keeps what was typed since, without saving it.
+ await plan.fill('Second round, unsaved');await notebookLink(page,'Upload portfolio');await notebookLink(page,'Saved studies');const second=[...store.rows.values()].find(row=>row.id!==first.id);
+ await page.getByRole('button',{name:'Rename '+second.name,exact:true}).click();await page.getByLabel('New name').fill('My second');await page.getByRole('button',{name:'Save name'}).click();await page.getByRole('button',{name:'Open My second',exact:true}).waitFor();assert.equal(store.rows.get(second.id).content.draft,'Second round');
+ // Opening another round asks first, because this one holds unsaved work.
+ let answer=false;const asked=[];page.on('dialog',dialog=>{asked.push(dialog.message());return answer?dialog.accept():dialog.dismiss();});
+ const reopen=page.getByRole('button',{name:'Open '+first.name,exact:true});await reopen.click();await page.waitForTimeout(200);assert.equal(asked.length,1);assert.match(page.url(),/portfolio\/saved/);
+ answer=true;await reopen.click();await page.getByText('Plan locked · within 15 minutes').waitFor();
+ await page.goto(base+'/#/portfolio/saved');await page.screenshot({path:results+'/saved-rounds.png'});await page.getByRole('button',{name:'Delete '+first.name,exact:true}).click();await page.getByRole('button',{name:'Delete for good '+first.name}).click();await page.getByText('Deleted “',{exact:false}).waitFor();assert.deepEqual([...store.rows.keys()],[second.id]);
+ await page.goto(base+'/#/understanding/game');await page.getByText('Pick three face-down cards · 0/3',{exact:false}).waitFor();
  assert.deepEqual(errors,[]);await context.close();
 });
 test('without accounts nothing about saving appears or runs',async()=>{
