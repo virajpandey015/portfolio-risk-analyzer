@@ -4,6 +4,8 @@ import csv
 import gzip
 import hashlib
 import json
+import os
+import re
 import shutil
 import tomllib
 from PIL import Image
@@ -32,7 +34,20 @@ def candles(prices,width=18):
             + "".join(out) + '</svg>')
 
 
+def edition(html,accounts):
+    """index.html holds both wordings: <!--accounts-->…<!--/accounts--> and <!--open-->…<!--/open-->. Keep one."""
+    dropped = "open" if accounts else "accounts"
+    html = re.sub(rf"<!--{dropped}-->.*?<!--/{dropped}-->","",html,flags=re.S)
+    return re.sub(r"<!--/?(?:open|accounts)-->","",html)
+
+
 def build():
+    # The same exact word that turns accounts on for the server (api/_session.mjs), so the wording always matches.
+    accounts = os.environ.get("ACCOUNTS_ON") == "true"
+    privacy = (WEB / "privacy.html").read_text()
+    # A launch must never go out with an unreviewed policy.
+    if accounts and os.environ.get("VERCEL_ENV") == "production" and re.search(r"TO FILL|<!--draft-->",privacy):
+        raise SystemExit("Accounts are on, but web/privacy.html is still a draft. Finish it, or unset ACCOUNTS_ON.")
     if OUT.exists():
         shutil.rmtree(OUT)
     assets = OUT / "assets"
@@ -69,7 +84,10 @@ def build():
         return text
     for source in files:
         (assets/names[source.name]).write_text(rewrite(source.read_text()))
-    (OUT / "index.html").write_text(rewrite((WEB / "index.html").read_text()))
+    (OUT / "index.html").write_text(rewrite(edition((WEB / "index.html").read_text(),accounts)))
+    if accounts:
+        (OUT / "privacy").mkdir()
+        (OUT / "privacy/index.html").write_text(rewrite(privacy))
     # The full original notebook remains opt-in, off the native loading path.
     (OUT / "classic").mkdir()
     (OUT / "classic/index.html").write_text((WEB / "classic.html").read_text())

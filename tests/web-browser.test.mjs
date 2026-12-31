@@ -1,4 +1,4 @@
-import {test,before,after} from 'node:test';
+import {test,before,after,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
@@ -7,18 +7,36 @@ import {resolve,extname} from 'node:path';
 import {chromium,firefox,webkit} from '@playwright/test';
 const browserName=process.env.TEST_BROWSER||'chromium',results='test-results/'+browserName;
 let server,browser,base;
+// Every test runs under the live site's own protection headers. Anything the browser blocks is reported here and fails the run.
+const headers=Object.fromEntries(JSON.parse(await readFile('vercel.json','utf8')).headers.filter(rule=>rule.source.startsWith('/(')).flatMap(rule=>rule.headers.map(({key,value})=>[key,value]))),blocked=[];
+headers['Content-Security-Policy']+='; report-uri /blocked';
 const root=resolve('dist');
 before(async()=>{
  server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/api/me'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});return res.end(JSON.stringify({accounts:true,ai:true,user:{id:'test-customer',name:'Test Customer',email:'customer@example.com'}}));}
+  if(url.pathname==='/blocked'){let body='';for await(const part of req)body+=part;blocked.push(body);res.writeHead(204);return res.end();}
   if(url.pathname==='/api/events'){res.writeHead(204);return res.end();}
   // Saves work but nothing is kept, so one test never sees another's studies.
   if(url.pathname==='/api/items'){let body='';for await(const part of req)body+=part;const sent=body?JSON.parse(body):{};res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(req.method==='GET'?{items:[]}:{version:(sent.version||0)+1,updated_at:new Date().toISOString()}));}
-  const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
+  const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type,...headers});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;const type={chromium,firefox,webkit}[browserName];if(!type)throw Error('Choose chromium, firefox or webkit for TEST_BROWSER.');browser=await type.launch({headless:true});await mkdir(results,{recursive:true});
 });
-after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));});
+after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));
+ // The test below blocks something on purpose, and browsers may report it late.
+ const surprises=blocked.filter(report=>!/injected/.test(report));if(surprises.length)announce(browserName+' blocked: '+surprises.join('\n'));assert.deepEqual(surprises,[]);
+});
 
+// GitHub shows these lines to everyone, while its full logs need a sign-in.
+const announce=text=>{if(process.env.GITHUB_ACTIONS)console.log('\n::error::'+text.slice(0,3000).replaceAll('%','%25').replaceAll('\n','%0A'));};
+afterEach(t=>{if(t.error)announce(browserName+': '+t.name+'\n'+(t.error.cause?.stack??t.error.stack));});
+test('the protection headers block injected scripts',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),reply=await page.goto(base+'/?injected');
+ // Asking a browser about a frame it refused can hang, so check the rule itself.
+ assert.match(reply.headers()['content-security-policy'],/frame-ancestors 'none'/);assert.equal(reply.headers()['x-frame-options'],'DENY');
+ await page.evaluate(()=>{const script=document.createElement('script');script.textContent='window.injected=true';document.body.append(script);});assert.equal(await page.evaluate(()=>window.injected),undefined);
+ for(let i=0;!blocked.length&&i<50;i++)await page.waitForTimeout(100);assert.ok(blocked.some(report=>/script-src/.test(report)),'blocked scripts are reported');
+ await context.close();
+});
 async function openSidebar(page){
  const sidebar=page.locator('#research-sidebar');
  if(!await sidebar.isVisible())await page.locator('#toggle-controls').click();
@@ -1411,6 +1429,23 @@ test('signed-out visitors keep the homepage, answer the age question, and go to 
  for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/sign-in-'+width+'.png'});}
  assert.deepEqual(errors,[]);await context.close();
 });
+test('while AI is not connected, nothing offers it',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],asked=[];page.on('pageerror',e=>errors.push(e.message));
+ let ai=false;await page.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai,user:null}}));await page.route('**/api/coach',route=>{asked.push(route.request().method());return route.fulfill({json:{enabled:ai}});});
+ await page.goto(base);assert.equal(await page.locator('.lp-tool').count(),7);assert.equal(await page.locator('#home').getByText(/\bAI\b/).count(),0);
+ // An old bookmark lands somewhere useful instead of on a dead page.
+ await page.goto(base+'/#/understanding/assistant');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();assert.ok(page.url().endsWith('#/understanding/overview'));
+ await openSidebar(page);assert.equal(await page.locator('#assistant-link').isVisible(),false);
+ await notebookLink(page,'Data & report');await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();assert.doesNotMatch(await page.locator('#page').innerText(),/\bAI\b/);
+ await notebookLink(page,'Portfolio game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();
+ for(const [i,value] of ['40','30','20','10'].entries())await page.locator('[data-allocation="'+i+'"]').fill(value);
+ await page.locator('#game-plan').fill('I would hold these companies for ten years and revisit the plan whenever my goal changes.');await page.locator('#plan-form button:not([type=button])').last().click();await page.getByText('Read your submitted plan').waitFor();
+ assert.doesNotMatch(await page.locator('#page').innerText(),/\bAI\b|OpenAI/);assert.equal(await page.locator('.character-grid').count(),0);
+ await page.goto(base+'/#/story/stories');await page.locator('[data-story=tuition]').click();for(const name of ['Continue to next chapter','Continue to next chapter','Reveal the outcome'])await page.getByRole('button',{name}).click();
+ await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await page.locator('.story-ai').isVisible(),false);assert.ok(!asked.includes('POST'));
+ ai=true;await page.reload();await page.goto(base+'/#/understanding/assistant');await page.getByLabel('Message your assistant').waitFor();assert.equal(await page.locator('#assistant-link').getAttribute('hidden'),null);
+ assert.deepEqual(errors,[]);await context.close();
+});
 test('signing out clears the last person’s work, and a failed sign-out says so',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  let user={id:'a',name:'<b>Ada</b>',email:'ada@example.com'},status=500;
@@ -1426,6 +1461,26 @@ test('signing out clears the last person’s work, and a failed sign-out says so
  status=200;await out.click();for(const tab of [page,other]){await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(await tab.locator('#study-form').count(),0);}
  await page.unroute('**/assets/**');
  await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(await page.locator('#study-form').count(),0);assert.equal(await page.locator('#account').isVisible(),false);
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('deleting an account takes a typed word, and a failure keeps everything',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],sent=[],usage=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',dialog=>{dialogs.push(dialog.message());dialog.accept();});
+ let user={id:'a',name:'<b>Ada</b>',email:'ada@example.com'},status=503;
+ await context.route('**/api/me',route=>route.fulfill({json:{accounts:true,ai:false,user}}));
+ await context.route('**/api/events',route=>{usage.push(route.request().postDataJSON().action);return route.fulfill({status:204});});
+ await context.route('**/api/account',route=>{sent.push([route.request().method(),route.request().postDataJSON()]);if(status===200)user=null;return route.fulfill({status,json:status===200?{signedOut:true}:{error:'We can’t reach accounts right now.'}});});
+ const other=await context.newPage();await other.goto(base+'/#/story/stories');await other.getByRole('heading',{name:'Every goal has a story.'}).waitFor();
+ usage.length=0;await page.goto(base+'/#/portfolio/account');await page.getByRole('heading',{name:'Your account',exact:true}).waitFor();
+ assert.equal(await page.locator('#account-details').innerText(),'<b>Ada</b> · ada@example.com');assert.deepEqual(usage,[],'looking at the account page is not using a section');
+ const word=page.getByLabel('Type “delete” to confirm'),go=page.getByRole('button',{name:'Delete my account for good'});
+ await go.click();await word.fill('yes');await go.click();await page.getByText('Type the word delete first. Nothing was deleted.').waitFor();assert.deepEqual(sent,[]);
+ for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/account-'+width+'.png',fullPage:true});}
+ await word.fill('Delete ');await go.click();await page.getByText('We can’t reach accounts right now.').waitFor();assert.deepEqual(sent,[['DELETE',{owner:'a'}]]);assert.equal(await go.isEnabled(),true);assert.deepEqual(dialogs,[]);
+ status=200;await go.click();for(const tab of [page,other])await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();
+ assert.deepEqual(dialogs,['Your account and saved work are deleted.']);
+ await page.goto(base+'/#/portfolio/account');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();
+ // With accounts off there is no account page to show.
+ await context.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai:false,user:null}}));await page.goto(base);await page.goto(base+'/#/portfolio/account');await page.waitForURL(/#\/understanding\/overview$/);
  assert.deepEqual(errors,[]);await context.close();
 });
 test('an account outage lets nobody in and Retry recovers; accounts off changes nothing',async()=>{

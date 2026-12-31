@@ -1,4 +1,4 @@
--- Run in the Supabase SQL Editor after sign-in-schema.sql and usage-rules.sql to prove the rules hold on that project.
+-- Run in the Supabase SQL Editor after sign-in-schema.sql, usage-rules.sql and delete-account.sql to prove the rules hold on that project.
 -- Makes two pretend customers, attacks their work, then removes them. Any failure undoes everything.
 begin;
 do $$
@@ -38,7 +38,8 @@ begin
     'select * from public.events', 'select * from reporting.customers', 'select * from auth.users',
     'update public.saved_items set prices = ''{}''', 'update public.saved_items set version = 9', 'truncate public.saved_items',
     'anon', 'select * from public.saved_items', 'delete from public.saved_items', 'select * from public.events',
-    'insert into public.events (action) values (''signed_in'')', 'select * from reporting.customers', 'select * from auth.users'
+    'insert into public.events (action) values (''signed_in'')', 'select * from reporting.customers', 'select * from auth.users',
+    'select public.delete_account()'
   ] loop
     if attack = 'anon' then
       perform set_config('request.jwt.claims', '{"role":"anon"}', true), set_config('request.jwt.claim.sub', '', true), set_config('role', 'anon', true);
@@ -55,12 +56,19 @@ begin
   perform set_config('role', 'none', true);
   if (select actions ->> 'created_study' from reporting.customers where id = a) is distinct from '1' then raise exception 'FAILED: the customer report is wrong'; end if;
   if (select actions ->> 'opened_story' from reporting.customers where id = a) is distinct from '1' then raise exception 'FAILED: opening a section twice was counted twice. Run usage-rules.sql first'; end if;
-  delete from auth.users where id in (a, b);
+  -- Customer B deletes their own account. Customer A keeps theirs.
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true),
+    set_config('request.jwt.claim.sub', b::text, true), set_config('role', 'authenticated', true);
+  perform public.delete_account();
+  perform set_config('role', 'none', true);
+  if exists (select 1 from auth.users where id = b) or not exists (select 1 from auth.users where id = a) then
+    raise exception 'FAILED: deleting your own account removed the wrong one'; end if;
+  delete from auth.users where id = a;
   if exists (select 1 from public.saved_items where owner in (a, b)) or exists (select 1 from public.events where owner in (a, b)) then
     raise exception 'FAILED: deleting an account left rows behind'; end if;
   if exists (select 1 from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p') and not relrowsecurity) then
     raise exception 'FAILED: a public table is not locked'; end if;
-  passed := passed + 4;
+  passed := passed + 5;
   perform set_config('portfolio.check', 'ALL ' || passed || ' CHECKS PASSED', false);
 end $$;
 commit;

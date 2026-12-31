@@ -2,7 +2,7 @@
 
 # AI studio and card challenge
 
-The AI studio and Portfolio game are separate Desk mode choices in the sidebar. They do not replace the research engine. Work is on codex-deployments; the public deployment still uses main until a separately authorized merge or hosting change.
+AI features stay hidden on the website until `OPENAI_API_KEY` is set. Before setting it, add OpenAI to `web/privacy.html`. The AI studio and Portfolio game are separate Desk mode choices in the sidebar. They do not replace the research engine. Work is on codex-deployments; the public deployment still uses main until a separately authorized merge or hosting change.
 
 ## Connect live answers
 

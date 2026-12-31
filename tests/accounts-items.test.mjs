@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import items from '../api/items.mjs';
 import events from '../api/events.mjs';
+import account from '../api/account.mjs';
 import {answer,openDatabase,runAs} from './accounts-database.mjs';
 // The real endpoint, login library, tables and rules. Only Supabase's own web servers are stood in for.
 const A=randomUUID(),B=randomUUID(),site='https://portfolio.test',print=console.error;
@@ -27,7 +28,7 @@ before(async()=>{
  app=await listen(async(req,res)=>{
   const body=await read(req);req.query=Object.fromEntries(new URL(req.url,site).searchParams);req.body=body;req.headers.host='portfolio.test';
   res.status=code=>{res.statusCode=code;return res;};res.json=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));return res;};
-  await (req.url==='/api/events'?events:items)(req,res);
+  await ({'/api/events':events,'/api/account':account}[req.url]||items)(req,res);
  });
  base='http://127.0.0.1:'+app.address().port;
 });
@@ -120,4 +121,20 @@ test('a listed action is recorded for the signed-in customer only, and problems 
  for(const [user,body,options,status] of [[A,{owner:A,action:'signed_in'},{},400],[A,{owner:A,action:'bought AAPL'},{},400],[A,{action:'saved_game'},{},400],[A,{owner:A,action:'saved_game'},{origin:'https://evil.test'},403],[A,{owner:A,action:'saved_game'},{origin:null},403],[A,{},{method:'GET'},405],[B,{owner:A,action:'saved_game'},{},503],[null,{owner:A,action:'saved_game'},{},503]])assert.equal(await send(user,body,options),status,JSON.stringify(body));
  down='data';assert.equal(await send(A,{owner:A,action:'saved_game'}),503);process.env.ACCOUNTS_ON='false';assert.equal(await send(A,{owner:A,action:'saved_game'}),404);
  assert.equal((await stored()).length,1);assert.ok(!log.includes(A)&&!log.includes('@'),'the log never says who');
+});
+test('deleting an account removes that person’s rows only, and signs them out',async()=>{
+ const C=randomUUID(),count=async user=>(await db.query('select (select count(*) from auth.users where id=$1)::int+(select count(*) from saved_items where owner=$1)::int+(select count(*) from events where owner=$1)::int n',[user])).rows[0].n;
+ await db.query("insert into auth.users(id,email) values($1,'c@example.com')",[C]);await db.query("insert into events(owner,action) values($1,'signed_in')",[C]);
+ for(const user of [B,C])assert.equal((await call(user,'POST',study())).status,200);
+ const before=await count(B);assert.equal(await count(C),3);
+ const remove=async(user,body,origin=site)=>{
+  const session={access_token:token(user),refresh_token:'r',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:{id:user}};
+  const headers={cookie:user?'sb-127-auth-token=base64-'+Buffer.from(JSON.stringify(session)).toString('base64url'):''};if(origin)headers.origin=origin;
+  const reply=await fetch(base+'/api/account',{method:'DELETE',headers,body:JSON.stringify(body)});return {status:reply.status,cookies:reply.headers.getSetCookie()};
+ };
+ for(const [user,body,origin,status] of [[C,{owner:C},null,403],[C,{owner:C},'https://evil.example',403],[C,{owner:B},site,403],[C,{},site,403],[C,null,site,403],[null,{owner:C},site,401]])assert.equal((await remove(user,body,origin)).status,status,JSON.stringify([body,origin]));
+ for(down of ['auth','data']){const failed=await remove(C,{owner:C});assert.equal(failed.status,503);assert.deepEqual(failed.cookies,[],'a failed delete does not sign anyone out');}
+ down='';assert.equal(await count(C),3);
+ const done=await remove(C,{owner:C});assert.equal(done.status,200);assert.match(done.cookies[0],/^sb-127-auth-token=; Max-Age=0;/);
+ assert.equal(await count(C),0);assert.equal(await count(B),before);assert.notEqual((await call(C,'POST',study())).status,200,'a save that arrives late brings nothing back');assert.equal(await count(C),0);
 });

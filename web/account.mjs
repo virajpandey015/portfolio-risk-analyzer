@@ -1,12 +1,34 @@
 import {$} from './ui.mjs';
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const problems={cancelled:'Sign-in was cancelled. You can try again.',failed:'Sign-in did not finish. Try again, and if it keeps failing, use another account.'};
-const post=(path,body)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
-export function render(route,root,{section}){
+const post=(path,body,method='POST')=>fetch(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+function account(root,user){
+ root.innerHTML='<header class="page-head"><h1 tabindex="-1">Your account</h1><p id="account-details"></p></header>'+
+  '<section class="panel"><h2>Your saved work</h2><p>Open, rename or delete one item at a time. To keep a copy, open it and download it.</p><div class="inline-actions"><a class="btn" href="#/portfolio/saved">Saved studies</a><a class="btn quiet" href="/privacy/" target="_blank">Privacy and terms</a></div></section>'+
+  '<section class="panel"><h2>Delete your account</h2><p>This deletes your account, every saved study, story and game round, and the record of what you used. It can’t be undone.</p><form id="delete-account" class="inline-actions"><label>Type “delete” to confirm<input name="word" autocomplete="off" autocapitalize="none" required></label><button class="quiet">Delete my account for good</button></form><p id="delete-status" role="status"></p></section>';
+ $('#account-details',root).textContent=(user.name?user.name+' · ':'')+user.email;
+ const form=$('#delete-account',root),status=$('#delete-status',root),button=$('button',form);
+ form.onsubmit=async event=>{
+  event.preventDefault();status.className='notice';
+  if(form.word.value.trim().toLowerCase()!=='delete'){status.textContent='Type the word delete first. Nothing was deleted.';return;}
+  button.disabled=true;status.className='';status.textContent='Deleting your account…';
+  try{
+   const reply=await post('/api/account',{owner:user.id},'DELETE'),result=await reply.json();
+   if(reply.ok){
+    // Then every open tab, this one included, goes back to a fresh homepage (shell.mjs). Sent first, Firefox can leave before showing this.
+    alert('Your account and saved work are deleted.');new BroadcastChannel('account').postMessage('out');return;
+   }
+   status.textContent=result.error;
+  }catch{status.textContent='We couldn’t confirm that. Check your connection and try again.';}
+  status.className='notice';button.disabled=false;
+ };
+}
+export function render(route,root,{section,user}){
+ if(user)return account(root,user);
  const thisYear=new Date().getFullYear(),options=values=>'<option value="">Choose</option>'+values.map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('');
  root.innerHTML='<header class="page-head"><h1 tabindex="-1">Sign in to continue</h1><p>Portfolio Lab is free. An account keeps your work together, so it can follow you between visits.</p></header>'+
   '<form id="sign-in" class="panel sign-in"><fieldset><legend>When were you born?</legend><div class="sign-in-fields"><label>Month<select name="month" autocomplete="bday-month" required>'+options(months.map((name,i)=>[i+1,name]))+'</select></label><label>Year<select name="year" autocomplete="bday-year" required>'+options(Array.from({length:120},(_,i)=>[thisYear-i,thisYear-i]))+'</select></label></div><p class="muted">We check this once and don’t store it.</p></fieldset>'+
-  '<p id="sign-in-status" role="status"></p><div class="inline-actions"><button>Continue with Google</button><a class="btn quiet" href="#/">Try the demo</a></div><p class="muted">Using a school account? Your school may need to approve Portfolio Lab first. If it’s blocked, try a personal account.</p></form>';
+  '<p class="muted">We keep your name, email and saved work, and nobody else’s account can see it. By continuing, you agree to our <a href="/privacy/#terms">terms</a> and <a href="/privacy/">privacy policy</a>.</p><p id="sign-in-status" role="status"></p><div class="inline-actions"><button>Continue with Google</button><a class="btn quiet" href="#/">Try the demo</a></div><p class="muted">Using a school account? Your school may need to approve Portfolio Lab first. If it’s blocked, try a personal account.</p></form>';
  const form=$('#sign-in',root),status=$('#sign-in-status',root),button=$('button',form);
  const problem=new URLSearchParams(location.search).get('signin');
  if(problem){status.textContent=problems[problem]||problems.failed;history.replaceState(null,'',location.pathname+location.hash);}

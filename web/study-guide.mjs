@@ -11,7 +11,7 @@ const questions=[
 ];
 
 export function mountStudyGuide(root,study,a){
- root.innerHTML='<details><summary>Explore built-in study questions</summary><p>Choose a question to read an explanation calculated in this browser. Nothing here is sent to the assistant.</p>'+
+ root.innerHTML='<details><summary>Explore built-in study questions</summary><p>Choose a question to read an explanation calculated in this browser. Nothing here leaves it.</p>'+
   (a?'<p id="guide-source" class="muted"></p>':'<p class="muted">Open the notebook and apply a study to see answers with your numbers. <a href="#/overview">Open the notebook</a></p>')+
   '<div class="inline-actions" role="group" aria-label="Study questions">'+questions.map(([id,text])=>'<button type="button" class="quiet" data-question="'+id+'" aria-pressed="false">'+esc(text)+'</button>').join('')+'</div><div id="guide-answer" class="notice" role="status"></div></details>';
  if(a)$('#guide-source',root).textContent=study.source+' · '+a.data.dates[0]+' to '+a.data.dates.at(-1);
