@@ -1411,6 +1411,23 @@ test('signed-out visitors keep the homepage, answer the age question, and go to 
  for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/sign-in-'+width+'.png'});}
  assert.deepEqual(errors,[]);await context.close();
 });
+test('while AI is not connected, nothing offers it',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],asked=[];page.on('pageerror',e=>errors.push(e.message));
+ let ai=false;await page.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai,user:null}}));await page.route('**/api/coach',route=>{asked.push(route.request().method());return route.fulfill({json:{enabled:ai}});});
+ await page.goto(base);assert.equal(await page.locator('.lp-tool').count(),7);assert.equal(await page.locator('#home').getByText(/\bAI\b/).count(),0);
+ // An old bookmark lands somewhere useful instead of on a dead page.
+ await page.goto(base+'/#/understanding/assistant');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();assert.ok(page.url().endsWith('#/understanding/overview'));
+ await openSidebar(page);assert.equal(await page.locator('#assistant-link').isVisible(),false);
+ await notebookLink(page,'Data & report');await page.getByRole('heading',{name:'Keep the research inputs',exact:true}).waitFor();assert.doesNotMatch(await page.locator('#page').innerText(),/\bAI\b/);
+ await notebookLink(page,'Portfolio game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();
+ for(const [i,value] of ['40','30','20','10'].entries())await page.locator('[data-allocation="'+i+'"]').fill(value);
+ await page.locator('#game-plan').fill('I would hold these companies for ten years and revisit the plan whenever my goal changes.');await page.locator('#plan-form button:not([type=button])').last().click();await page.getByText('Read your submitted plan').waitFor();
+ assert.doesNotMatch(await page.locator('#page').innerText(),/\bAI\b|OpenAI/);assert.equal(await page.locator('.character-grid').count(),0);
+ await page.goto(base+'/#/story/stories');await page.locator('[data-story=tuition]').click();for(const name of ['Continue to next chapter','Continue to next chapter','Reveal the outcome'])await page.getByRole('button',{name}).click();
+ await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await page.locator('.story-ai').isVisible(),false);assert.ok(!asked.includes('POST'));
+ ai=true;await page.reload();await page.goto(base+'/#/understanding/assistant');await page.getByLabel('Message your assistant').waitFor();assert.equal(await page.locator('#assistant-link').getAttribute('hidden'),null);
+ assert.deepEqual(errors,[]);await context.close();
+});
 test('signing out clears the last person’s work, and a failed sign-out says so',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  let user={id:'a',name:'<b>Ada</b>',email:'ada@example.com'},status=500;
