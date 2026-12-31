@@ -7,6 +7,7 @@ import {findingLimit,findingTypes,mergeFindings,findingScope} from './findings.m
 import {cashSymbol} from './holdings.mjs';
 import {mountRiskSummary} from './risk-summary.mjs';
 import {mountStudyGuide} from './study-guide.mjs';
+import {slideMarker,slideIn} from './slide.mjs';
 
 async function ensureStudy(target=state){
  if(target.study)return;
@@ -273,9 +274,10 @@ function detective(a,root){
  $('#case',box).onchange=show;show();};
  const buttons=root.querySelectorAll('[data-tab]');
  function activate(id){
+  const at=id=>tabs.findIndex(tab=>tab[0]===id),was=at(state.detectiveTab),now=at(id);
   state.detectiveTab=id;
   buttons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tab===id)));
-  renderTab();
+  slideMarker(buttons[was],buttons[now]);renderTab();slideIn(box,now-was);
  }
  buttons.forEach(button=>button.onclick=()=>activate(button.dataset.tab));renderTab();
 }

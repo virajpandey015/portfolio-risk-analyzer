@@ -1,6 +1,7 @@
 // Homepage product window: replays the invented demo for a chosen stocks/bonds split with the research engine.
 import {analyze,riskShares,episodes} from './engine.mjs';
 import {between} from './roll.mjs';
+import {slideIn} from './slide.mjs';
 
 // Stocks split 2:1 between Equity and Growth; Gold stays at 10%, as in the demo's 40/20/30/10 default.
 export const mixFor=stocks=>[stocks*2/3,stocks/3,90-stocks,10].map(v=>v/100);
@@ -74,9 +75,7 @@ export async function mount(root){
  const side=stocks=>{for(const [key,v] of [['stocks',stocks],['bonds',90-stocks],['gold',10]]){root.querySelector('[data-mix='+key+']').textContent=v+'%';root.querySelector('[data-bar='+key+']').style.width=v+'%';}};
  const render=()=>{cancelAnimationFrame(frame);const r=get(Number(input.value));panel.innerHTML=views[view](r);svg=view==='overview'?panel.querySelector('svg'):null;shown=svg?shape(r):null;};
  const place=instant=>{const b=tabs.find(t=>t.getAttribute('aria-selected')==='true');ind.style.transition=instant||reduce.matches?'none':'';ind.style.transform='translateX('+b.offsetLeft+'px) scaleX('+b.offsetWidth/100+')';};
- const pick=(tab,focus)=>{const step=tabs.indexOf(tab)-tabs.findIndex(t=>t.dataset.view===view);tabs.forEach(t=>{const on=t===tab;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});view=tab.dataset.view;panel.setAttribute('aria-labelledby',tab.id);render();note();place(false);if(focus)tab.focus();
-  // Later tabs arrive from the right, earlier ones from the left; mirrored in right-to-left pages.
-  if(step&&!reduce.matches)panel.animate({opacity:[0,1],transform:['translateX('+16*Math.sign(step)*(getComputedStyle(panel).direction==='rtl'?-1:1)+'px)','none']},{duration:180,easing:'cubic-bezier(.23,1,.32,1)'});};
+ const pick=(tab,focus)=>{const step=tabs.indexOf(tab)-tabs.findIndex(t=>t.dataset.view===view);tabs.forEach(t=>{const on=t===tab;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});view=tab.dataset.view;panel.setAttribute('aria-labelledby',tab.id);render();note();place(false);if(focus)tab.focus();slideIn(panel,step);};
  tabs.forEach((t,i)=>{t.onclick=()=>pick(t);t.onkeydown=e=>{const j={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[e.key];if(j===undefined)return;e.preventDefault();pick(tabs[(j+tabs.length)%tabs.length],true);};});
  const show=announce=>{
   const stocks=Number(input.value),r=get(stocks);

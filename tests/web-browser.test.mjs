@@ -202,6 +202,37 @@ test('homepage motion plays once, rolls stats, follows the pointer within bounds
  assert.deepEqual(errors,[]);await context.close();
 });
 
+test('selected markers slide from the last item, redirect mid-way, and Risk Detective panels arrive from the side you moved toward',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base+'/#/understanding/detective');await page.locator('[data-tab=cases]').waitFor();const moves=reducedMotion==='no-preference';
+  // Where the visible marker is drawn before a click, at the moment the selection changes, and a little later.
+  const go=(target,row)=>page.evaluate(async([target,row,moves])=>{
+   const marker=()=>{const el=document.querySelector(row+':is([aria-current],[aria-pressed=true])'),b=el.getBoundingClientRect(),m=new DOMMatrix(getComputedStyle(el,'::after').transform);return {x:b.left+m.e,y:b.top+m.f,w:b.width*m.a};};
+   const changed=new Promise(done=>new MutationObserver((_,o)=>{o.disconnect();done(marker());}).observe(document.querySelector('#app'),{subtree:true,attributeFilter:['aria-current','aria-pressed']}));
+   const before=marker();document.querySelector(target).click();const start=await changed,panel=document.querySelector('#detective-panel');
+   const x=panel?new DOMMatrix(getComputedStyle(panel).transform).e:0;
+   // Wait for the first drawn movement rather than a fixed time, since a busy browser can skip frames.
+   let mid=marker();for(const t=performance.now();performance.now()-t<(moves?1500:100)&&mid.x===start.x&&mid.y===start.y;mid=marker())await new Promise(requestAnimationFrame);
+   return {before,start,mid,x};
+  },[target,row,moves]);
+  const rest=row=>page.evaluate(async row=>{await new Promise(r=>setTimeout(r,320));const el=document.querySelector(row+':is([aria-current],[aria-pressed=true])');return [el.textContent,getComputedStyle(el,'::after').transform,getComputedStyle(el,'::after').opacity];},row);
+  const right=await go('[data-tab=trial]','[data-tab]'),back=await go('[data-tab=cases]','[data-tab]');
+  if(moves){
+   assert.ok(right.start.x<right.mid.x&&Math.abs(right.start.x-right.before.x)<2,'starts at the old tab '+JSON.stringify(right));assert.ok(right.x>0,'later panels come from the right');
+   assert.ok(Math.abs(back.start.x-back.before.x)<30&&back.mid.x<back.before.x,'a second tap redirects from mid-slide '+JSON.stringify(back));assert.ok(back.x<0,'earlier panels come from the left');
+  }else{assert.equal(right.start.x,right.mid.x);assert.equal(right.x,0);}
+  assert.deepEqual(await rest('[data-tab]'),['Case files','none','1']);
+  const side=await go('.section-nav:not([hidden]) [data-route=data]','.section-nav:not([hidden]) a');
+  if(moves)assert.ok(side.start.y<side.mid.y&&Math.abs(side.start.y-side.before.y)<2,'the sidebar marker travels '+JSON.stringify(side));else assert.equal(side.start.y,side.mid.y);
+  assert.deepEqual(await rest('.section-nav:not([hidden]) a'),['Data & report','none','1']);
+  const top=await go('#section-story','.main-sections a');
+  if(moves)assert.ok(top.start.x<top.mid.x&&Math.abs(top.start.x-top.before.x)<8,'the header underline travels '+JSON.stringify(top));else assert.equal(top.start.x,top.mid.x);
+  assert.deepEqual(await rest('.main-sections a'),['Story Mode','none','1']);
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
 test('workspace buttons press in 100ms and details sections grow, reverse mid-way and never clip once open',async()=>{
  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await context.newPage();
  await page.goto(base+'/#/data');await page.locator('#app main[aria-busy=false],#app [aria-busy=false]').first().waitFor();

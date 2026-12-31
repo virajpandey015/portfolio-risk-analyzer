@@ -222,11 +222,16 @@ body #app[data-section] .section-nav a[aria-current=page]{color:var(--accent);ba
 #app .wordmark svg{width:32px;height:32px;flex:none}
 #app .main-sections{gap:32px}
 #app .main-sections a,body #app .main-sections a[aria-current=true]{min-height:44px;padding:0;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);font-weight:500}
-body #app .main-sections a[aria-current=true]{color:var(--ink-strong);border-bottom-color:var(--ink-strong);font-weight:600}
+body #app .main-sections a[aria-current=true]{color:var(--ink-strong);font-weight:600}
 #app .main-sections a:hover:not([aria-current=true]){background:none;color:var(--ink-strong);border-bottom-color:var(--line-strong)}
 #app .section-nav{gap:0}
 #app .section-nav a,body #app[data-section] .section-nav a[aria-current=page]{border:0;border-left:1px solid var(--line);border-radius:0;padding:12px 16px;color:var(--muted)}
-body #app[data-section] .section-nav a[aria-current=page]{background:none;color:var(--ink-strong);border-left:2px solid var(--ink-strong);padding-left:15px}
+body #app[data-section] .section-nav a[aria-current=page]{background:none;color:var(--ink-strong)}
+/* Selected markers. slide.mjs moves them from the last item to the new one. */
+#app :is(.main-sections a,.section-nav a,[data-tab]){position:relative}
+#app :is(.main-sections a,.section-nav a,[data-tab])::after{content:"";position:absolute;inset:auto -1px -1px;border:0 solid var(--ink-strong);border-bottom-width:2px;transform-origin:0 0;opacity:0;pointer-events:none}
+#app .main-sections a::after{inset:auto 0 -2px}#app .section-nav a::after{inset:0 auto 0 -1px;border-width:0 0 0 2px}
+#app :is(.main-sections a,.section-nav a)[aria-current]::after,#app [data-tab][aria-pressed=true]::after{opacity:1}
 body #app[data-section] .section-nav a:hover{background:none;color:var(--ink-strong)}
 #app :is(.sidebar-section-title>span,.section-nav-label,.portfolio-tag,.eyebrow,.analyst-next>span,.risk-source-label,.source-chip,.metric small,.risk-fact h3,.story-person,.story-event span,.story-stats small,.story-math small,.story-journal-summary small,th){font:500 11px/1.5 Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 #app .sidebar-section-title>span{letter-spacing:.22em;color:var(--accent)}
