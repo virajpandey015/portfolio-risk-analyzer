@@ -1,4 +1,4 @@
-import {test,before,after} from 'node:test';
+import {test,before,after,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
@@ -21,14 +21,20 @@ before(async()=>{
   const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type,...headers});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;const type={chromium,firefox,webkit}[browserName];if(!type)throw Error('Choose chromium, firefox or webkit for TEST_BROWSER.');browser=await type.launch({headless:true});await mkdir(results,{recursive:true});
 });
-after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));assert.deepEqual(blocked,[]);});
+after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));
+ // The test below blocks something on purpose, and browsers may report it late.
+ const surprises=blocked.filter(report=>!/injected|frame-ancestors/.test(report));if(surprises.length)announce(browserName+' blocked: '+surprises.join('\n'));assert.deepEqual(surprises,[]);
+});
 
+// GitHub shows these lines to everyone, while its full logs need a sign-in.
+const announce=text=>{if(process.env.GITHUB_ACTIONS)console.log('\n::error::'+text.slice(0,3000).replaceAll('%','%25').replaceAll('\n','%0A'));};
+afterEach(t=>{if(t.error)announce(browserName+': '+t.name+'\n'+(t.error.cause?.stack??t.error.stack));});
 test('the protection headers block injected scripts',async()=>{
- const context=await browser.newContext(),page=await context.newPage();await page.goto(base);
+ const context=await browser.newContext(),page=await context.newPage(),address=base+'/?injected';await page.goto(address);
  await page.evaluate(()=>{const script=document.createElement('script');script.textContent='window.injected=true';document.body.append(script);});assert.equal(await page.evaluate(()=>window.injected),undefined);
- for(let i=0;!blocked.length&&i<50;i++)await page.waitForTimeout(100);assert.equal(blocked.length,1);assert.match(blocked.pop(),/script-src/);
- const frame=await context.newPage();await frame.setContent('<iframe src="'+base+'"></iframe>');await frame.waitForTimeout(300);assert.equal(await frame.frames()[1]?.locator('#home').count().catch(()=>0)??0,0,'no other site can show this one in a frame');
- blocked.length=0;await context.close();
+ for(let i=0;!blocked.length&&i<50;i++)await page.waitForTimeout(100);assert.ok(blocked.some(report=>/script-src/.test(report)),'blocked scripts are reported');
+ const frame=await context.newPage();await frame.setContent('<iframe src="'+address+'"></iframe>');await frame.waitForTimeout(300);assert.equal(await frame.frames()[1]?.locator('#home').count().catch(()=>0)??0,0,'no other site can show this one in a frame');
+ await context.close();
 });
 async function openSidebar(page){
  const sidebar=page.locator('#research-sidebar');
