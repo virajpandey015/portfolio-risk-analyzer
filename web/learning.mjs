@@ -5,6 +5,7 @@ import {mountStudyGuide} from './study-guide.mjs';
 import {mountRoundPractice} from './game-practice.mjs';
 import {analysisFor} from './workspaces.mjs';
 import {connected,ask} from './coach-client.mjs';
+import {turnOver} from './slide.mjs';
 const pendingChats=new Map(),chatErrors=new Map();
 const persona=()=>profile(state.character,state.profiles[state.character]);
 function choices(root,refresh){
@@ -96,9 +97,16 @@ async function saveRound(game,button,status){
 }
 async function gameView(root,signal){
  state.game??=deal();const game=state.game;choices(root,()=>render('game',root));
+ // Drawing replaces every card, so afterwards turn over the new picks and move focus to the neighbouring card, or to the company just revealed once all three are picked.
+ const draw=picked=>{
+  render('game',root);const chosen=$('#game-body > .grid',root),shown=picked.map(i=>chosen?chosen.children[game.selected.indexOf(i)]:$('[data-card="'+i+'"]',root));
+  shown.forEach(turnOver);
+  const free=[...root.querySelectorAll('[data-card]:not(:disabled)')],next=chosen?$('h3',shown[0]):free.find(card=>Number(card.dataset.card)>picked[0])??free.at(-1);
+  if(chosen)next.tabIndex=-1;next.focus({preventScroll:true});next.scrollIntoView({block:'nearest'});
+ };
  root.insertAdjacentHTML('beforeend','<p class="muted">An imaginary $10,000 learning round. Broad company labels are research prompts, not current financial facts, prices or recommendations.</p><div id="game-body"></div>');const box=$('#game-body',root);
  if(game.selected.length<3){box.innerHTML='<h2>Pick three face-down cards · '+game.selected.length+'/3</h2><div class="card-deck">'+game.deck.map((c,i)=>{const revealed=game.selected.includes(i);return '<button class="company-card '+(revealed?'revealed':'')+'" data-card="'+i+'"'+(revealed?' disabled':'')+'><span>'+(revealed?'↗':'◈')+'</span><strong>'+(revealed?esc(c.name):'Card '+(i+1))+'</strong><small>'+(revealed?esc(c.business):'Company unknown')+'</small></button>';}).join('')+'</div><p><button class="quiet" id="surprise">Pick the remaining cards randomly</button></p><p class="muted">Ten distinct companies are dealt randomly. The clock starts on the third reveal.</p>';
- box.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>{pick(game,Number(b.dataset.card));render('game',root);});$('#surprise',box).onclick=()=>{const remaining=game.deck.map((_,i)=>i).filter(i=>!game.selected.includes(i));while(game.selected.length<3){const j=Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*remaining.length);pick(game,remaining.splice(j,1)[0]);}render('game',root);};return;
+ box.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.card);pick(game,i);draw([i]);});$('#surprise',box).onclick=()=>{const picked=[],remaining=game.deck.map((_,i)=>i).filter(i=>!game.selected.includes(i));while(game.selected.length<3){const j=Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*remaining.length),[i]=remaining.splice(j,1);pick(game,i);picked.push(i);}draw(picked);};return;
  }
  box.innerHTML='<div class="grid">'+game.selected.map(i=>'<section class="panel"><h3>'+esc(game.deck[i].name)+'</h3><p>'+esc(game.deck[i].business)+'</p></section>').join('')+'</div><div id="round"></div>';const round=$('#round',box);
  if(!game.submission){round.innerHTML='<section class="panel"><span class="eyebrow">PLANNING TIME REMAINING</span><div class="timer" id="timer"></div><p class="status" id="timer-status"></p><p class="muted">The clock continues across pages and character changes. Overtime is allowed as labeled practice. No real money or leaderboard.</p><h3>Make a considered plan</h3><p>Explain your objective and horizon; a thesis and counterargument for each business; sizing and cash; shared risks; missing evidence; and what would trigger a revision. Zero allocation is allowed.</p><form id="plan-form"><div class="grid">'+[...game.selected.map(i=>game.deck[i].name),'Cash'].map((name,i)=>'<label>'+esc(name)+' (%)<input data-allocation="'+i+'" type="number" min="0" max="100" step="any" value="'+(game.allocations[i]??'')+'" required></label>').join('')+'</div><p class="status" id="allocation-total"></p><label>Your investment game plan<textarea id="game-plan" maxlength="8000" rows="10" required></textarea></label><div class="inline-actions"><button type="button" class="quiet" id="save-draft">Save draft</button><button type="button" class="quiet" id="download-draft">Download draft</button><button>Lock plan for review</button></div><p id="game-error" role="status"></p></form></section>';

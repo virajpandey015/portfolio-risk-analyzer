@@ -7,6 +7,7 @@ import {findingLimit,findingTypes,mergeFindings,findingScope} from './findings.m
 import {cashSymbol} from './holdings.mjs';
 import {mountRiskSummary} from './risk-summary.mjs';
 import {mountStudyGuide} from './study-guide.mjs';
+import {slideMarker,slideIn,glide} from './slide.mjs';
 
 async function ensureStudy(target=state){
  if(target.study)return;
@@ -209,21 +210,46 @@ function evidence(a,root,openTab){
  root.innerHTML='<h2>Evidence notebook</h2><p class="muted">Up to 12 session findings. Each retains its original dates and assumptions. Reopening a date or scenario uses the currently applied study.</p><div class="controls"><label>Search saved evidence<input id="evidence-search" placeholder="Asset, date, note, or assumption"></label><label>Finding type<select id="finding-type"><option value="">All findings</option>'+findingTypes.map(type=>'<option value="'+type+'">'+esc(type.replaceAll('_',' '))+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" id="same-dataset">Only this dataset</label></div><div class="inline-actions"><button id="reset-evidence" class="quiet">Reset filters</button><button id="undo-evidence" class="quiet">Undo removal</button></div><p id="evidence-count" class="status" role="status"></p><div id="evidence-list"></div><div class="inline-actions"><button id="download-filtered">Download filtered findings</button><button id="download-index" class="quiet">Download findings index</button><button id="download-evidence" class="quiet">Download complete notebook</button></div>';
  const query=$('#evidence-search',root),kind=$('#finding-type',root),same=$('#same-dataset',root);
  query.value=filter.query;kind.value=filter.kind;same.checked=filter.same;
- let shown=[];
- function list(){
+ const entries=$('#evidence-list',root),undoButton=$('#undo-evidence',root);
+ // removed holds the place of the finding just taken out, for as long as its Undo row shows.
+ let shown=[],removed=null;
+ // The buttons under the list travel with it.
+ const move=change=>glide(()=>[...entries.children,entries.nextElementSibling],el=>el.finding??el,change),list=()=>move(draw);
+ const showEmpty=()=>{if(!shown.length&&!removed)entries.textContent='No findings match these filters.';};
+ function undoRow(){
+  const row=document.createElement('div'),text=document.createElement('span'),undo=document.createElement('button');
+  row.className='undo-row';row.finding=removed;text.textContent='Finding removed.';undo.textContent='Undo';undo.className='quiet';undo.setAttribute('aria-label','Undo removing this finding');undo.onclick=restore;
+  row.append(text,undo);return row;
+ }
+ function remove(record,index){
+  state.lastRemovedEvidence={record,index};state.evidence.splice(index,1);studyChanged();const mine=removed={index};list();$('.undo-row button',entries).focus();
+  setTimeout(()=>{
+   if(removed!==mine||!entries.isConnected)return;
+   const row=$('.undo-row',entries);if(row.contains(document.activeElement))undoButton.focus({preventScroll:true});
+   removed=null;move(()=>{row.remove();showEmpty();});
+  },6000);
+ }
+ function restore(){
+  if(!state.lastRemovedEvidence||state.evidence.length>=findingLimit)return;
+  const {record,index}=state.lastRemovedEvidence;state.evidence.splice(Math.min(index,state.evidence.length),0,record);state.lastRemovedEvidence=removed=null;studyChanged();list();
+  ([...entries.children].find(el=>el.finding===record)?.querySelector('summary')??$('#reset-evidence',root)).focus();
+ }
+ function draw(){
   Object.assign(filter,{query:query.value,kind:kind.value,same:same.checked});
   shown=state.evidence.flatMap((record,i)=>(
    (!filter.same||record.settings.dataset_id===state.study.id)&&(!filter.kind||record.type===filter.kind)&&
    JSON.stringify(record).toLowerCase().includes(filter.query.trim().toLowerCase())?[{record,i}]:[]));
-  const entries=$('#evidence-list',root);entries.replaceChildren();
+  const open=new Set([...entries.children].filter(el=>el.open).map(el=>el.finding));entries.replaceChildren();
+  let place=removed&&undoRow();
   for(const {record,i} of shown){
-   const wrap=document.createElement('details'),summary=document.createElement('summary'),annotation=document.createElement('p'),source=document.createElement('p'),raw=document.createElement('details'),rawLabel=document.createElement('summary'),pre=document.createElement('pre'),remove=document.createElement('button');
+   if(place&&i>=removed.index){entries.append(place);place=null;}
+   const wrap=document.createElement('details'),summary=document.createElement('summary'),annotation=document.createElement('p'),source=document.createElement('p'),raw=document.createElement('details'),rawLabel=document.createElement('summary'),pre=document.createElement('pre'),removeButton=document.createElement('button');
+   wrap.finding=record;wrap.open=open.has(record);
    summary.textContent=(i+1)+'. '+record.type.replaceAll('_',' ')+' · '+findingScope(record);
    annotation.textContent=record.annotation||'No annotation';annotation.className='finding-note';
    source.textContent=(record.restored?'Restored finding · ':'')+record.settings.source+' · '+record.settings.analysis_start+' → '+record.settings.analysis_end+' · '+record.settings.rebalance;source.className='muted';
    rawLabel.textContent='Inputs and evidence';pre.textContent=JSON.stringify(record,null,2);pre.className='evidence-json';raw.append(rawLabel,pre);
-   remove.textContent='Remove this finding';remove.className='quiet';
-   remove.onclick=()=>{state.lastRemovedEvidence={record,index:i};state.evidence.splice(i,1);studyChanged();list();};
+   removeButton.textContent='Remove this finding';removeButton.className='quiet';removeButton.onclick=()=>remove(record,i);
    const actions=document.createElement('div');actions.className='inline-actions';
    const action=(label,onclick,href=null)=>{
     const control=document.createElement(href?'a':'button');
@@ -249,21 +275,21 @@ function evidence(a,root,openTab){
      },'#/stress');
     }
    }
-   actions.append(remove);
+   actions.append(removeButton);
    wrap.append(summary,annotation,source,raw,actions);entries.append(wrap);
   }
-  if(!shown.length)entries.textContent='No findings match these filters.';
+  if(place)entries.append(place);showEmpty();
   $('#evidence-count',root).textContent='Showing '+shown.length+' of '+state.evidence.length+' saved findings.';
-  $('#undo-evidence',root).disabled=!state.lastRemovedEvidence||state.evidence.length>=findingLimit;
-  $('#undo-evidence',root).title=state.evidence.length>=findingLimit?'Remove a finding before restoring another.':'Restore the last removed finding.';
+  undoButton.disabled=!state.lastRemovedEvidence||state.evidence.length>=findingLimit;
+  undoButton.title=state.evidence.length>=findingLimit?'Remove a finding before restoring another.':'Restore the last removed finding.';
   $('#download-filtered',root).disabled=!shown.length;$('#download-index',root).disabled=!shown.length;
  }
  query.oninput=list;kind.onchange=list;same.onchange=list;
  $('#reset-evidence',root).onclick=()=>{query.value='';kind.value='';same.checked=false;list();};
- $('#undo-evidence',root).onclick=()=>{if(!state.lastRemovedEvidence||state.evidence.length>=findingLimit)return;const {record,index}=state.lastRemovedEvidence;state.evidence.splice(Math.min(index,state.evidence.length),0,record);state.lastRemovedEvidence=null;studyChanged();list();};
+ undoButton.onclick=restore;
  $('#download-filtered',root).onclick=()=>download('filtered_evidence.json',JSON.stringify(shown.map(({record})=>record),null,2));
  $('#download-index',root).onclick=()=>download('findings_index.csv',csv(['Finding','Type','Date','Source','Annotation'],shown.map(({record,i})=>[i+1,record.type,record.date||record.end||record.trough||record.split_date||record.settings.analysis_end,record.settings.source,record.annotation||''])),'text/csv');
- $('#download-evidence',root).onclick=downloadEvidence;list();
+ $('#download-evidence',root).onclick=downloadEvidence;draw();
 }
 function detective(a,root){
  const tabs=[['cases','Case files'],['breakdown','Return breakdown'],['consistency','Consistency Lens'],['trial','Holdout challenge'],['evidence','Evidence notebook']];
@@ -281,9 +307,10 @@ function detective(a,root){
  $('#case',box).onchange=show;show();};
  const buttons=root.querySelectorAll('[data-tab]');
  function activate(id){
+  const at=id=>tabs.findIndex(tab=>tab[0]===id),was=at(state.detectiveTab),now=at(id);
   state.detectiveTab=id;
   buttons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tab===id)));
-  renderTab();
+  slideMarker(buttons[was],buttons[now]);renderTab();slideIn(box,now-was);
  }
  buttons.forEach(button=>button.onclick=()=>activate(button.dataset.tab));renderTab();
 }

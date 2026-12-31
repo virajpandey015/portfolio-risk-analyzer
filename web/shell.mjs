@@ -24,7 +24,10 @@ function resolveRoute(hash){
  return {section,route:first};
 }
 function titleFor(section,route){return section==='portfolio'&&route==='overview'?'Risk overview':section==='portfolio'&&route==='stress'?'Stress scenarios':routeTitles[route];}
+// The current link in the header, then in the sidebar.
+const marked=()=>['.main-sections','.section-nav'].map(nav=>app.querySelector(nav+' [aria-current]'));
 function showSection(section,route){
+ const was=marked();
  const changed=app.dataset.section!==section;app.dataset.section=section;app.dataset.route=route;lastRoute[section]=route;
  if(changed)sidebar.scrollTop=0;
  for(const link of sectionLinks){const name=link.dataset.section;link.href='#/'+name+'/'+lastRoute[name];if(name===section)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');}
@@ -33,10 +36,12 @@ function showSection(section,route){
  for(const name of ['kicker','name','description'])document.querySelector('#section-'+name).textContent=group.dataset[name];
  document.querySelector('#study-controls').hidden=section==='story'||['assistant','game','guide','import','saved','stock','paper'].includes(route)||(section==='portfolio'&&!state.study);
  document.querySelector('#import-guide').hidden=route!=='import';
+ marked().forEach((link,i)=>slideMarker(was[i],link));
 }
 // Keep the workspace styles off the critical landing-page path.
-let workspaceStyles;
+let workspaceStyles,slideMarker=()=>{};
 function loadWorkspaceStyles(){
+ import('./slide.mjs').then(module=>{slideMarker=module.slideMarker;}).catch(()=>{});
  return workspaceStyles??=new Promise((resolve,reject)=>{
   const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=new URL('./workspace-theme.css',import.meta.url).href;
   sheet.onload=resolve;sheet.onerror=()=>{workspaceStyles=null;sheet.remove();reject(new Error('Workspace styles could not load.'));};document.head.append(sheet);

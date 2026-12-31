@@ -172,6 +172,173 @@ test('homepage product window, motion and fonts stay local and accessible',async
  assert.deepEqual(errors,[]);await context.close();
 });
 
+test('homepage motion plays once, rolls stats, follows the pointer within bounds and stops on request',async()=>{
+ const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('#lab .lp-tabs').waitFor();
+ const endless=()=>page.evaluate(()=>document.getAnimations().filter(a=>a.effect.getTiming().iterations===Infinity).map(a=>a.animationName).sort());
+ assert.deepEqual(await endless(),['lp-mq','lp-tape']);
+ const card=page.locator('.lp-card').first();assert.equal(await card.evaluate(el=>el.classList.contains('seen')),false);
+ await card.scrollIntoViewIfNeeded();await page.locator('.lp-card.seen').first().waitFor();
+ const values=await page.getByLabel('Move money between stocks and bonds').evaluate(async input=>{
+  const cell=document.querySelector('#lab [data-k=end]'),shown=[cell.textContent];input.value='0';input.dispatchEvent(new Event('input',{bubbles:true}));shown.push(cell.textContent);
+  for(let i=0;i<40;i++){await new Promise(requestAnimationFrame);shown.push(cell.textContent);}return shown;
+ });
+ assert.equal(values.at(-1),values[1]);assert.ok(values.slice(2).some(v=>v!==values[0]&&v!==values.at(-1)),'the ending value rolls between old and new');
+ for(const link of ['.lp-hero .lp-actions .lp-gold','.lp-hero .lp-actions .lp-ghost','.lp-tool'])
+  assert.match(await page.locator(link).first().evaluate(el=>getComputedStyle(el).transitionProperty),/transform/,link+' eases its press');
+ // The last moment of closing: no height left, content not dropped yet. A margin leaking out here would end in a jump.
+ const [shut,last]=await page.locator('.lp-faq details').first().evaluate(el=>{
+  const style=document.createElement('style'),h=()=>el.getBoundingClientRect().height,still='details::details-content{transition:none!important';document.head.append(style);
+  el.open=false;style.textContent=still+'}';const shut=h();style.textContent=still+';content-visibility:visible!important}';const last=h();style.remove();return [shut,last];
+ });
+ assert.equal(last,shut,'answers close without a jump');
+ await page.evaluate(()=>scrollTo(0,0));const cta=page.getByRole('link',{name:'Enter the lab →'}),box=await cta.boundingBox();
+ if(await page.evaluate(()=>matchMedia('(hover:hover) and (pointer:fine)').matches)){
+  await page.mouse.move(box.x+box.width-2,box.y+box.height-2);const pull=await cta.evaluate(el=>el.style.translate.split(' ').map(parseFloat));
+  assert.ok(Math.hypot(...pull)>1&&Math.hypot(...pull)<=6,'the pull stays within 6px: '+pull);
+  await page.mouse.move(5,300);assert.equal(await cta.evaluate(el=>el.style.translate),'');
+ }
+ await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
+ assert.equal(await page.locator('.lp-tool .lp-loop').evaluate(el=>getComputedStyle(el).animationName),'none','a paused page shows finished drawings');
+ await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();
+ assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.effect.target.matches('.lp-card.seen *')).length),0,'Play does not redraw cards already seen');
+ assert.deepEqual(errors,[]);await context.close();
+});
+
+test('selected markers slide from the last item, redirect mid-way, and Risk Detective panels arrive from the side you moved toward',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base+'/#/understanding/detective');await page.locator('[data-tab=cases]').waitFor();const moves=reducedMotion==='no-preference';
+  // Where the visible marker is drawn before a click, at the moment the selection changes, and a little later.
+  const go=(target,row)=>page.evaluate(async([target,row,moves])=>{
+   const marker=()=>{const el=document.querySelector(row+':is([aria-current],[aria-pressed=true])'),b=el.getBoundingClientRect(),m=new DOMMatrix(getComputedStyle(el,'::after').transform);return {x:b.left+m.e,y:b.top+m.f,w:b.width*m.a};};
+   const changed=new Promise(done=>new MutationObserver((_,o)=>{o.disconnect();done(marker());}).observe(document.querySelector('#app'),{subtree:true,attributeFilter:['aria-current','aria-pressed']}));
+   const before=marker();document.querySelector(target).click();const start=await changed,panel=document.querySelector('#detective-panel');
+   const x=panel?new DOMMatrix(getComputedStyle(panel).transform).e:0;
+   // Wait for the first drawn movement rather than a fixed time, since a busy browser can skip frames.
+   let mid=marker();for(const t=performance.now();performance.now()-t<(moves?1500:100)&&mid.x===start.x&&mid.y===start.y;mid=marker())await new Promise(requestAnimationFrame);
+   return {before,start,mid,x};
+  },[target,row,moves]);
+  const rest=row=>page.evaluate(async row=>{await new Promise(r=>setTimeout(r,320));const el=document.querySelector(row+':is([aria-current],[aria-pressed=true])');return [el.textContent,getComputedStyle(el,'::after').transform,getComputedStyle(el,'::after').opacity];},row);
+  const right=await go('[data-tab=trial]','[data-tab]'),back=await go('[data-tab=cases]','[data-tab]');
+  if(moves){
+   assert.ok(right.start.x<right.mid.x&&Math.abs(right.start.x-right.before.x)<2,'starts at the old tab '+JSON.stringify(right));assert.ok(right.x>0,'later panels come from the right');
+   assert.ok(Math.abs(back.start.x-back.before.x)<30&&back.mid.x<back.before.x,'a second tap redirects from mid-slide '+JSON.stringify(back));assert.ok(back.x<0,'earlier panels come from the left');
+  }else{assert.equal(right.start.x,right.mid.x);assert.equal(right.x,0);}
+  assert.deepEqual(await rest('[data-tab]'),['Case files','none','1']);
+  const side=await go('.section-nav:not([hidden]) [data-route=data]','.section-nav:not([hidden]) a');
+  if(moves)assert.ok(side.start.y<side.mid.y&&Math.abs(side.start.y-side.before.y)<2,'the sidebar marker travels '+JSON.stringify(side));else assert.equal(side.start.y,side.mid.y);
+  assert.deepEqual(await rest('.section-nav:not([hidden]) a'),['Data & report','none','1']);
+  const top=await go('#section-story','.main-sections a');
+  if(moves)assert.ok(top.start.x<top.mid.x&&Math.abs(top.start.x-top.before.x)<8,'the header underline travels '+JSON.stringify(top));else assert.equal(top.start.x,top.mid.x);
+  assert.deepEqual(await rest('.main-sections a'),['Story Mode','none','1']);
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
+test('evidence findings glide, stay open, and a removed one leaves an Undo in its place for six seconds',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:390,height:800},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{const real=window.setTimeout;window.setTimeout=(run,ms,...rest)=>ms===6000?(window.expire=run,0):real(run,ms,...rest);});
+  await page.goto(base+'/#/understanding/detective');
+  for(const n of ['0','1','2']){await page.locator('#case').selectOption(n);await page.locator('#case-note').fill('Note '+n);await page.locator('#save-case').click();}
+  await page.locator('[data-tab=evidence]').click();const entry=n=>page.locator('#evidence-list > details').filter({hasText:'Note '+n}),row=page.locator('.undo-row');
+  await entry(1).locator('> summary').click();await entry(2).locator('> summary').click();await page.waitForTimeout(350);
+  // Runs a click and reads how many items the list set moving, and where the last finding was drawn before and just after.
+  const act=selector=>page.evaluate(selector=>{
+   const last=()=>[...document.querySelectorAll('#evidence-list > details')].at(-1).getBoundingClientRect().top,before=last();document.querySelector(selector).click();
+   return {before,after:last(),moving:document.getAnimations().filter(a=>a.effect.target?.closest?.('#evidence-list')&&a.effect.getKeyframes().some(k=>k.transform||k.opacity)).length};
+  },selector);
+  const settle=()=>page.waitForTimeout(350),names=()=>page.locator('#evidence-list > *').evaluateAll(els=>els.map(el=>el.className||el.querySelector('.finding-note').textContent));
+  const removed=await act('#evidence-list > details:nth-child(2) > .inline-actions button:last-child');
+  if(reducedMotion==='reduce')assert.equal(removed.moving,0);else{assert.ok(removed.moving>0);assert.ok(Math.abs(removed.after-removed.before)<2,'the next finding starts where it was '+JSON.stringify(removed));}
+  assert.deepEqual(await names(),['Note 0','undo-row','Note 2']);assert.equal(await entry(2).evaluate(el=>el.open),true,'other open findings stay open');
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Undo');await settle();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await page.keyboard.press('Enter');await settle();assert.deepEqual(await names(),['Note 0','Note 1','Note 2']);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/^2\. drawdown case/);
+  // An expired timer from the undone removal does nothing; a live one closes the row, keeps focus, and leaves the lasting Undo.
+  await page.evaluate(()=>window.expire());assert.deepEqual(await names(),['Note 0','Note 1','Note 2']);
+  await act('#evidence-list > details:nth-child(1) > .inline-actions button:last-child');await settle();assert.deepEqual(await names(),['undo-row','Note 1','Note 2']);
+  await page.evaluate(()=>window.expire());await settle();assert.equal(await row.count(),0);assert.equal(await page.evaluate(()=>document.activeElement.id),'undo-evidence');
+  await page.locator('#evidence-search').fill('Note 2');await settle();assert.deepEqual(await names(),['Note 2']);
+  await page.locator('#evidence-search').fill('');await page.locator('#undo-evidence').click();await settle();assert.deepEqual(await names(),['Note 0','Note 1','Note 2']);
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
+test('story chapters arrive from the right and only freshly picked company cards turn over',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:390,height:800},reducedMotion}),page=await context.newPage(),errors=[],moves=reducedMotion==='no-preference';page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  // Clicks, then lists which elements started moving and their first frame.
+  const act=selector=>page.evaluate(async selector=>{document.querySelector(selector).click();return document.getAnimations().filter(a=>a.effect.target.matches?.('#story-chapter,.company-card,#game-body > .grid > .panel')&&a.effect.getKeyframes()[0].transform).map(a=>[a.effect.target.id||a.effect.target.dataset.card||'panel',a.effect.getKeyframes()[0].transform]);},selector);
+  await page.goto(base+'/#/story/stories');await page.locator('[data-story]').first().click();await page.locator('#story-choice-form').waitFor();
+  const next='#story-choice-form .story-actions button',sideways=()=>page.evaluate(()=>document.documentElement.scrollWidth);
+  assert.deepEqual(await act(next),moves?[['story-chapter','translateX(16px)']]:[]);assert.equal(await sideways(),390);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/^Chapter 2/);
+  // Every new heading must land on screen, which Safari's engine does not do by itself.
+  const headingSeen=async()=>{await page.waitForTimeout(400);assert.equal(await page.evaluate(()=>{const r=document.activeElement.getBoundingClientRect();return document.activeElement.matches('h2')&&r.top>=0&&r.bottom<=innerHeight;}),true);};
+  for(const name of ['Chapter 3 · The final stretch','How the story ended']){await headingSeen();await page.locator(next).focus();await page.keyboard.press('Enter');await page.getByRole('heading',{name}).waitFor();}
+  await headingSeen();
+  assert.deepEqual(await act('#story-restart'),moves?[['story-chapter','translateX(-16px)']]:[]);
+  await page.goto(base+'/#/understanding/game');await page.locator('.company-card').first().waitFor();const turn='perspective(800px) rotateY(90deg)';
+  assert.deepEqual(await act('[data-card="4"]'),moves?[['4',turn]]:[]);await page.waitForTimeout(300);
+  assert.deepEqual(await act('[data-card="7"]'),moves?[['7',turn]]:[]);assert.equal(await sideways(),390);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.card),'8','focus moves to the neighbouring card');
+  assert.deepEqual(await act('#surprise'),moves?[['panel',turn]]:[]);assert.equal(await page.locator('#game-body > .grid > .panel').count(),3);
+  assert.equal(await page.evaluate(()=>document.activeElement===document.querySelectorAll('#game-body h3')[2]),true,'then to the company just revealed');
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
+test('shock and rebalancing figures roll to new results while their real text changes once',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  // Runs act, then records the real text and every number drawn over it until the roll is done.
+  const watch=(selector,act)=>page.evaluate(async([selector,act])=>{
+   const el=()=>document.querySelector(selector),before=el()?.textContent??'',drawn=new Set(),texts=new Set();
+   if(act.fill){const input=document.querySelector(act.fill);input.value=act.value;input.dispatchEvent(new Event('input',{bubbles:true}));}if(act.click)document.querySelector(act.click).click();
+   const started=performance.now();let since=null;
+   while(performance.now()-started<8000){const now=el();if(now&&now.textContent!==before&&since===null)since=performance.now();if(since!==null){texts.add(now.textContent);if(now.dataset.roll)drawn.add(now.dataset.roll);else if(performance.now()-since>400)break;}await new Promise(requestAnimationFrame);}
+   return {before,texts:[...texts],drawn:[...drawn],left:document.querySelectorAll('[data-roll]').length};
+  },[selector,act]);
+  const check=(name,run)=>{
+   assert.equal(run.texts.length,1,name+' text changes once '+JSON.stringify(run));assert.equal(run.left,0,name+' leaves nothing drawn over');
+   const rolled=run.drawn.filter(v=>v!==run.before&&v!==run.texts[0]);
+   if(reducedMotion==='reduce')assert.deepEqual(run.drawn,[]);else assert.ok(rolled.length,name+' rolls '+JSON.stringify(run));
+  };
+  await page.goto(base+'/#/understanding/stress');await page.locator('#shocks').waitFor();
+  await page.locator('#market-shock-10').click();await page.locator('#shock-result .metric strong').first().waitFor();await page.waitForTimeout(300);
+  check('stress test',await watch('#shock-result .metric strong',{click:'#market-shock-20'}));
+  await page.goto(base+'/#/understanding/tradeoff');await openDetails(page,'#policy-lab');const results=page.locator('#policy-results .metric strong').first();
+  if(!await results.isVisible())await page.locator('#policy-form').getByRole('button',{name:'Compare policies'}).click();
+  await results.waitFor();await page.waitForTimeout(300);
+  check('rebalancing',await watch('#policy-results .metric strong',{fill:'#policy-form [name=fee]',value:'90',click:'#policy-form button'}));
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
+test('workspace buttons press in 100ms and details sections grow, reverse mid-way and never clip once open',async()=>{
+ const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await context.newPage();
+ await page.goto(base+'/#/data');await page.locator('#app main[aria-busy=false],#app [aria-busy=false]').first().waitFor();
+ const button=page.locator('main button:not(:disabled)').first();await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
+ assert.equal(await button.evaluate(el=>getComputedStyle(el).transitionDuration),'0.1s');await page.mouse.move(2,2);await page.mouse.up();
+ await openSidebar(page);const details=page.locator('#study-settings');
+ if(await details.evaluate(el=>el.open)){await details.locator('> summary').click();await page.waitForTimeout(260);}
+ const run=await details.evaluate(async el=>{
+  const wait=ms=>new Promise(r=>setTimeout(r,ms)),h=()=>el.getBoundingClientRect().height,clip=()=>getComputedStyle(el,'::details-content').overflowY,shut=h();
+  el.open=true;const readable=el.innerText.includes('Your mix');await wait(60);const mid=h(),midClip=clip();el.open=false;await new Promise(requestAnimationFrame);const turn=h();
+  await wait(300);const back=h();
+  el.open=true;await wait(300);return {supported:CSS.supports('interpolate-size','allow-keywords'),readable,shut,mid,midClip,turn,back,full:h(),openClip:clip()};
+ });
+ assert.ok(run.full>run.shut+50,JSON.stringify(run));assert.ok(run.readable,'content is there as soon as it opens');assert.equal(run.back,run.shut);
+ if(run.supported){assert.ok(run.mid>run.shut&&run.mid<run.full,'grows open '+JSON.stringify(run));assert.equal(run.midClip,'clip');assert.equal(run.openClip,'visible');
+  // WebKit drops closed content at once, so only the others shrink.
+  if(browserName!=='webkit')assert.ok(run.turn>run.shut,'shrinks from where it is '+JSON.stringify(run));}
+ await context.close();
+});
+
 test('replay date navigation and scoped draft notes survive leaving the view',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -929,11 +1096,27 @@ test('portfolio-first navigation reads a compressed Excel export, reviews cash a
  assert.equal(requests.length,1);assert.deepEqual(requests[0].searchParams.get('symbols').split(','),['AAPL','SPY']);assert.equal(requests[0].searchParams.has('amounts'),false);
  assert.match(await page.locator('.risk-intro').innerText(),/\$10,000.*3 holdings/);assert.match(await page.locator('.risk-driver-sentence').innerText(),/allocation/);
  await page.getByLabel('Market decline').fill('30');assert.equal(await page.locator('#shock-loss').innerText(),'−27.0%');
+ // The result is a live region: its text must change once per move, however many numbers are drawn over it.
+ const live=await page.evaluate(async()=>{
+  const input=document.querySelector('#quick-shock'),loss=document.querySelector('#shock-loss'),drawn=new Set();let changes=0;await new Promise(r=>setTimeout(r,400));
+  const watch=new MutationObserver(list=>{changes+=list.length;});watch.observe(loss,{childList:true,characterData:true,subtree:true});
+  input.value='50';input.dispatchEvent(new Event('input',{bubbles:true}));
+  for(const t=performance.now();performance.now()-t<3000;){if(loss.dataset.roll)drawn.add(loss.dataset.roll);else if(drawn.size)break;await new Promise(requestAnimationFrame);}
+  input.value='30';input.dispatchEvent(new Event('input',{bubbles:true}));watch.disconnect();return {changes,drawn:drawn.size};
+ });
+ assert.equal(live.changes,1);assert.ok(live.drawn>1,'the loss rolls '+JSON.stringify(live));
  await openDetails(page,'.risk-all-holdings');assert.match(await page.locator('.risk-all-holdings').innerText(),/Asset annual volatility/i);assert.match(await page.locator('.risk-all-holdings').innerText(),/Cash \(uninvested\)/);
  await page.getByRole('link',{name:'Explore stress scenarios',exact:true}).click();await page.getByRole('heading',{name:'Try a price shock'}).waitFor();assert.equal(await page.getByLabel('Allocation basis').inputValue(),'start');assert.equal(await page.locator('#shocks [name=shock0]').inputValue(),'-30');assert.match(await page.locator('#shock-result').innerText(),/−27\.00%/);
  await page.getByRole('button',{name:'Market −20%',exact:true}).click();assert.match(await page.locator('#shock-result').innerText(),/−18\.00%/);
  await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();assert.equal(await page.getByLabel('Market decline').inputValue(),'30');
- await page.getByLabel('Rank holdings').selectOption('risk');await openDetails(page,'.risk-all-holdings');
+ // This portfolio ranks alike both ways, so start from shuffled rows to make the redraw move them.
+ const ranked=await page.getByLabel('Rank holdings').evaluate(select=>{
+  const list=document.querySelector('.exposure-list');list.append(list.firstChild);
+  const rows=()=>[...document.querySelectorAll('.exposure-row')].map(row=>[row.firstChild.textContent,Math.round(row.getBoundingClientRect().top)]),before=new Map(rows()),order=[...before.keys()].join();
+  select.value='risk';select.dispatchEvent(new Event('change',{bubbles:true}));const after=rows();return {reordered:after.map(r=>r[0]).join()!==order,jumped:after.filter(([name,top])=>before.has(name)&&Math.abs(before.get(name)-top)>1)};
+ });
+ assert.ok(ranked.reordered,'the redraw puts the rows back in order');assert.deepEqual(ranked.jumped,[],'each holding starts from its old place');
+ await openDetails(page,'.risk-all-holdings');
  const applied=await page.locator('#risk-holdings-table tbody tr').evaluateAll(rows=>Object.fromEntries(rows.map(row=>[row.cells[0].textContent,row.cells[3].textContent])));
  const order=Object.values(applied).map(value=>value==='—'?0:Math.abs(Number(value.replace('−','-').replace('%',''))));assert.deepEqual(order,[...order].sort((a,b)=>b-a));
  await page.getByRole('link',{name:'Explore detailed allocation risk'}).click();await page.getByRole('heading',{name:'Capital and risk are different questions'}).waitFor();

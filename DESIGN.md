@@ -6,7 +6,7 @@ These rules cover the native site: the landing page and every workspace view. Sh
 - **Gold:** `#C9A35B` fills one action per view. Give every other button the `quiet` class.
 - **Type:** Playfair Display 600 for headings; Inter for everything else, including headings that carry values. Labels are 11px tracked capitals.
 - **Shape:** 2px corners, hairlines, no shadows and no gradient boxes.
-- **Motion:** 150-160ms, `cubic-bezier(.23,1,.32,1)`, `.97` on press, still under reduced motion.
+- **Motion:** 150-200ms, `cubic-bezier(.23,1,.32,1)`, `.97` on press, still under reduced motion. Motion explains a change or confirms a tap. Illustrations play once when they come into view; only the candle backdrop and the ticker loop, and the pause control stops both. Reuse `web/slide.mjs` for movement and `web/roll.mjs` for numbers.
 - **Voice:** calm and plain. Label demo results "sample". No emoji.
 
 The sections below describe the separate Python notebook at `/classic/`.

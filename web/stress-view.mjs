@@ -2,6 +2,7 @@ import {normalize,path,sum} from './engine.mjs';
 import {state,activeSection} from './state.mjs';
 import {cashSymbol} from './holdings.mjs';
 import {$,chart,download,errorBox,esc,metric,money,pct,table} from './ui.mjs';
+import {rolling} from './roll.mjs';
 
 export function shockOutcome(weights,shocks,base){
  const mix=normalize(weights);
@@ -35,9 +36,10 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
  const weightsAt=(portfolio,weights,i)=>i===0?weights:portfolio.weights[i-1];
  const activeBasis=()=>bases.find(([value])=>value===basisField.value)||bases[0];
  let alternative=null;
+ const figures=rolling(result);
  function edited(){
   draft.basis=basisField.value;draft.shocks=inputs.map(input=>input.value);
-  result.replaceChildren();status.className='status';status.textContent='Apply the shock to update the results.';
+  figures.keep();result.replaceChildren();status.className='status';status.textContent='Apply the shock to update the results.';
  }
  form.oninput=edited;basisField.onchange=edited;
  for(const fall of [10,20])$('#market-shock-'+fall,root).onclick=()=>{inputs.forEach((input,i)=>input.value=a.data.columns[i]===cashSymbol?'0':String(-fall));edited();form.requestSubmit();};
@@ -48,7 +50,7 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
   edited();
  };
  form.onsubmit=e=>{
-  e.preventDefault();result.replaceChildren();
+  e.preventDefault();figures.keep();result.replaceChildren();
   try{
    const [basis,,index]=activeBasis(),date=dates[index],shocks=inputs.map(input=>Number(input.value)/100);
    const weights=weightsAt(a.path,a.weights,index),base=s.capital*a.path.wealth[index],original=shockOutcome(weights,shocks,base);
@@ -64,6 +66,7 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
     table(['Holding','Portfolio weight','Assumed move','Portfolio impact',...(other?['Replay comparison impact']:[])],rows)+
     '<p class="muted">This is one assumed move from modeled holdings on '+date+'. The result includes only the supplied price changes.</p>'+
     '<label>Shock scenario note<textarea id="shock-note" maxlength="1000"></textarea></label><div class="inline-actions"><button type="button" id="save-shock" class="quiet">Save scenario finding</button><button type="button" id="shock-back" class="quiet">Replay this date</button></div><p id="shock-saved" class="status" role="status"></p>';
+   figures.roll();
    status.className='status';status.textContent='Hypothetical shock based on '+date+' holdings.';
    bindNote(result,'shock-note',JSON.stringify([date,weights,other?.weights,shocks,a.settings]));
    $('#save-shock',result).onclick=()=>saveFinding({
@@ -78,6 +81,7 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
  const saved=state.simulation?.signature===signature?state.simulation:null;
  const draftInputs=state.simulationDraft?.signature===signature?state.simulationDraft.values:saved?.parameters;
  if(draftInputs)for(const [name,value] of Object.entries(draftInputs))simForm.elements.namedItem(name).value=value;
+ const simFigures=rolling(simResult);
  let worker=null;
  function stop(){
   worker?.terminate();worker=null;run.disabled=false;
@@ -86,10 +90,11 @@ export function renderStress(a,root,{panel,saveFinding,bindNote,settingsRecord})
   const capital=s.capital*(sim.parameters.basis==='Latest holdings'?a.path.wealth[last]:1);
   const series=['5th percentile','Median','95th percentile'].map((name,i)=>({name,values:sim.bands.map(row=>row[i]*capital)}));
   simResult.innerHTML='<div class="metrics">'+metric('Sampled losing-path fraction',pct(sim.lossFraction))+metric('Terminal median change',pct(sim.terminalMedian))+'</div>'+chart(series,sim.bands.map((_,i)=>String(i)))+'<button id="sim-download" class="quiet">Download resampling evidence</button>';
+  simFigures.roll();
   $('#sim-download',simResult).onclick=()=>download('resampling_evidence.json',JSON.stringify({settings:settingsRecord(),...sim},null,2));
  }
  function invalidate(){
-  stop();simResult.replaceChildren();state.simulation=null;
+  stop();simFigures.keep();simResult.replaceChildren();state.simulation=null;
   state.simulationDraft={signature,values:Object.fromEntries(new FormData(simForm))};
  }
  simForm.oninput=()=>{invalidate();simStatus.className='status';simStatus.textContent='Run resampling to update the results.';};

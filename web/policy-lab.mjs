@@ -1,5 +1,6 @@
 import {$,chart,download,errorBox,metric,money,pct,table} from './ui.mjs';
 import {csv} from './engine.mjs';
+import {rolling} from './roll.mjs';
 
 export function mountPolicyLab(root,{analysis:a,study,saveFinding,bindNote}){
  const dates=a.data.dates,currency=study.currency,capital=study.capital;
@@ -8,11 +9,12 @@ export function mountPolicyLab(root,{analysis:a,study,saveFinding,bindNote}){
   '<p id="policy-status" class="status" role="status"></p><div id="policy-results"></div>';
  const form=$('#policy-form',root),status=$('#policy-status',root),results=$('#policy-results',root);
  const source=a.settings.policy;
+ const figures=rolling(results);
  let worker=null;
  function clear(){
   worker?.terminate();
   worker=null;
-  results.replaceChildren();
+  figures.keep();results.replaceChildren();
  }
  function show(policies,fee){
   const hold=policies[0];
@@ -32,7 +34,7 @@ export function mountPolicyLab(root,{analysis:a,study,saveFinding,bindNote}){
    table(headers,rows)+'<p class="muted">Total traded includes both purchases and sales. Fees paid are the sum of historical model charges. Ending value lost to fees compares each policy with its own zero-fee path and includes compounding. Initial purchases are excluded.</p>'+
    '<label>Chart measure<select id="policy-chart-measure" aria-label="Chart measure"><option value="wealth">Portfolio value</option><option value="drawdown">Drawdown</option></select></label><div id="policy-chart"></div>'+
    '<label>Policy comparison note<textarea id="policy-note" maxlength="1000"></textarea></label><div class="inline-actions"><button type="button" id="save-policy" class="quiet">Save policy comparison</button><button type="button" id="download-policy" class="quiet">Download policy comparison</button></div><p id="policy-saved" class="status" role="status"></p>';
-  bindNote(results,fee);
+  figures.roll();bindNote(results,fee);
   const chartMeasure=$('#policy-chart-measure',results);
   const draw=()=>{
    const dip=chartMeasure.value==='drawdown';
