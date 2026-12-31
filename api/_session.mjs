@@ -23,3 +23,15 @@ export async function supabase(req,res){
   cookies:{getAll:()=>cookies(req),setAll:list=>{for(const {name,value,options} of list)setCookie(res,name,value,options.maxAge);}}
  });
 }
+// Who is asking, or null when signed out. An outage or a rate limit is not "signed out", so it throws instead of guessing.
+export async function customer(client){
+ const {data:{user},error}=await client.auth.getUser();
+ if(error&&(!(error.status>=400&&error.status<500)||error.status===429))throw error;
+ return user;
+}
+export function unreachable(res,where,error){
+ report(where,error);
+ // A rate limit while renewing makes the library drop the login. Keep it, so Retry works. A renewed login still goes out.
+ res.setHeader('Set-Cookie',[res.getHeader('Set-Cookie')||[]].flat().filter(line=>!line.includes('; Max-Age=0;')));
+ return res.status(503).json({error:'We can’t reach accounts right now.'});
+}

@@ -284,6 +284,15 @@ body #app[data-section] .section-nav a:hover{background:none;color:var(--ink-str
 #app .account-box{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
 #app .account-box p{margin:0 0 8px;overflow-wrap:anywhere}
 #app[data-locked] :is(#study-controls,#import-guide){display:none}
+/* Saved studies: the save line above each page, and the list. */
+#app .save-state{margin:0 0 8px;color:var(--muted);font-size:12px;text-align:right}
+#app .save-state:empty{display:none}
+#app #save-bar .notice{margin-bottom:24px}
+#app #save-bar .notice p{margin:0 0 12px;overflow-wrap:anywhere}
+#app .saved-study :is(h2,p){overflow-wrap:anywhere}
+#app .saved-study form{align-items:end}
+#app .saved-study form label{flex:1 1 220px;margin:0}
+#app .saved-study form input{margin-bottom:0}
 /* Stock research and paper trading */
 #app .stock-search{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
 #app .stock-search label{flex:1 1 170px;margin:0;max-width:365px}
