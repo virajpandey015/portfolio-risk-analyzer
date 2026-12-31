@@ -1,16 +1,11 @@
 // Homepage product window: replays the invented demo for a chosen stocks/bonds split with the research engine.
 import {analyze,riskShares,episodes} from './engine.mjs';
+import {between} from './roll.mjs';
 
 // Stocks split 2:1 between Equity and Growth; Gold stays at 10%, as in the demo's 40/20/30/10 default.
 export const mixFor=stocks=>[stocks*2/3,stocks/3,90-stocks,10].map(v=>v/100);
 const money=v=>'$'+Math.round(v).toLocaleString('en-US'),signed=v=>(v<0?'−':'+')+money(Math.abs(v));
 const minus=v=>(v<0?'−':'')+Math.abs(v*100).toFixed(1)+'%',plus=v=>(v<0?'−':'+')+Math.abs(v*100).toFixed(1)+'%';
-// One frame of a stat rolling from text a to text b. Dates and other words switch straight to b.
-const num=t=>/^[−+]?\$?[\d,.]+%?$/.test(t)?Number(t.replace('−','-').replace(/[+$,%]/g,'')):NaN;
-export function between(a,b,e){
- const v=num(a)+(num(b)-num(a))*e;if(e>=1||a===b||Number.isNaN(v))return b;
- return (v<0?'−':/\+/.test(a+b)?'+':'')+(b.endsWith('%')?Math.abs(v).toFixed(1)+'%':money(Math.abs(v)));
-}
 export const mixLabel=stocks=>'Stocks '+stocks+'% · Bonds '+(90-stocks)+'% · Gold 10%';
 
 export function study(data,stocks){

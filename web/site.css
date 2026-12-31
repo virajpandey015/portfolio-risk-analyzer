@@ -317,10 +317,12 @@ html:has(#home:not([hidden])){scroll-padding-top:84px}
 .lp-faq summary::-webkit-details-marker{display:none}
 .lp-faq summary span{flex:none;font:26px/1 var(--mono);color:#C9A35B;transition:transform 200ms cubic-bezier(.23,1,.32,1)}
 .lp-faq details[open] summary span{transform:rotate(45deg)}
-/* Answers grow open and shrink back where the browser can animate to auto height; elsewhere they open at once. */
-@media(prefers-reduced-motion:no-preference){.lp-faq{interpolate-size:allow-keywords}
- .lp-faq details::details-content{height:0;overflow:hidden;transition:height .2s cubic-bezier(.23,1,.32,1),content-visibility .2s allow-discrete}
- .lp-faq details[open]::details-content{height:auto}}
+/* Every details section grows open and shrinks back where the browser can animate to auto height; elsewhere it opens at once.
+   Content is readable and focusable the moment it opens. Clipping ends once it is open, so focus rings and chart tips inside are never cut off. flow-root keeps margins in, so closing ends without a jump.
+   Safari's engine grows them open but closes at once. */
+@media(prefers-reduced-motion:no-preference){details{interpolate-size:allow-keywords}
+ details::details-content{display:flow-root;height:0;overflow:clip;transition:height .2s cubic-bezier(.23,1,.32,1),content-visibility .2s allow-discrete}
+ details[open]::details-content{height:auto;overflow:visible;transition:height .2s cubic-bezier(.23,1,.32,1),overflow .2s step-end allow-discrete}}
 .lp-faq details p{margin:14px 0 0;max-width:680px;color:#B9C3BB}
 /* Closing + footer */
 .lp-close>.lp-wrap{padding-top:180px;padding-bottom:140px;text-align:center}

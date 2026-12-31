@@ -183,6 +183,12 @@ test('homepage motion plays once, rolls stats, follows the pointer within bounds
  assert.equal(values.at(-1),values[1]);assert.ok(values.slice(2).some(v=>v!==values[0]&&v!==values.at(-1)),'the ending value rolls between old and new');
  for(const link of ['.lp-hero .lp-actions .lp-gold','.lp-hero .lp-actions .lp-ghost','.lp-tool'])
   assert.match(await page.locator(link).first().evaluate(el=>getComputedStyle(el).transitionProperty),/transform/,link+' eases its press');
+ // The last moment of closing: no height left, content not dropped yet. A margin leaking out here would end in a jump.
+ const [shut,last]=await page.locator('.lp-faq details').first().evaluate(el=>{
+  const style=document.createElement('style'),h=()=>el.getBoundingClientRect().height,still='details::details-content{transition:none!important';document.head.append(style);
+  el.open=false;style.textContent=still+'}';const shut=h();style.textContent=still+';content-visibility:visible!important}';const last=h();style.remove();return [shut,last];
+ });
+ assert.equal(last,shut,'answers close without a jump');
  await page.evaluate(()=>scrollTo(0,0));const cta=page.getByRole('link',{name:'Enter the lab →'}),box=await cta.boundingBox();
  if(await page.evaluate(()=>matchMedia('(hover:hover) and (pointer:fine)').matches)){
   await page.mouse.move(box.x+box.width-2,box.y+box.height-2);const pull=await cta.evaluate(el=>el.style.translate.split(' ').map(parseFloat));
@@ -194,6 +200,27 @@ test('homepage motion plays once, rolls stats, follows the pointer within bounds
  await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();
  assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.effect.target.matches('.lp-card.seen *')).length),0,'Play does not redraw cards already seen');
  assert.deepEqual(errors,[]);await context.close();
+});
+
+test('workspace buttons press in 100ms and details sections grow, reverse mid-way and never clip once open',async()=>{
+ const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await context.newPage();
+ await page.goto(base+'/#/data');await page.locator('#app main[aria-busy=false],#app [aria-busy=false]').first().waitFor();
+ const button=page.locator('main button:not(:disabled)').first();await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
+ assert.equal(await button.evaluate(el=>getComputedStyle(el).transitionDuration),'0.1s');await page.mouse.move(2,2);await page.mouse.up();
+ await openSidebar(page);const details=page.locator('#study-settings');
+ if(await details.evaluate(el=>el.open)){await details.locator('> summary').click();await page.waitForTimeout(260);}
+ const run=await details.evaluate(async el=>{
+  const wait=ms=>new Promise(r=>setTimeout(r,ms)),h=()=>el.getBoundingClientRect().height,clip=()=>getComputedStyle(el,'::details-content').overflowY,shut=h();
+  el.open=true;const readable=el.innerText.includes('Your mix');await wait(60);const mid=h(),midClip=clip();el.open=false;await new Promise(requestAnimationFrame);const turn=h();
+  await wait(300);const back=h();
+  el.open=true;await wait(300);return {supported:CSS.supports('interpolate-size','allow-keywords'),readable,shut,mid,midClip,turn,back,full:h(),openClip:clip()};
+ });
+ assert.ok(run.full>run.shut+50,JSON.stringify(run));assert.ok(run.readable,'content is there as soon as it opens');assert.equal(run.back,run.shut);
+ if(run.supported){assert.ok(run.mid>run.shut&&run.mid<run.full,'grows open '+JSON.stringify(run));assert.equal(run.midClip,'clip');assert.equal(run.openClip,'visible');
+  // WebKit drops closed content at once, so only the others shrink.
+  if(browserName!=='webkit')assert.ok(run.turn>run.shut,'shrinks from where it is '+JSON.stringify(run));}
+ await context.close();
 });
 
 test('replay date navigation and scoped draft notes survive leaving the view',async()=>{

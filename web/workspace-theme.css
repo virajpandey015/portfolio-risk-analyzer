@@ -186,6 +186,7 @@ body #app[data-section] .section-nav a[aria-current=page]{color:var(--accent);ba
 #app .risk-intro p{color:var(--muted)}
 #app .risk-source-label{color:var(--accent)}
 #app button,#app .btn,#app .sidebar-upload{background:var(--cta);border-color:var(--cta);color:var(--cta-ink);border-radius:2px;font-weight:600;transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform 160ms cubic-bezier(.23,1,.32,1)}
+#app :is(button,.btn):active{transition-duration:.1s}
 #app button:not(:disabled):hover,#app .btn:hover,#app .sidebar-upload:hover{background:var(--cta-hover);border-color:var(--cta-hover)}
 #app button.quiet,#app .btn.quiet,#app .research-sidebar button,#app .character-grid button{background:var(--panel-bg);border-color:var(--line-strong);color:var(--ink)}
 #app button.quiet:not(:disabled):hover,#app .btn.quiet:hover,#app .research-sidebar button:not(:disabled):hover,#app .character-grid button:hover{background:var(--surface-2);border-color:var(--accent);color:var(--accent)}
