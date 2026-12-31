@@ -1445,6 +1445,26 @@ test('signing out clears the last person’s work, and a failed sign-out says so
  await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(await page.locator('#study-form').count(),0);assert.equal(await page.locator('#account').isVisible(),false);
  assert.deepEqual(errors,[]);await context.close();
 });
+test('deleting an account takes a typed word, and a failure keeps everything',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],sent=[],usage=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',dialog=>{dialogs.push(dialog.message());dialog.accept();});
+ let user={id:'a',name:'<b>Ada</b>',email:'ada@example.com'},status=503;
+ await context.route('**/api/me',route=>route.fulfill({json:{accounts:true,ai:false,user}}));
+ await context.route('**/api/events',route=>{usage.push(route.request().postDataJSON().action);return route.fulfill({status:204});});
+ await context.route('**/api/account',route=>{sent.push([route.request().method(),route.request().postDataJSON()]);if(status===200)user=null;return route.fulfill({status,json:status===200?{signedOut:true}:{error:'We can’t reach accounts right now.'}});});
+ const other=await context.newPage();await other.goto(base+'/#/story/stories');await other.getByRole('heading',{name:'Every goal has a story.'}).waitFor();
+ usage.length=0;await page.goto(base+'/#/portfolio/account');await page.getByRole('heading',{name:'Your account',exact:true}).waitFor();
+ assert.equal(await page.locator('#account-details').innerText(),'<b>Ada</b> · ada@example.com');assert.deepEqual(usage,[],'looking at the account page is not using a section');
+ const word=page.getByLabel('Type “delete” to confirm'),go=page.getByRole('button',{name:'Delete my account for good'});
+ await go.click();await word.fill('yes');await go.click();await page.getByText('Type the word delete first. Nothing was deleted.').waitFor();assert.deepEqual(sent,[]);
+ for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/account-'+width+'.png',fullPage:true});}
+ await word.fill('Delete ');await go.click();await page.getByText('We can’t reach accounts right now.').waitFor();assert.deepEqual(sent,[['DELETE',{owner:'a'}]]);assert.equal(await go.isEnabled(),true);assert.deepEqual(dialogs,[]);
+ status=200;await go.click();for(const tab of [page,other])await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();
+ assert.deepEqual(dialogs,['Your account and saved work are deleted.']);
+ await page.goto(base+'/#/portfolio/account');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();
+ // With accounts off there is no account page to show.
+ await context.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai:false,user:null}}));await page.goto(base);await page.goto(base+'/#/portfolio/account');await page.waitForURL(/#\/understanding\/overview$/);
+ assert.deepEqual(errors,[]);await context.close();
+});
 test('an account outage lets nobody in and Retry recovers; accounts off changes nothing',async()=>{
  const context=await browser.newContext(),page=await context.newPage();let reply={status:503,json:{}};
  await page.route('**/api/me',route=>route.fulfill(reply));

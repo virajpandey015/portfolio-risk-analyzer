@@ -10,7 +10,7 @@ alter default privileges in schema public grant all on tables to anon,authentica
 alter default privileges in schema public grant all on sequences to anon,authenticated;
 alter default privileges in schema public grant all on functions to anon,authenticated;`;
 export async function openDatabase(){
- const db=new PGlite();await db.exec(supabase);for(const file of ['sign-in-schema','usage-rules'])await db.exec(await readFile('database/'+file+'.sql','utf8'));return db;
+ const db=new PGlite();await db.exec(supabase);for(const file of ['sign-in-schema','usage-rules','delete-account'])await db.exec(await readFile('database/'+file+'.sql','utf8'));return db;
 }
 // Runs one statement exactly as the public API would for this customer (null means signed out).
 export const runAs=(db,user,sql,values=[])=>db.transaction(async tx=>{
@@ -19,6 +19,7 @@ export const runAs=(db,user,sql,values=[])=>db.transaction(async tx=>{
 });
 // Answers the few requests our endpoints make, the way Supabase's data API does, on the real tables and rules.
 export async function answer(db,user,req,body){
+ if(req.url.endsWith('/rpc/delete_account')){try{await runAs(db,user,'select delete_account()');return [200,null];}catch(error){return [403,{code:error.code,message:error.message}];}}
  const url=new URL(req.url,'http://x'),table=url.pathname.split('/').pop(),values=[],put=value=>'$'+values.push(value!==null&&typeof value==='object'?JSON.stringify(value):value);
  // Supabase writes a renamed JSON field as name:column->>key.
  const columns=(url.searchParams.get('select')||'*').replace(/(\w+):(\w+)->>(\w+)/g,"$2->>'$3' as $1"),order=url.searchParams.get('order');

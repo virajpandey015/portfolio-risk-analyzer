@@ -117,16 +117,17 @@ test('opening a section counts once an hour, and actions are deleted after 12 mo
  await db.query("update events set at=now()-interval '61 minutes' where action='opened_story'");await record(A,'opened_story');assert.equal(await total(A,'opened_story'),2);
  await db.query("update events set at=now()-interval '13 months' where action='created_study'");await record(B,'saved_game');assert.equal(await total(A,'created_study'),0);assert.equal(await total(A,'opened_story'),2);
 });
-test('the check file for a real project passes, and the usage rules can be run twice',async()=>{
- await db.exec(await readFile('database/usage-rules.sql','utf8'));
+test('the check file for a real project passes, and the later files can be run twice',async()=>{
+ for(const file of ['usage-rules','delete-account'])await db.exec(await readFile('database/'+file+'.sql','utf8'));
  const results=await db.exec(await readFile('database/sign-in-schema-check.sql','utf8'));assert.match(results.at(-1).rows[0].result,/^ALL \d+ CHECKS PASSED$/);console.log(results.at(-1).rows[0].result);
 });
-test('every public table is locked by default and exposes no functions',async()=>{
+test('every public table is locked by default and the only open function is deleting yourself',async()=>{
  const open=await db.query("select relname from pg_class where relnamespace='public'::regnamespace and relkind in ('r','p') and not relrowsecurity");assert.deepEqual(open.rows,[]);
- const extra=await db.query("select relname from pg_class where relnamespace='public'::regnamespace and relkind in ('v','m','f') union all select proname from pg_proc where pronamespace='public'::regnamespace");assert.deepEqual(extra.rows,[]);
+ const extra=await db.query("select relname from pg_class where relnamespace='public'::regnamespace and relkind in ('v','m','f') union all select proname from pg_proc where pronamespace='public'::regnamespace");assert.deepEqual(extra.rows,[{relname:'delete_account'}]);
 });
 test('deleting an account removes every row',async()=>{
- await create(A);await create(B);await db.query('delete from auth.users where id=$1',[A]);
+ await assert.rejects(as(null,'select delete_account()'),denied);
+ await create(A);await create(B);await as(A,'select delete_account()');
  for(const table of ['saved_items','events'])assert.equal((await db.query(`select count(*)::int n from ${table} where owner=$1`,[A])).rows[0].n,0,table);
  assert.equal(await count(A),0);await assert.rejects(create(A),/foreign key/);assert.equal(await count(B),1);
 });
