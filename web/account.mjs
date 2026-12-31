@@ -15,8 +15,8 @@ function account(root,user){
   try{
    const reply=await post('/api/account',{owner:user.id},'DELETE'),result=await reply.json();
    if(reply.ok){
-    // Every open tab, this one included, goes back to a fresh homepage (shell.mjs).
-    new BroadcastChannel('account').postMessage('out');alert('Your account and saved work are deleted.');return;
+    // Then every open tab, this one included, goes back to a fresh homepage (shell.mjs). Sent first, Firefox can leave before showing this.
+    alert('Your account and saved work are deleted.');new BroadcastChannel('account').postMessage('out');return;
    }
    status.textContent=result.error;
   }catch{status.textContent='We couldn’t confirm that. Check your connection and try again.';}
