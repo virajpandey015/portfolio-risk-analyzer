@@ -1,5 +1,5 @@
-import {state} from './state.mjs';
-import {stories,storyById,exposures,goalMath,revisions,chapters,evaluateStory,storyFeedback} from './story-model.mjs';
+import {keep,state} from './state.mjs';
+import {stories,storyById,exposures,goalMath,revisions,chapters,evaluateStory,storyFeedback,newAttempt} from './story-model.mjs';
 import {profile} from './characters.mjs';
 import {ask,connected} from './coach-client.mjs';
 import {$,esc,pct,money,table,chart,download,errorBox,richText} from './ui.mjs';
@@ -19,7 +19,6 @@ function bindMotion(root){
  const sync=()=>{const paused=home.classList.contains('scene-paused');button.setAttribute('aria-pressed',String(paused));button.setAttribute('aria-label',paused?'Resume scene motion':'Pause scene motion');button.textContent=paused?'Resume motion':'Pause motion';};
  button.onclick=()=>{control.click();sync();};sync();
 }
-const newAttempt=()=>({id:crypto.randomUUID(),choices:{},draft:{},reflection:'',feedback:null,feedbackError:null,pending:null,consent:false});
 const smallStat=(label,value)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
 const radio=(name,value,label,detail,selected)=>'<label class="story-choice"><input type="radio" name="'+name+'" value="'+esc(value)+'"'+(selected===value?' checked':'')+' required><span><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></span></label>';
 const storyLink=(name,href)=>'<a class="btn quiet" href="'+href+'">'+esc(name)+'</a>';
@@ -35,7 +34,7 @@ function library(root,context){
 }
 function journal(root,context){
  const started=stories.filter(story=>context.attempts[story.id]),completed=started.filter(story=>stageOf(context.attempts[story.id])===3);
- root.innerHTML=heading('Story journal','Return to your choices, compare completed stories and download your reflections.')+'<p class="muted">Stories are kept in this tab. Download completed journal entries before refreshing.</p><div class="story-journal-summary">'+smallStat('Stories started',started.length+' / '+stories.length)+smallStat('Debriefs completed',completed.length)+'</div>'+(started.length?'<div class="story-library">'+started.map(story=>caseCard(story,context.attempts[story.id])).join('')+'</div>':'<section class="panel"><h2>Your journal is ready</h2><p>Start a story to create your first entry in this tab.</p>'+storyLink('Browse stories','#/story/stories')+'</section>');
+ root.innerHTML=heading('Story journal','Return to your choices, compare completed stories and download your reflections.')+'<p class="muted">'+(keep.story?'Stories save by themselves while you work.':'Stories are kept in this tab. Download completed journal entries before refreshing.')+'</p><div class="story-journal-summary">'+smallStat('Stories started',started.length+' / '+stories.length)+smallStat('Debriefs completed',completed.length)+'</div>'+(started.length?'<div class="story-library">'+started.map(story=>caseCard(story,context.attempts[story.id])).join('')+'</div>':'<section class="panel"><h2>Your journal is ready</h2><p>Start a story to create your first entry.</p>'+storyLink('Browse stories','#/story/stories')+'</section>');
  bindMotion(root);root.querySelectorAll('[data-story]').forEach(button=>button.onclick=()=>openCase(context,button.dataset.story));
 }
 function ledgerRow(row){return ['Month '+row.elapsed,pct(row.exposure,0),pct(row.move,1),dollars(row.saved),row.expense?dollars(row.expense):'—',dollars(row.change),dollars(row.balance)];}
@@ -56,7 +55,7 @@ function chapter(root,context,story,attempt,signal){
   bindMotion(root);const box=$('#story-chapter',root);
   // The next chapter arrives from the right; replaying goes back to the start, from the left.
   slideIn(box,stage-shownStage);shownStage=stage;
-  if(stage===3){disposeFeedback=debrief(box,story,attempt,signal,()=>{attempt.pending?.abort();attempt=context.attempts[story.id]=newAttempt();rerender(true);});if(focus)showHeading(box);return;}
+  if(stage===3){disposeFeedback=debrief(box,story,attempt,signal,()=>{attempt.pending?.abort();attempt=context.attempts[story.id]={...newAttempt(),saved:attempt.saved};keep.story?.(story,attempt);rerender(true);});if(focus)showHeading(box);return;}
   const defaultMonthly=stage===0?story.budget:attempt.choices.plan.monthly;
   const saving=draft.monthly??defaultMonthly,exposure=draft.exposure??(stage===0?0:attempt.choices.plan?.exposure??0);
   let intro='',fields='';
@@ -74,8 +73,8 @@ function chapter(root,context,story,attempt,signal){
   box.innerHTML='<section class="panel story-chapter">'+intro+'<form id="story-choice-form">'+fields+'<div class="story-actions"><button>'+ (stage===2?'Reveal the outcome':'Continue to next chapter')+'</button></div><p id="story-choice-status" role="status"></p></form>'+assumptions+'</section>';
   const form=$('#story-choice-form',box);
   function read(){const fd=new FormData(form),value={};if(fd.has('monthly'))value.monthly=fd.get('monthly')===''?'':Number(fd.get('monthly'));if(fd.has('exposure'))value.exposure=Number(fd.get('exposure'));if(fd.has('revision'))value.revision=fd.get('revision');return value;}
-  form.oninput=()=>{attempt.draft=read();};
-  form.onsubmit=event=>{event.preventDefault();try{const key=['plan','event','finish'][stage],choices={...attempt.choices,[key]:read()};evaluateStory(story,choices);attempt.choices=choices;attempt.draft={};rerender(true);}catch(error){errorBox($('#story-choice-status',box),error);}};
+  form.oninput=()=>{attempt.draft=read();keep.story?.(story,attempt);};
+  form.onsubmit=event=>{event.preventDefault();try{const key=['plan','event','finish'][stage],choices={...attempt.choices,[key]:read()};evaluateStory(story,choices);attempt.choices=choices;attempt.draft={};keep.story?.(story,attempt);if(key==='finish')keep.track?.('finished_story');rerender(true);}catch(error){errorBox($('#story-choice-status',box),error);}};
   if(focus)showHeading(box);
  };
  rerender();return ()=>disposeFeedback();
@@ -93,13 +92,13 @@ function debrief(box,story,attempt,signal,restart){
   if(attempt.feedbackError)errorBox(status,attempt.feedbackError);
   feedback.replaceChildren();if(attempt.feedback)richText(feedback,attempt.feedback.text);
  }
- reflection.oninput=()=>{attempt.reflection=reflection.value;refresh();};consent.onchange=()=>{attempt.consent=consent.checked;refresh();};
+ reflection.oninput=()=>{attempt.reflection=reflection.value;keep.story?.(story,attempt);refresh();};consent.onchange=()=>{attempt.consent=consent.checked;refresh();};
  const onUpdate=event=>{if(event.detail===attempt.id&&!signal?.aborted)refresh();};
  window.addEventListener('portfolio-story-update',onUpdate);
  requestButton.onclick=async()=>{
   if(enabled!==true||!attempt.consent||attempt.reflection.trim().length<20||attempt.pending)return;
   const controller=new AbortController(),submitted=attempt.reflection.trim();attempt.pending=controller;attempt.feedbackError=null;refresh();
-  try{const text=await ask({mode:'story',character:profile('rowan'),story_id:story.id,choices:attempt.choices,reflection:submitted},controller.signal);if(!controller.signal.aborted)attempt.feedback={reflection:submitted,text};}
+  try{const text=await ask({mode:'story',character:profile('rowan'),story_id:story.id,choices:attempt.choices,reflection:submitted},controller.signal);if(!controller.signal.aborted){attempt.feedback={reflection:submitted,text};keep.story?.(story,attempt);}}
   catch(error){if(!controller.signal.aborted)attempt.feedbackError=error;}
   finally{if(attempt.pending===controller){attempt.pending=null;window.dispatchEvent(new CustomEvent('portfolio-story-update',{detail:attempt.id}));}}
  };

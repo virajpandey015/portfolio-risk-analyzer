@@ -58,12 +58,12 @@ function checkAccount(){
 }
 // Loaded only for someone signed in. Their saved work arrives before the section opens.
 let saves;
-async function openSaved(me,section){if(!me.user||section==='story')return;saves=await import('./saves.mjs');await saves.start(me.user.id,section);}
+async function openSaved(me,section,route){if(!me.user)return;saves=await import('./saves.mjs');await saves.start(me.user.id,route==='game'?'game':section);}
 // Every open tab goes back to a fresh homepage, so nobody's work is left on a shared computer.
 const tabs=new BroadcastChannel('account'),leave=()=>location.replace('/');tabs.onmessage=leave;
 document.querySelector('#sign-out').onclick=async event=>{
  const button=event.currentTarget,status=document.querySelector('#account-status');button.disabled=true;status.textContent='Signing out…';
- if(saves&&!await saves.flush()&&!button.dataset.anyway){button.dataset.anyway='1';button.disabled=false;status.textContent='Your latest changes are not saved. Download your study first, or press Sign out again to lose them.';return;}
+ if(saves&&!await saves.flush()&&!button.dataset.anyway){button.dataset.anyway='1';button.disabled=false;status.textContent='Your latest changes are not saved. Download your work first, or press Sign out again to lose them.';return;}
  try{if(!(await fetch('/api/account',{method:'POST',signal:AbortSignal.timeout(15000)})).ok)throw Error();tabs.postMessage('out');leave();}
  catch{status.textContent='Sign-out did not work. You are still signed in. Check your connection and try again.';button.disabled=false;delete button.dataset.anyway;}
 };
@@ -82,7 +82,7 @@ async function navigate(){
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=title;page.append(heading);
  document.title=title+' · Portfolio Lab';
  const view=import(moduleFor(route));view.catch(()=>{});
- try{const [me]=await Promise.all([checkAccount(),loadWorkspaceStyles()]),locked=me.accounts&&!me.user;app.toggleAttribute('data-locked',locked);await openSaved(me,section);if(id!==ticket)return;showSection(section,route);const module=await (locked?import('./account.mjs'):view);if(id!==ticket)return;const done=await module.render(route,page,{signal,section})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ try{const [me]=await Promise.all([checkAccount(),loadWorkspaceStyles()]),locked=me.accounts&&!me.user;app.toggleAttribute('data-locked',locked);await openSaved(me,section,route);if(id!==ticket)return;showSection(section,route);saves?.show();const module=await (locked?import('./account.mjs'):view);if(id!==ticket)return;const done=await module.render(route,page,{signal,section})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
  catch(e){
   if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent=e.account?'We can’t reach accounts right now. Anything open is still in this tab. Check your connection and retry.':'This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);

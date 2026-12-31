@@ -24,6 +24,15 @@ export function pick(game,index,now=Date.now()){
  if(game.selected.length>=3||game.selected.includes(index)||game.submission)return false;
  game.selected.push(index);if(game.selected.length===3){game.started=now;game.deadline=now+900000;}return true;
 }
+// Checks a saved round while rebuilding it. The deadline always follows from when the third card was turned.
+export function restoreRound(saved){
+ const {id,deck,selected,started,draft,allocations,submitted_at,feedback,practice}=saved,cards=deck.map(name=>companies.find(company=>company.name===name));
+ if(typeof id!=='string'||cards.length!==10||cards.includes(undefined)||new Set(cards).size!==10||selected.length!==3||new Set(selected).size!==3||selected.some(i=>!cards[i])||
+  !Number.isFinite(started)||typeof draft!=='string'||allocations.length!==4||allocations.some(value=>value!==null&&!Number.isFinite(value)))throw Error('This round is incomplete.');
+ const game={...deal(),id,deck:cards,selected,started,deadline:started+900000,draft,allocations};
+ if(submitted_at){submit(game,submitted_at);game.practice=practice;if(typeof feedback?.text==='string'&&typeof feedback.character?.name==='string')game.feedback=feedback;}
+ return game;
+}
 export function submit(game,now=Date.now()){
  if(game.selected.length!==3||game.submission)throw Error('Reveal three cards and submit only once per round.');
  if(typeof game.draft!=='string'||game.draft.trim().length<40||game.draft.trim().length>8000)throw Error('Write a plan of 40–8,000 characters.');

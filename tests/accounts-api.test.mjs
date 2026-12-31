@@ -9,7 +9,7 @@ import account from '../api/account.mjs';
 // A pretend Supabase that keeps one customer, and a real local server that runs our endpoints the way Vercel does.
 const site='https://portfolio.test',customer={id:'customer-a',email:'a@example.com',user_metadata:{full_name:'Customer A'}};
 const routes={me,'auth-start':start,'auth-callback':callback,account};
-let supabase,app,base,calls,down,status,saved,log;const print=console.error;
+let supabase,app,base,calls,down,status,saved,log,slow;const print=console.error;
 const token=expires=>['{"alg":"HS256","typ":"JWT"}',JSON.stringify({sub:customer.id,exp:expires}),'signature'].map(part=>Buffer.from(part).toString('base64url')).join('.');
 const session=(life=3600)=>{const expires=Math.floor(Date.now()/1000)+life;return {access_token:token(expires),refresh_token:'refresh',token_type:'bearer',expires_in:life,expires_at:expires,user:customer};};
 const listen=handler=>new Promise(resolve=>{const server=createServer(handler);server.listen(0,'127.0.0.1',()=>resolve(server));});
@@ -23,6 +23,7 @@ before(async()=>{
   if(down&&(!status||status===name))return send(down,{msg:'Refused'});
   if(name==='user')return status==='gone'?send(403,{code:'session_not_found',msg:'Session gone'}):send(200,customer);
   if(name==='logout')return send(204);
+  if(name==='/rest/v1/events'){calls.at(-1).login=req.headers.authorization;return slow?undefined:send(201);}
   if(name==='token:pkce')return JSON.parse(body).auth_code==='good'?send(200,session()):send(400,{code:'bad_code',msg:'Bad code'});
   return send(200,session());
  });
@@ -36,7 +37,7 @@ before(async()=>{
 });
 after(()=>{supabase.close();app.close();process.env=saved;console.error=print;});
 beforeEach(()=>{
- calls=[];down=0;status='';log='';console.error=(...parts)=>{log+=parts.map(String).join(' ')+'\n';};
+ calls=[];down=0;status='';log='';slow=false;console.error=(...parts)=>{log+=parts.map(String).join(' ')+'\n';};
  Object.assign(process.env,{ACCOUNTS_ON:'true',SUPABASE_URL:'http://127.0.0.1:'+supabase.address().port,SUPABASE_PUBLISHABLE_KEY:'test-key'});
 });
 
@@ -124,4 +125,11 @@ test('an outage is reported as an outage, a removed account as signed out',async
  status='';const away=await signIn();down=503;assert.equal((await post(away,'account',{})).status,200);assert.deepEqual([...away.jar.keys()].filter(name=>name.startsWith('sb-')),[]);
  delete process.env.SUPABASE_URL;assert.equal((await browser().send('/api/me')).status,503);assert.equal((await post(browser(),'auth-start',adult)).status,503);
  assert.match(log,/accounts me: .*URL and Key are required/s);assert.match(log,/accounts start: /);
+});
+test('each sign-in is recorded once, and a fault or a slow reply there never stops it',async()=>{
+ const usage=()=>calls.filter(call=>call.name==='/rest/v1/events');
+ await signIn();assert.deepEqual(usage().map(call=>call.body),[{action:'signed_in'}]);assert.match(usage()[0].login,/^Bearer ey.+\./,'recorded as the customer');
+ const b=browser();await post(b,'auth-start',adult);await b.send('/api/auth-callback?code=bad');assert.equal(usage().length,1,'a failed sign-in is not recorded');
+ down=503;status='/rest/v1/events';assert.equal((await (await signIn()).send('/api/me')).body.user.id,'customer-a');assert.match(log,/accounts usage/);
+ down=0;status='';slow=true;assert.equal((await (await signIn()).send('/api/me')).body.user.id,'customer-a');
 });
