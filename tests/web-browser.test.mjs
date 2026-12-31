@@ -7,18 +7,29 @@ import {resolve,extname} from 'node:path';
 import {chromium,firefox,webkit} from '@playwright/test';
 const browserName=process.env.TEST_BROWSER||'chromium',results='test-results/'+browserName;
 let server,browser,base;
+// Every test runs under the live site's own protection headers. Anything the browser blocks is reported here and fails the run.
+const headers=Object.fromEntries(JSON.parse(await readFile('vercel.json','utf8')).headers.filter(rule=>rule.source.startsWith('/(')).flatMap(rule=>rule.headers.map(({key,value})=>[key,value]))),blocked=[];
+headers['Content-Security-Policy']+='; report-uri /blocked';
 const root=resolve('dist');
 before(async()=>{
  server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/api/me'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});return res.end(JSON.stringify({accounts:true,ai:true,user:{id:'test-customer',name:'Test Customer',email:'customer@example.com'}}));}
+  if(url.pathname==='/blocked'){let body='';for await(const part of req)body+=part;blocked.push(body);res.writeHead(204);return res.end();}
   if(url.pathname==='/api/events'){res.writeHead(204);return res.end();}
   // Saves work but nothing is kept, so one test never sees another's studies.
   if(url.pathname==='/api/items'){let body='';for await(const part of req)body+=part;const sent=body?JSON.parse(body):{};res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(req.method==='GET'?{items:[]}:{version:(sent.version||0)+1,updated_at:new Date().toISOString()}));}
-  const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
+  const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type,...headers});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;const type={chromium,firefox,webkit}[browserName];if(!type)throw Error('Choose chromium, firefox or webkit for TEST_BROWSER.');browser=await type.launch({headless:true});await mkdir(results,{recursive:true});
 });
-after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));});
+after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));assert.deepEqual(blocked,[]);});
 
+test('the protection headers block injected scripts',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();await page.goto(base);
+ await page.evaluate(()=>{const script=document.createElement('script');script.textContent='window.injected=true';document.body.append(script);});assert.equal(await page.evaluate(()=>window.injected),undefined);
+ for(let i=0;!blocked.length&&i<50;i++)await page.waitForTimeout(100);assert.equal(blocked.length,1);assert.match(blocked.pop(),/script-src/);
+ const frame=await context.newPage();await frame.setContent('<iframe src="'+base+'"></iframe>');await frame.waitForTimeout(300);assert.equal(await frame.frames()[1]?.locator('#home').count().catch(()=>0)??0,0,'no other site can show this one in a frame');
+ blocked.length=0;await context.close();
+});
 async function openSidebar(page){
  const sidebar=page.locator('#research-sidebar');
  if(!await sidebar.isVisible())await page.locator('#toggle-controls').click();

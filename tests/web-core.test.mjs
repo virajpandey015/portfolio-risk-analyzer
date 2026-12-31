@@ -8,7 +8,7 @@ import coach,{validateBody} from '../api/coach.mjs';
 import me from '../api/me.mjs';
 import {study,views,mixFor} from '../web/home-lab.mjs';
 import {between} from '../web/roll.mjs';
-import {readFileSync} from 'node:fs';
+import {readdirSync,readFileSync} from 'node:fs';
 
 test('hand calculations, initial loss drawdown, fees and constant ratios',()=>{
  const m=metrics([.1,-.1],252,.04,.95);assert.ok(Math.abs(m.total_return+.01)<1e-12);assert.ok(Math.abs(m.max_drawdown+.1)<1e-12);
@@ -508,4 +508,9 @@ test('saved stories and rounds are checked when they open',async()=>{
  assert.equal(restoreRound(saved).deadline,901000,'the first deadline is kept');assert.equal(restoreRound(saved).submission,null);
  submit(game,950000);const locked=restoreRound({...saved,submitted_at:950000});assert.deepEqual(locked.submission,game.submission);assert.equal(locked.submission.on_time,false);
  for(const bad of [{deck:saved.deck.slice(1)},{deck:[...saved.deck.slice(1),'Nobody Inc']},{selected:[1,1,2]},{selected:[1,2,30]},{started:null},{submitted_at:950000,draft:'short'}])assert.throws(()=>restoreRound({...saved,...bad}));
+});
+test('the built site holds no private keys',()=>{
+ const key=/sb_secret_\w|service_role|\bsk-[\w-]{20}|eyJ[\w-]{20,}\.eyJ|PRIVATE KEY-----/,files=readdirSync('dist',{recursive:true,withFileTypes:true}).filter(entry=>entry.isFile()).map(entry=>entry.parentPath+'/'+entry.name);
+ assert.ok(files.length>20);assert.deepEqual(files.filter(file=>key.test(readFileSync(file,'latin1'))),[]);
+ for(const leak of ['sb_secret_'+'abc','sk-'+'a'.repeat(24),'eyJ'+'a'.repeat(24)+'.eyJ'])assert.match(leak,key);
 });
