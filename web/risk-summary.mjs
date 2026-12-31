@@ -3,6 +3,7 @@ import {cashSymbol} from './holdings.mjs';
 import {appliedRiskFor} from './workspaces.mjs';
 import {state} from './state.mjs';
 import {$,esc,money,pct,num,table} from './ui.mjs';
+import {rolling} from './roll.mjs';
 
 // Measure the applied allocation, rather than mistaking a historical buy-and-hold path's drift for today's holdings.
 export function riskSnapshot(analysis){
@@ -41,7 +42,8 @@ export function mountRiskSummary(root,analysis,study){
  $('#open-applied-risk',root).onclick=()=>{context.riskBasis='applied';};
  const slider=$('#quick-shock',root);
  if(context.quickShock?.study===study.id)slider.value=context.quickShock.fall;
- function showShock(){const fall=Number(slider.value)/100,change=-fall*snapshot.invested;context.quickShock={study:study.id,fall:Number(slider.value)};$('#shock-level',root).value=pct(fall,0);$('#shock-loss',root).textContent=pct(change,1);$('#shock-money',root).textContent=money(change*study.capital,study.currency)+' change on '+money(study.capital,study.currency);}
+ const figures=rolling(root,'#shock-loss,#shock-money');
+ function showShock(){figures.keep();const fall=Number(slider.value)/100,change=-fall*snapshot.invested;context.quickShock={study:study.id,fall:Number(slider.value)};$('#shock-level',root).value=pct(fall,0);$('#shock-loss',root).textContent=pct(change,1);$('#shock-money',root).textContent=money(change*study.capital,study.currency)+' change on '+money(study.capital,study.currency);figures.roll();}
  slider.oninput=showShock;showShock();
  $('#open-quick-shock',root).onclick=()=>{
   context.shockSnapshot=null;

@@ -453,6 +453,7 @@ test('rolling stats keep their sign and format, and land exactly on the new valu
  assert.equal(between('$9,571','$9,604',1),'$9,604');
  assert.equal(between('2022-09-22','2022-12-14',.5),'2022-12-14');assert.equal(between('Not by year end','2022-12-14',.1),'2022-12-14');
  assert.equal(between('€1,000.50','€2,000.50',.5),'€1,500.50');assert.equal(between('−4.32%','−4.10%',.5),'−4.21%');assert.equal(between('$999','$1,999',.5),'$1,499');
+ assert.equal(between('−$2,000 change on $10,000','−$3,000 change on $10,000',.5),'−$2,500 change on $10,000');
  // Unlike formats never mix: a new currency, other decimals, or a missing value.
  assert.equal(between('$100','€200',.5),'€200');assert.equal(between('999','1.234',.5),'1.234');assert.equal(between('—','5.0%',.5),'5.0%');assert.equal(between(undefined,'$5',.5),'$5');
 });

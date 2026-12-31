@@ -233,6 +233,33 @@ test('selected markers slide from the last item, redirect mid-way, and Risk Dete
  }
 });
 
+test('shock and rebalancing figures roll to new results while their real text changes once',async()=>{
+ for(const reducedMotion of ['no-preference','reduce']){
+  const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  // Runs act, then records the real text and every number drawn over it until the roll is done.
+  const watch=(selector,act)=>page.evaluate(async([selector,act])=>{
+   const el=()=>document.querySelector(selector),before=el()?.textContent??'',drawn=new Set(),texts=new Set();
+   if(act.fill){const input=document.querySelector(act.fill);input.value=act.value;input.dispatchEvent(new Event('input',{bubbles:true}));}if(act.click)document.querySelector(act.click).click();
+   const started=performance.now();let since=null;
+   while(performance.now()-started<8000){const now=el();if(now&&now.textContent!==before&&since===null)since=performance.now();if(since!==null){texts.add(now.textContent);if(now.dataset.roll)drawn.add(now.dataset.roll);else if(performance.now()-since>400)break;}await new Promise(requestAnimationFrame);}
+   return {before,texts:[...texts],drawn:[...drawn],left:document.querySelectorAll('[data-roll]').length};
+  },[selector,act]);
+  const check=(name,run)=>{
+   assert.equal(run.texts.length,1,name+' text changes once '+JSON.stringify(run));assert.equal(run.left,0,name+' leaves nothing drawn over');
+   const rolled=run.drawn.filter(v=>v!==run.before&&v!==run.texts[0]);
+   if(reducedMotion==='reduce')assert.deepEqual(run.drawn,[]);else assert.ok(rolled.length,name+' rolls '+JSON.stringify(run));
+  };
+  await page.goto(base+'/#/understanding/stress');await page.locator('#shocks').waitFor();
+  await page.locator('#market-shock-10').click();await page.locator('#shock-result .metric strong').first().waitFor();await page.waitForTimeout(300);
+  check('stress test',await watch('#shock-result .metric strong',{click:'#market-shock-20'}));
+  await page.goto(base+'/#/understanding/tradeoff');await openDetails(page,'#policy-lab');const results=page.locator('#policy-results .metric strong').first();
+  if(!await results.isVisible())await page.locator('#policy-form').getByRole('button',{name:'Compare policies'}).click();
+  await results.waitFor();await page.waitForTimeout(300);
+  check('rebalancing',await watch('#policy-results .metric strong',{fill:'#policy-form [name=fee]',value:'90',click:'#policy-form button'}));
+  assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
 test('workspace buttons press in 100ms and details sections grow, reverse mid-way and never clip once open',async()=>{
  const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await context.newPage();
  await page.goto(base+'/#/data');await page.locator('#app main[aria-busy=false],#app [aria-busy=false]').first().waitFor();
@@ -1009,6 +1036,15 @@ test('portfolio-first navigation reads a compressed Excel export, reviews cash a
  assert.equal(requests.length,1);assert.deepEqual(requests[0].searchParams.get('symbols').split(','),['AAPL','SPY']);assert.equal(requests[0].searchParams.has('amounts'),false);
  assert.match(await page.locator('.risk-intro').innerText(),/\$10,000.*3 holdings/);assert.match(await page.locator('.risk-driver-sentence').innerText(),/allocation/);
  await page.getByLabel('Market decline').fill('30');assert.equal(await page.locator('#shock-loss').innerText(),'−27.0%');
+ // The result is a live region: its text must change once per move, however many numbers are drawn over it.
+ const live=await page.evaluate(async()=>{
+  const input=document.querySelector('#quick-shock'),loss=document.querySelector('#shock-loss'),drawn=new Set();let changes=0;await new Promise(r=>setTimeout(r,400));
+  const watch=new MutationObserver(list=>{changes+=list.length;});watch.observe(loss,{childList:true,characterData:true,subtree:true});
+  input.value='50';input.dispatchEvent(new Event('input',{bubbles:true}));
+  for(const t=performance.now();performance.now()-t<3000;){if(loss.dataset.roll)drawn.add(loss.dataset.roll);else if(drawn.size)break;await new Promise(requestAnimationFrame);}
+  input.value='30';input.dispatchEvent(new Event('input',{bubbles:true}));watch.disconnect();return {changes,drawn:drawn.size};
+ });
+ assert.equal(live.changes,1);assert.ok(live.drawn>1,'the loss rolls '+JSON.stringify(live));
  await openDetails(page,'.risk-all-holdings');assert.match(await page.locator('.risk-all-holdings').innerText(),/Asset annual volatility/i);assert.match(await page.locator('.risk-all-holdings').innerText(),/Cash \(uninvested\)/);
  await page.getByRole('link',{name:'Explore stress scenarios',exact:true}).click();await page.getByRole('heading',{name:'Try a price shock'}).waitFor();assert.equal(await page.getByLabel('Allocation basis').inputValue(),'start');assert.equal(await page.locator('#shocks [name=shock0]').inputValue(),'-30');assert.match(await page.locator('#shock-result').innerText(),/−27\.00%/);
  await page.getByRole('button',{name:'Market −20%',exact:true}).click();assert.match(await page.locator('#shock-result').innerText(),/−18\.00%/);

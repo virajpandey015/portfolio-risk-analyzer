@@ -227,6 +227,9 @@ body #app .main-sections a[aria-current=true]{color:var(--ink-strong);font-weigh
 #app .section-nav{gap:0}
 #app .section-nav a,body #app[data-section] .section-nav a[aria-current=page]{border:0;border-left:1px solid var(--line);border-radius:0;padding:12px 16px;color:var(--muted)}
 body #app[data-section] .section-nav a[aria-current=page]{background:none;color:var(--ink-strong)}
+/* A rolling figure: the real text stays in place, unseen, while roll.mjs draws the moving number over it. */
+#app [data-roll]{position:relative;-webkit-text-fill-color:transparent}
+#app [data-roll]::after{content:attr(data-roll);content:attr(data-roll) / "";position:absolute;inset:0;-webkit-text-fill-color:currentcolor}
 /* Selected markers. slide.mjs moves them from the last item to the new one. */
 #app :is(.main-sections a,.section-nav a,[data-tab]){position:relative}
 #app :is(.main-sections a,.section-nav a,[data-tab])::after{content:"";position:absolute;inset:auto -1px -1px;border:0 solid var(--ink-strong);border-bottom-width:2px;transform-origin:0 0;opacity:0;pointer-events:none}
