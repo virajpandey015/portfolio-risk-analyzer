@@ -1,4 +1,4 @@
-import {state,defaults,activeSection,sectionState} from './state.mjs';
+import {state,defaults,activeSection,sectionState,studyChanged} from './state.mjs';
 import {maxAssets,currencies,sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,monthly,riskShares,csv,priceCSV,validatePrices,alignPriceSeries,transfer} from './engine.mjs';
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
 import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes,latestRiskFor,appliedRiskFor} from './workspaces.mjs';
@@ -24,9 +24,9 @@ function settingsRecord(a){return {source:state.study.source,dataset_id:state.st
 function save(record,status,message='Finding saved to the evidence notebook.'){
  if(state.evidence.length>=findingLimit){errorBox(status,Error('This tab already holds 12 findings. Download your evidence and remove a finding to make room.'));return;}
  state.evidence.push({...record,finding_id:crypto.randomUUID()});
- status.className='status';status.textContent=message;
+ status.className='status';status.textContent=message;studyChanged();
 }
-const findingsFor=study=>state.evidence.filter(record=>record.settings.dataset_id===study.id);
+export const findingsFor=(study,target=state)=>target.evidence.filter(record=>record.settings.dataset_id===study.id);
 const workspaceText=study=>JSON.stringify(workspace(study,state.notes,findingsFor(study)));
 function noteDraft(root,id,scope=''){
  const context=state,input=$('#'+id,root),key=context.study.id+':'+id+':'+scope;
@@ -34,16 +34,24 @@ function noteDraft(root,id,scope=''){
  input.oninput=()=>{context.drafts[key]=input.value;};
 }
 function downloadEvidence(){download('evidence_notebook.json',JSON.stringify(state.evidence,null,2));}
+const replaced=()=>({studyDraft:null,pinnedStudy:null,riskBasis:null,alternative:null,trial:null,simulation:null,simulationDraft:null,replayCursor:0});
+// A study with its own saved copy keeps its findings there, so the next study starts without them.
+const carriedFindings=()=>state.saved?[]:state.evidence;
 function applyStudy(next){
  const {findings=[],notes='',...inputs}=next,id=crypto.randomUUID();
  if(findings.length){
-  const merged=mergeFindings(state.evidence,findings,id);
+  const merged=mergeFindings(carriedFindings(),findings,id);
   if(!merged)throw Error('This workspace contains findings that would exceed this tab’s 12-finding limit.');
   state.evidence=merged;
   state.lastRemovedEvidence=null;
- }
- state.studyDraft=null;state.pinnedStudy=null;state.riskBasis=null;state.study={...inputs,id};
- state.alternative=null;state.trial=null;state.simulation=null;state.simulationDraft=null;state.replayCursor=0;state.notes=notes;
+ }else if(state.saved)Object.assign(state,{evidence:[],lastRemovedEvidence:null});
+ // Without a saved copy of its own yet, so it never overwrites the last study's.
+ Object.assign(state,replaced(),{study:{...inputs,id},notes,saved:null});studyChanged();
+}
+// Opens a saved study in place of a section's study and findings. With no study, closes what is open.
+export function showStudy(target,next=null,saved=null){
+ const {findings=[],notes='',...inputs}=next||{},id=crypto.randomUUID();
+ Object.assign(target,replaced(),{study:next&&{...inputs,id},init:null,notes,evidence:mergeFindings([],findings,id),lastRemovedEvidence:null,saved});
 }
 function sourceLine(a){
  const s=state.study,demo=s.source.startsWith('Synthetic');
@@ -81,7 +89,7 @@ function bindToolbar(root,route,a,signal){
   const previousDate=a.data.dates[Math.min(state.replayCursor,a.data.dates.length-1)];
   const replayIndex=next.data.dates.findIndex(date=>date>=previousDate);
   state.replayCursor=replayIndex<0?next.data.dates.length-1:replayIndex;
-  state.study=candidate;state.studyDraft=null;
+  state.study=candidate;state.studyDraft=null;studyChanged();
   const drawerOpen=document.body.classList.contains('controls-open');
   if(drawerOpen){
    document.body.classList.remove('controls-open');
@@ -214,7 +222,7 @@ function evidence(a,root,openTab){
   row.append(text,undo);return row;
  }
  function remove(record,index){
-  state.lastRemovedEvidence={record,index};state.evidence.splice(index,1);const mine=removed={index};list();$('.undo-row button',entries).focus();
+  state.lastRemovedEvidence={record,index};state.evidence.splice(index,1);studyChanged();const mine=removed={index};list();$('.undo-row button',entries).focus();
   setTimeout(()=>{
    if(removed!==mine||!entries.isConnected)return;
    const row=$('.undo-row',entries);if(row.contains(document.activeElement))undoButton.focus({preventScroll:true});
@@ -223,7 +231,7 @@ function evidence(a,root,openTab){
  }
  function restore(){
   if(!state.lastRemovedEvidence||state.evidence.length>=findingLimit)return;
-  const {record,index}=state.lastRemovedEvidence;state.evidence.splice(Math.min(index,state.evidence.length),0,record);state.lastRemovedEvidence=removed=null;list();
+  const {record,index}=state.lastRemovedEvidence;state.evidence.splice(Math.min(index,state.evidence.length),0,record);state.lastRemovedEvidence=removed=null;studyChanged();list();
   ([...entries.children].find(el=>el.finding===record)?.querySelector('summary')??$('#reset-evidence',root)).focus();
  }
  function draw(){
@@ -573,7 +581,7 @@ async function importer(root,signal){
    const text=await f.text();
    if(signal?.aborted||version!==uploadVersion)return;
    const candidate=restoreWorkspace(text);
-   if(!mergeFindings(state.evidence,candidate.findings,'preview')){
+   if(!mergeFindings(carriedFindings(),candidate.findings,'preview')){
     fileStatus.className='notice';
     fileStatus.textContent='The workspace has saved findings, and importing them would exceed this tab’s limit. Open it in a fresh tab to keep its findings, or open its research inputs here.';
     workspaceActions.innerHTML='<div class="inline-actions"><button type="button" id="download-open-findings" class="quiet">Download open findings</button><button type="button" id="restore-inputs-only">Open inputs without findings</button></div>';
@@ -649,7 +657,7 @@ function dataView(a,root){
   table(['Asset','First source date','Last source date','Source rows','Excluded rows','Excluded inside shared dates'],s.coverage.map(row=>[row.name,row.start,row.end,row.total,row.excluded,row.inside]))+
   '<p class="muted">A row was excluded when the same date was absent from another asset. Each count belongs to one asset. The analysis uses observed shared prices.</p>'));
  dataChecks(a,root);
- const update=()=>{s.name=$('#study-name',root).value;state.notes=$('#study-notes',root).value;};$('#study-name',root).oninput=update;$('#study-notes',root).oninput=update;
+ const update=()=>{s.name=$('#study-name',root).value;state.notes=$('#study-notes',root).value;};$('#study-name',root).oninput=$('#study-notes',root).oninput=()=>{update();studyChanged();};
  const prices=()=>csv(['Date',...a.data.columns],a.data.dates.map((d,i)=>[d,...a.data.values[i]]));
  const result=()=>({settings:settingsRecord(a),weights:a.weights,metrics:a.metrics,evidence:findingsFor(s)});
  const report=async()=>{const payload={study:{...s,weights:[...s.weights],settings:{...s.settings}},analysis:a,notes:state.notes,evidence:findingsFor(s)};const {studyReport}=await import('./report.mjs');return studyReport(payload);};
@@ -676,12 +684,15 @@ export async function render(route,root,{signal:externalSignal}={}){
   return ()=>{if(routeSignal===signal){activeCleanup();activeCleanup=()=>{};}else dispose();};
  }
  if(route==='import'){root.innerHTML=pageHeader(route);return finish(await importer(root,signal));}
- if(activeSection==='portfolio'&&!state.study){root.innerHTML=pageHeader(route)+'<section class="panel portfolio-empty"><h2>Upload holdings to start your analysis</h2><p>Review a current positions export or paste a table, then calculate risk for your own investments. To explore the sample portfolio, switch to Understanding.</p><div class="inline-actions"><a class="btn" href="#/portfolio/import">Upload holdings</a><a class="btn quiet" href="#/understanding/overview">Explore the sample</a></div></section>';$('#study-controls').innerHTML='';return;}
+ const stockTools=activeSection==='portfolio'&&route==='stress'?
+  '<section class="learning-banner"><div><h2>Stock tools</h2><p>Look up a company or practice trading with a separate simulated account.</p></div><div class="inline-actions"><a class="btn quiet" href="#/portfolio/stock">Stock research</a><a class="btn quiet" href="#/portfolio/paper">Paper trading</a></div></section>':'';
+
+ if(activeSection==='portfolio'&&!state.study){root.innerHTML=pageHeader(route)+'<section class="panel portfolio-empty"><h2>Upload holdings to start your analysis</h2><p>Review a current positions export or paste a table, then calculate risk for your own investments. To explore the sample portfolio, switch to Understanding.</p><div class="inline-actions"><a class="btn" href="#/portfolio/import">Upload holdings</a><a class="btn quiet" href="#/understanding/overview">Explore the sample</a></div></section>'+stockTools;$('#study-controls').innerHTML='';return;}
  if(activeSection==='understanding')await ensureStudy();
  const stress=route==='stress'?(await import('./stress-view.mjs')).renderStress:null;
  if(signal?.aborted||version!==renderVersion)return;
 
- try{const a=analysisFor(state.study);root.innerHTML=pageHeader(route)+sourceLine(a);$('#study-controls').innerHTML=studyControls(a);
+ try{const a=analysisFor(state.study);root.innerHTML=pageHeader(route)+sourceLine(a)+stockTools;$('#study-controls').innerHTML=studyControls(a);
  const unmatched=state.study.coverage?.some(row=>row.inside>0);
  if(unmatched&&route!=='data')root.insertAdjacentHTML('beforeend','<p class="notice">Some price dates inside the shared range were missing from one or more sources. <a href="#/data">See the price alignment</a>.</p>');
  const diagnostics=priceDiagnostics(a);if(diagnostics.largeMoveCount&&route!=='data')root.insertAdjacentHTML('beforeend','<p class="notice">Observed '+diagnostics.largeMoveCount+' asset price move'+(diagnostics.largeMoveCount===1?'':'s')+' larger than 50% in magnitude. <a href="#/data">Review data checks</a> before interpreting risk.</p>');

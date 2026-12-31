@@ -11,6 +11,8 @@ const root=resolve('dist');
 before(async()=>{
  server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/api/me'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});return res.end(JSON.stringify({accounts:true,ai:true,user:{id:'test-customer',name:'Test Customer',email:'customer@example.com'}}));}
+  // Saves work but nothing is kept, so one test never sees another's studies.
+  if(url.pathname==='/api/items'){let body='';for await(const part of req)body+=part;const sent=body?JSON.parse(body):{};res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(req.method==='GET'?{items:[]}:{version:(sent.version||0)+1,updated_at:new Date().toISOString()}));}
   const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));base='http://127.0.0.1:'+server.address().port;const type={chromium,firefox,webkit}[browserName];if(!type)throw Error('Choose chromium, firefox or webkit for TEST_BROWSER.');browser=await type.launch({headless:true});await mkdir(results,{recursive:true});
 });
@@ -872,6 +874,8 @@ test('mobile notebook reveals the selected tab after a direct visit',async()=>{
 test('workspace downloads reopen saved findings and protect existing findings when full',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
+ // With accounts, each saved study keeps its own findings instead of sharing the tab's 12.
+ await page.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai:false,user:null}}));
  await page.goto(base+'/#/detective');
  await page.getByLabel('Case annotation').fill('A finding worth bringing to the next session.');
  await page.getByRole('button',{name:'Save case',exact:true}).click();
@@ -1272,6 +1276,7 @@ test('research packs include evidence only for the current applied study',async(
  const context=await browser.newContext(),page=await context.newPage();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
  const prices='Date,SPY,IEF\n'+demo.dates.slice(0,70).map((date,i)=>date+','+demo.values[i][0]+','+demo.values[i][2]).join('\n');
+ await page.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai:false,user:null}}));
  const upload=async(name)=>{await notebookLink(page,'Upload portfolio');await openDetails(page,'#advanced-import');await page.getByLabel('Daily prices CSV',{exact:true}).setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(prices)});await page.getByRole('heading',{name:'Portfolio risk snapshot'}).waitFor();};
  await page.goto(base+'/#/import');
  await upload('first.csv');await notebookLink(page,'Risk Detective');await page.getByLabel('Case annotation').fill('FIRST-STUDY-PRIVATE-FINDING');await page.getByRole('button',{name:'Save case',exact:true}).click();
@@ -1372,7 +1377,7 @@ test('each workspace view follows the shared brand rules in both themes',async()
  const context=await browser.newContext(),page=await context.newPage();
  for(const theme of ['dark','light']){
   await page.goto(base);await page.evaluate(value=>localStorage.setItem('portfolio-theme',value),theme);
-  for(const route of ['understanding/overview','understanding/guide','understanding/replay','understanding/detective','understanding/tradeoff','understanding/risk','understanding/stress','understanding/data','understanding/assistant','understanding/game','portfolio/import','story/stories']){
+  for(const route of ['understanding/overview','understanding/guide','understanding/replay','understanding/detective','understanding/tradeoff','understanding/risk','understanding/stress','understanding/data','understanding/assistant','understanding/game','portfolio/import','portfolio/saved','story/stories']){
    await page.goto(base+'/#/'+route);await page.reload();await page.locator('#page[aria-busy=false]').waitFor();
    const seen=await page.evaluate(()=>{
     const shown=[...document.querySelectorAll('#app *')].filter(el=>el.checkVisibility());
@@ -1385,4 +1390,263 @@ test('each workspace view follows the shared brand rules in both themes',async()
   }
  }
  await context.close();
+});
+
+test('signed-out visitors keep the homepage, answer the age question, and go to Google',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],asked=[],sent=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/api/me',route=>{asked.push(1);return route.fulfill({json:{accounts:true,ai:true,user:null}});});
+ let answer={status:403,json:{error:'You can’t create an account right now.'}};
+ await page.route('**/api/auth-start',route=>{sent.push(route.request().postDataJSON());return route.fulfill(answer);});
+ await page.goto(base);await page.locator('#lab .lp-tabs').waitFor();assert.equal(asked.length,0,'the homepage never asks who is visiting');
+ await page.getByRole('link',{name:'Upload my portfolio'}).click();await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();
+ assert.equal(await page.locator('#account').isVisible(),false);assert.equal(await page.locator('#import-guide').isVisible(),false);
+ const month=page.getByRole('combobox',{name:'Month'}),year=page.getByRole('combobox',{name:'Year'}),go=page.getByRole('button',{name:'Continue with Google',exact:true});
+ assert.equal(await month.inputValue(),'');assert.equal(await year.inputValue(),'');await go.click();assert.equal(sent.length,0,'an unanswered question is never sent');
+ await month.selectOption('5');await year.selectOption('1990');await go.click();await page.getByText('You can’t create an account right now.',{exact:true}).waitFor();
+ assert.deepEqual(sent[0],{month:5,year:1990,provider:'google',section:'portfolio',route:'import'});assert.equal(await go.isEnabled(),true);
+ await mainSection(page,'story');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(asked.length,1);
+ answer={json:{url:base+'/?arrived=1'}};await month.selectOption('5');await year.selectOption('1990');await go.click();await page.waitForURL(/arrived=1/);assert.equal(sent[1].section,'story');
+ await page.goto(base+'/?signin=cancelled#/understanding/overview');await page.getByText('Sign-in was cancelled. You can try again.',{exact:true}).waitFor();assert.equal(new URL(page.url()).search,'');
+ for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/sign-in-'+width+'.png'});}
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('signing out clears the last person’s work, and a failed sign-out says so',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let user={id:'a',name:'<b>Ada</b>',email:'ada@example.com'},status=500;
+ await page.route('**/api/me',route=>route.fulfill({json:{accounts:true,ai:true,user}}));
+ await page.route('**/api/account',route=>{if(status===200)user=null;return route.fulfill({status,json:{}});});
+ await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ await openSidebar(page);assert.equal(await page.locator('#account-name').innerText(),'<b>Ada</b>');
+ await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('54321');
+ const other=await context.newPage();await other.route('**/api/me',route=>route.fulfill({json:{accounts:true,ai:true,user}}));await other.goto(base+'/#/understanding/risk');await other.locator('#study-form').waitFor({state:'attached'});
+ const out=page.getByRole('button',{name:'Sign out',exact:true});await out.click();await page.getByText('Sign-out did not work.',{exact:false}).waitFor();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'54321');
+ // A site update removes the old files, and signing out must still work from a tab that was already open.
+ await page.route('**/assets/**',route=>route.request().url().includes('account.')?route.fulfill({status:404,body:''}):route.continue());
+ status=200;await out.click();for(const tab of [page,other]){await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(await tab.locator('#study-form').count(),0);}
+ await page.unroute('**/assets/**');
+ await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(await page.locator('#study-form').count(),0);assert.equal(await page.locator('#account').isVisible(),false);
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('an account outage lets nobody in and Retry recovers; accounts off changes nothing',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();let reply={status:503,json:{}};
+ await page.route('**/api/me',route=>route.fulfill(reply));
+ await page.goto(base+'/#/understanding/overview');await page.getByText('We can’t reach accounts right now.',{exact:false}).waitFor();assert.equal(await page.locator('#study-form').count(),0);
+ reply={json:{accounts:false,ai:false,user:null}};await page.getByRole('button',{name:'Retry opening this view'}).click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ assert.equal(await page.locator('#account').isVisible(),false);await context.close();
+});
+// Saved studies for one pretend customer, shared by every tab and device that uses it. The endpoint itself is tested in accounts-items.test.mjs.
+function savedStudies(){
+ const rows=new Map(),calls=[],box={rows,calls,fail:null,dropReply:false,count:method=>calls.filter(call=>call.method===method).length};
+ box.use=target=>target.route('**/api/items**',async route=>{
+  const request=route.request(),method=request.method(),input=method==='GET'?Object.fromEntries(new URL(request.url()).searchParams):request.postDataJSON();
+  calls.push({method,...input});const row=rows.get(input.id),send=(status,json)=>route.fulfill({status,json});
+  if(box.fail==='network')return route.abort();if(box.fail)return send(...box.fail);
+  if(method==='GET'&&!input.id)return send(200,{items:[...rows.values()].sort((a,b)=>b.order-a.order).map(({content,prices,...row})=>({...row,source:content.source_label}))});
+  if(method==='GET')return row?send(200,row):send(404,{code:'gone',error:'This study was deleted.'});
+  if(method==='DELETE'){rows.delete(input.id);return send(200,{});}
+  const same=row&&row.name===input.name&&(!input.content||JSON.stringify(row.content)===JSON.stringify(input.content));
+  if(method==='PATCH'&&!row)return send(404,{code:'gone',error:'This study was deleted on another tab or device.'});
+  if(method==='POST'?row:row.version!==input.version)return same?send(200,{version:row.version}):send(409,{code:'clash',error:'This study was changed on another tab or device.'});
+  const next={...row,...JSON.parse(JSON.stringify(input)),version:(row?.version||0)+1,updated_at:new Date().toISOString(),order:calls.length};rows.set(input.id,next);
+  if(box.dropReply){box.dropReply=false;return route.abort();}
+  return send(200,{version:next.version});
+ });
+ return box;
+}
+const practiceCopy='00000000-0000-4000-8000-000000000001';
+const saveLine=page=>page.locator('.save-state'),saveProblem=page=>page.locator('#save-bar .notice');
+const settled=page=>page.waitForFunction(()=>document.querySelector('.save-state')?.textContent==='Saved');
+async function uploadPrices(page,name='mine.csv',shift=0){
+ await page.goto(base+'/#/portfolio/import');await openDetails(page,'#advanced-import');
+ const rows=Array.from({length:40},(_,i)=>new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10)+','+(100+shift+i%7)+','+(50+i%5)).join('\n');
+ await page.locator('#import-calendar').selectOption('365');await page.locator('#price-file').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from('Date,AAA,BBB\n'+rows)});
+ await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();
+}
+async function writeNotes(page,text){await notebookLink(page,'Data & report');await page.getByLabel('Research notes').fill(text);}
+
+test('an uploaded study saves by itself and comes back after a refresh, without duplicates',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],store=savedStudies();page.on('pageerror',e=>errors.push(e.message));await store.use(context);
+ await uploadPrices(page);await settled(page);assert.equal(store.rows.size,1);
+ await notebookLink(page,'Tradeoff Lab');await page.getByRole('button',{name:'Save tradeoff finding'}).click();
+ await openDetails(page,'#study-settings');await page.getByLabel('Starting value',{exact:true}).fill('54321');await page.getByRole('button',{name:'Apply study changes'}).click();
+ await writeNotes(page,'Keep <b>this</b>');await page.getByLabel('Study name').fill('My real plan');assert.equal(await saveLine(page).innerText(),'Saving…');await settled(page);
+ const [row]=store.rows.values();assert.deepEqual([row.name,row.content.notes,row.content.starting_value,row.content.findings.length],['My real plan','Keep <b>this</b>',54321,1]);
+ assert.equal(store.count('POST'),1);assert.ok(store.calls.filter(call=>call.method==='PATCH').every(call=>!('prices' in call)),'prices are sent once');
+ const before=store.calls.filter(call=>call.method!=='GET').length;
+ for(let i=0;i<2;i++){
+  await page.reload();await page.getByLabel('Research notes').waitFor();
+  assert.equal(await page.getByLabel('Research notes').inputValue(),'Keep <b>this</b>');assert.equal(await page.getByLabel('Study name').inputValue(),'My real plan');
+  await page.getByText('1 finding in this tab.',{exact:false}).waitFor();assert.equal(await page.getByLabel('Starting value',{exact:true}).inputValue(),'54321');
+ }
+ await notebookLink(page,'Saved studies');await page.getByRole('button',{name:'Open My real plan'}).click();await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();
+ await page.waitForTimeout(2300);assert.equal(store.calls.filter(call=>call.method!=='GET').length,before,'opening a study never saves it');
+ // A second upload is a second study without the first one's findings, and removing or restoring a finding is a change worth saving.
+ await uploadPrices(page,'other.csv',9);await settled(page);assert.equal(store.rows.size,2);await notebookLink(page,'Data & report');await page.getByText('0 findings in this tab.',{exact:false}).waitFor();assert.equal(store.rows.get(row.id).name,'My real plan');
+ await notebookLink(page,'Saved studies');await page.getByRole('button',{name:'Open My real plan'}).click();await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();
+ await notebookLink(page,'Risk Detective');await page.getByRole('button',{name:'Evidence notebook',exact:true}).click();
+ await page.locator('#evidence-list summary').first().click();await page.getByRole('button',{name:'Remove this finding'}).click();await settled(page);assert.equal(store.rows.get(row.id).content.findings,undefined);
+ await page.getByRole('button',{name:'Undo removal'}).click();await settled(page);assert.equal(store.rows.get(row.id).content.findings.length,1);
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('the sample saves only after an edit, as one practice copy that is never overwritten',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);
+ await page.goto(base+'/#/understanding/overview');await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();await notebookLink(page,'Data & report');
+ await page.waitForTimeout(2300);assert.deepEqual(store.calls.map(call=>call.method),['GET']);assert.equal(await saveLine(page).isVisible(),false);
+ await writeNotes(page,'Practice');await settled(page);assert.deepEqual([...store.rows.keys()],[practiceCopy]);
+ await page.reload();await page.getByLabel('Research notes').waitFor();assert.equal(await page.getByLabel('Research notes').inputValue(),'Practice');
+ await mainSection(page,'portfolio');await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();
+ // If the saved copy cannot be loaded, the fresh sample must not replace it.
+ store.fail='network';await page.goto(base+'/#/understanding/data');await page.reload();await page.getByText('Your saved work could not be opened.',{exact:false}).waitFor();
+ store.fail=null;await page.getByLabel('Research notes').fill('A fresh start');await page.getByRole('button',{name:'Open the newer one'}).waitFor();assert.equal(store.rows.get(practiceCopy).content.notes,'Practice');
+ await context.close();
+});
+test('two tabs that change the same study never overwrite each other',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],store=savedStudies();await store.use(context);
+ await uploadPrices(page);await writeNotes(page,'Start');await settled(page);const id=[...store.rows.keys()][0];
+ const other=await context.newPage();for(const tab of [page,other])tab.on('pageerror',e=>errors.push(e.message));
+ await other.goto(base+'/#/portfolio/data');await other.getByLabel('Research notes').waitFor();await other.getByLabel('Research notes').fill('Newer');await settled(other);
+ await page.getByLabel('Research notes').fill('Mine');await saveProblem(page).getByText('changed on another tab or device',{exact:false}).waitFor();assert.equal(store.rows.get(id).content.notes,'Newer');
+ // Typing on after the warning still belongs to this version.
+ await page.getByLabel('Research notes').fill('Mine, longer');
+ for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/save-clash-'+width+'.png'});}
+ await page.setViewportSize({width:1280,height:800});
+ await page.getByRole('button',{name:'Keep mine as a copy'}).click();await settled(page);assert.equal(store.rows.size,2);
+ const copy=[...store.rows.values()].find(row=>row.id!==id);assert.equal(copy.content.notes,'Mine, longer');assert.match(copy.name,/\(my copy\)$/);assert.ok(copy.prices);assert.equal(store.rows.get(id).content.notes,'Newer');
+ await page.waitForFunction(()=>/\(my copy\)$/.test(document.querySelector('#study-name')?.value));assert.equal(await saveProblem(page).isVisible(),false);
+ // The other choice drops this version and shows the newer one.
+ store.rows.get(id).version++;store.rows.get(id).content.notes='From the phone';await other.getByLabel('Research notes').fill('Lost');await other.getByRole('button',{name:'Open the newer one'}).click();
+ await other.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();await notebookLink(other,'Data & report');assert.equal(await other.getByLabel('Research notes').inputValue(),'From the phone');
+ await other.getByLabel('Research notes').fill('Carrying on');await settled(other);assert.equal(store.rows.get(id).content.notes,'Carrying on');
+ store.rows.delete(id);await other.getByLabel('Research notes').fill('After a delete');await saveProblem(other).getByText('was deleted',{exact:false}).waitFor();await other.getByRole('button',{name:'Keep mine as a copy'}).click();await settled(other);assert.ok([...store.rows.values()].some(row=>row.content.notes==='After a delete'));
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('a lost connection, an expired session and a full account all keep the work open',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);
+ await uploadPrices(page);await writeNotes(page,'One');await settled(page);const [row]=store.rows.values(),id=row.id;
+ // The save arrives but its reply does not, and then more is typed.
+ store.dropReply=true;await page.getByLabel('Research notes').fill('Two');await saveProblem(page).getByText('can’t reach your saved studies',{exact:false}).waitFor();
+ await page.getByLabel('Research notes').fill('Three');await page.getByRole('button',{name:'Try again'}).click();await page.waitForFunction(()=>document.querySelector('.save-state').textContent==='Saved');
+ assert.equal(store.rows.get(id).content.notes,'Three');assert.equal(store.rows.size,1);assert.equal(await saveProblem(page).isVisible(),false,'not mistaken for a clash');
+ store.fail=[401,{code:'signed_out',error:'You are signed out.'}];await page.getByLabel('Research notes').fill('Four');const again=page.getByRole('link',{name:'Sign in again'});await again.waitFor();
+ assert.equal(await again.getAttribute('target'),'_blank');assert.equal(await page.getByLabel('Research notes').inputValue(),'Four');
+ // Signing out now would lose the change, so it asks first.
+ let signedOut=0;await page.route('**/api/account',route=>{signedOut++;return route.fulfill({json:{}});});await openSidebar(page);await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.getByText('Your latest changes are not saved.',{exact:false}).waitFor();assert.equal(signedOut,0);
+ store.fail=null;await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await settled(page);assert.equal(store.rows.get(id).content.notes,'Four');
+ store.fail=[422,{code:'item_limit',error:'You already have 20 saved studies. Delete one to make room.'}];await uploadPrices(page,'extra.csv');await saveProblem(page).getByText('20 saved studies',{exact:false}).waitFor();
+ const file=page.waitForEvent('download');await page.getByRole('button',{name:'Download my version'}).click();const kept=JSON.parse(await readFile(await (await file).path(),'utf8'));assert.equal(kept.format,'portfolio-lab-workspace');assert.equal(kept.prices.columns[0],'AAA');
+ store.fail=null;await page.getByRole('link',{name:'See saved studies'}).click();await page.getByRole('button',{name:/^Delete /}).first().click();await page.getByRole('button',{name:/^Delete for good/}).click();await page.getByText('Deleted “',{exact:false}).waitFor();
+ await settled(page);assert.equal(store.rows.size,1);assert.ok(!store.rows.has(id));
+ await context.close();
+});
+test('work is sent straight away when the tab is hidden, and signing out waits for it',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);
+ await uploadPrices(page);await writeNotes(page,'One');await settled(page);const [id]=store.rows.keys();
+ await page.getByLabel('Research notes').fill('Hidden');const sent=page.waitForRequest(request=>request.method()==='PATCH',{timeout:1000});
+ await page.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});await sent;await settled(page);
+ await page.route('**/api/account',route=>route.fulfill({json:{}}));await page.getByLabel('Research notes').fill('Last words');await openSidebar(page);await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(store.rows.get(id).content.notes,'Last words');
+ await context.close();
+});
+test('a study that arrives late never replaces the one being worked on',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);
+ await uploadPrices(page,'a.csv');await writeNotes(page,'Notes A');await page.getByLabel('Study name').fill('A');await settled(page);const [a]=store.rows.keys();
+ await uploadPrices(page,'b.csv',5);await writeNotes(page,'Notes B');await page.getByLabel('Study name').fill('B');await settled(page);const b=[...store.rows.keys()].find(id=>id!==a);
+ const hold=async id=>{let release,held=new Promise(resolve=>{release=resolve;});const wait=async route=>{await held;await route.fallback();};const match=url=>url.pathname==='/api/items'&&(!id||url.searchParams.get('id')===id);await context.route(match,wait);return ()=>{release();return context.unroute(match,wait);};};
+ await notebookLink(page,'Saved studies');const open=page.getByRole('button',{name:'Open A',exact:true});await open.waitFor();let release=await hold(a);await open.click();
+ await notebookLink(page,'Data & report');await page.getByLabel('Research notes').waitFor();await release();await page.waitForTimeout(300);await page.getByLabel('Research notes').fill('Notes B, more');await settled(page);
+ assert.deepEqual([store.rows.get(a).content.notes,store.rows.get(b).content.notes],['Notes A','Notes B, more']);
+ // Deleting the open study while leaving the page closes it there too, instead of leaving a dead copy on screen.
+ await notebookLink(page,'Saved studies');await page.getByRole('button',{name:'Delete B',exact:true}).click();release=await hold();await page.getByRole('button',{name:'Delete for good B'}).click();
+ await notebookLink(page,'Data & report');await page.getByLabel('Research notes').waitFor();await release();await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();assert.deepEqual([...store.rows.keys()],[a]);
+ await context.close();
+});
+test('opening a study clears an earlier loading problem, and a copy of the sample never opens as the portfolio',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);
+ await uploadPrices(page);await writeNotes(page,'Mine');await settled(page);const [row]=store.rows.values();
+ store.fail='network';await page.goto(base+'/#/portfolio/saved');await page.reload();await saveProblem(page).getByText('Your saved work could not be opened.',{exact:false}).waitFor();
+ store.fail=null;await page.locator('#saved-list').getByRole('button',{name:'Try again'}).click();await page.getByRole('button',{name:'Open '+row.name,exact:true}).click();await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();assert.equal(await saveProblem(page).isVisible(),false);
+ row.content.source_label='Synthetic sample';await page.goto(base+'/#/portfolio/overview');await page.reload();await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();
+ await context.close();
+});
+test('signing out always tries to save, even after an earlier warning',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);await page.route('**/api/account',route=>route.fulfill({json:{}}));
+ await uploadPrices(page);await writeNotes(page,'One');await settled(page);const [id]=store.rows.keys(),out=page.getByRole('button',{name:'Sign out',exact:true});
+ store.fail=[401,{code:'signed_out',error:'You are signed out.'}];await page.getByLabel('Research notes').fill('Two');await page.getByRole('link',{name:'Sign in again'}).waitFor();await openSidebar(page);await out.click();await page.getByText('Your latest changes are not saved.',{exact:false}).waitFor();
+ store.fail=null;await page.getByRole('button',{name:'Try again'}).click();await settled(page);await page.getByLabel('Research notes').fill('Three');await out.click();
+ await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(store.rows.get(id).content.notes,'Three');
+ await context.close();
+});
+test('the saved studies page opens, renames and deletes, and explains an empty list or an outage',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],store=savedStudies();page.on('pageerror',e=>errors.push(e.message));await store.use(context);
+ await page.goto(base+'/#/portfolio/saved');await page.getByRole('heading',{name:'Nothing saved yet'}).waitFor();
+ await uploadPrices(page,'a.csv');await settled(page);await uploadPrices(page,'b.csv');await settled(page);const [first,second]=store.rows.values();first.name='<i>Old</i> plan';
+ await notebookLink(page,'Saved studies');await page.getByRole('heading',{name:'<i>Old</i> plan',exact:true}).waitFor();assert.equal(await page.getByText('Open in this tab',{exact:false}).count(),1);
+ await page.getByText('Uploaded CSV · a.csv · Saved',{exact:false}).waitFor();
+ for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/saved-studies-'+width+'.png',fullPage:true});}
+ await page.setViewportSize({width:1280,height:800});
+ for(const [id,label,next] of [[first.id,'<i>Old</i> plan','Retirement'],[second.id,'My portfolio notebook','House deposit']]){
+  await page.getByRole('button',{name:'Rename '+label,exact:true}).click();await page.getByLabel('New name').fill(next);await page.keyboard.press('Enter');await page.getByRole('heading',{name:next,exact:true}).waitFor();assert.equal(store.rows.get(id).name,next);
+ }
+ await page.getByRole('button',{name:'Delete House deposit',exact:true}).click();await page.getByText('It will also close in this tab.',{exact:false}).waitFor();await page.getByRole('button',{name:'Keep it'}).click();assert.equal(store.rows.size,2);
+ await page.getByRole('button',{name:'Delete House deposit',exact:true}).click();await page.getByRole('button',{name:'Delete for good House deposit'}).click();await page.getByText('Deleted “House deposit”.').waitFor();assert.deepEqual([...store.rows.keys()],[first.id]);
+ await notebookLink(page,'Risk overview');await page.getByRole('heading',{name:'Upload holdings to start your analysis'}).waitFor();
+ store.fail='network';await notebookLink(page,'Saved studies');await page.getByText('can’t reach your saved studies',{exact:false}).first().waitFor();store.fail=null;await page.getByRole('button',{name:'Try again'}).click();
+ await page.getByRole('button',{name:'Open Retirement'}).click();await page.getByRole('heading',{name:'Risk overview',exact:true}).waitFor();assert.ok(await page.locator('#study-controls').isVisible());
+ assert.deepEqual(errors,[]);await context.close();
+});
+test('without accounts nothing about saving appears or runs',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);await page.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai:false,user:null}}));
+ await uploadPrices(page);await writeNotes(page,'Only here');await page.waitForTimeout(2300);assert.equal(store.calls.length,0);assert.equal(await page.locator('#save-bar').count(),0);assert.equal(await page.locator('#saved-link').isVisible(),false);
+ await context.close();
+});
+test('stock research and paper trading share the selected ticker, show quote recency and reconcile live marks',async()=>{
+ const context=await browser.newContext({viewport:{width:1365,height:900},reducedMotion:'reduce'}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const epoch=1800000000;await page.clock.install({time:new Date(epoch*1000)});
+ let price=100,closed=false,failed=false,requests=0;
+ await page.route('**/api/stock?*',route=>{
+  requests++;
+  if(failed)return route.fulfill({status:502,json:{error:'Quote source unavailable.'}});
+  const {searchParams}=new URL(route.request().url()),symbol=searchParams.get('symbol'),range=searchParams.get('range');
+  return route.fulfill({json:{symbol,name:'Example Company',exchange:'Nasdaq',kind:'EQUITY',zone:'America/New_York',currency:'USD',
+   price,time:epoch+Math.floor((price-100)/10),change:.025,previousClose:97.5,openTime:epoch-3600,closeTime:closed?epoch-1:epoch+3600,
+   dayLow:96,dayHigh:123,yearLow:80,yearHigh:145,volume:450000,
+   points:range==='1mo'?[[epoch-86400*20,89],[epoch-86400,95],[epoch,price]]:[[epoch-900,97],[epoch-300,99],[epoch,price]]}});
+ });
+ await page.route('**/api/stock-financials?*',route=>route.fulfill({json:{cik:'0000001234',financials:{
+  revenue:{unit:'USD',value:1200000000,end:'2026-09-30'},income:{unit:'USD',value:98000000,end:'2026-09-30'}
+ }}}));
+ await page.goto(base+'/#/portfolio/import');await page.locator('#holdings-file').waitFor();
+ await notebookLink(page,'Stress scenarios');await page.locator('#page').getByRole('link',{name:'Stock research',exact:true}).click();await page.getByRole('heading',{name:'Stock research',exact:true}).waitFor();
+ assert.equal(requests,0);
+ await page.getByLabel('Ticker symbol').fill('abc');await page.getByRole('button',{name:'Look up stock'}).click();
+ await page.getByRole('heading',{name:'Example Company'}).waitFor();await page.getByText('Annual revenue · 2026-09-30',{exact:true}).waitFor();
+ assert.match(await page.locator('#stock-quote').innerText(),/Regular session open.*Quote as of.*Yahoo Finance/s);
+ const chartRequest=page.waitForResponse(r=>r.url().includes('range=1mo'));
+ await page.getByLabel('Chart range').selectOption('1mo');await chartRequest;
+ await page.getByText(/Daily prices · USD/).waitFor();await page.screenshot({path:results+'/stock-research.png'});
+ await page.getByRole('link',{name:'Practice trading this stock'}).click();await page.getByRole('heading',{name:'Practice account'}).waitFor();
+ assert.equal(await page.getByLabel('Ticker symbol').inputValue(),'ABC');
+ await page.getByLabel('Shares',{exact:true}).fill('10');await page.getByRole('button',{name:'Place practice order'}).click();
+ await page.getByText(/Bought 10 ABC at \$100.00/).waitFor();
+ price=120;await page.clock.fastForward(31000);
+ await page.waitForFunction(()=>document.querySelector('#stock-balance').textContent.includes('+$200.00'));
+ await page.getByLabel('Side',{exact:true}).selectOption('sell');await page.getByLabel('Shares',{exact:true}).fill('4');
+ await page.getByRole('button',{name:'Place practice order'}).click();await page.getByText(/Sold 4 ABC at \$120.00/).waitFor();
+ const totals=page.locator('#stock-balance');
+ for(const [label,value] of [['Total gain / loss','+$200.00'],['Realized gain / loss','+$80.00'],['Unrealized gain / loss','+$120.00']]){
+  assert.equal(await totals.locator('.metric').filter({has:page.getByText(label,{exact:true})}).locator('strong').innerText(),value);
+ }
+ failed=true;await page.getByRole('button',{name:'Refresh quotes'}).click();await page.getByText(/Showing the last available quote/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Place practice order'}).isDisabled(),true);
+ assert.match(await totals.innerText(),/\+\$200.00/);
+ failed=false;closed=true;await page.getByRole('button',{name:'Refresh quotes'}).click();await page.getByText(/Regular session closed · Quote as of/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Place practice order'}).isDisabled(),true);
+ await notebookLink(page,'Upload holdings');await page.locator('#holdings-file').waitFor();
+ const before=requests;await page.clock.fastForward(31000);assert.equal(requests,before);
+ await notebookLink(page,'Paper trading');await page.getByRole('heading',{name:'Practice account'}).waitFor();assert.match(await totals.innerText(),/\+\$200.00/);
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Light mode',exact:true}).click();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.screenshot({path:results+'/paper-trading-mobile.png',fullPage:true});
+ assert.deepEqual(errors,[]);await context.close();
 });

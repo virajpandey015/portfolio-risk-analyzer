@@ -2,20 +2,25 @@ import {mountVoid} from './void-field.mjs';
 import {activeSection,selectSection,state} from './state.mjs';
 const home=document.querySelector('#home'),app=document.querySelector('#app'),page=document.querySelector('#page');
 const sidebar=document.querySelector('#research-sidebar'),menuButton=document.querySelector('#toggle-controls'),appHeader=document.querySelector('.app-header');
-const routeTitles={overview:'Overview',guide:'Getting started',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Upload your portfolio',data:'Data & report',assistant:'AI studio',game:'Portfolio game',stories:'Story Mode',chapter:'Current story',journal:'Story journal'};
-const routes={understanding:['overview','guide','replay','detective','tradeoff','risk','stress','data','assistant','game'],portfolio:['import','overview','risk','stress','replay','detective','tradeoff','data'],story:['stories','chapter','journal']};
+const routeTitles={overview:'Overview',guide:'Getting started',replay:'Time Machine',detective:'Risk Detective',tradeoff:'Tradeoff Lab',risk:'Risk & allocation',stress:'Stress lab',import:'Upload your portfolio',saved:'Saved studies',stock:'Stock research',paper:'Paper trading',data:'Data & report',assistant:'AI studio',game:'Portfolio game',stories:'Story Mode',chapter:'Current story',journal:'Story journal'};
+const routes={understanding:['overview','guide','replay','detective','tradeoff','risk','stress','data','assistant','game'],portfolio:['import','saved','overview','risk','stress','replay','detective','tradeoff','data','stock','paper'],story:['stories','chapter','journal']};
 const lastRoute={understanding:'overview',portfolio:'import',story:'stories'};
 const sectionLinks=[...document.querySelectorAll('.main-sections [data-section]')];
 let cleanup=()=>{},ticket=0,controller=null;
 const homeTitle=document.title,updateVoid=mountVoid(home);
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
-function moduleFor(route){return routes.story.includes(route)?'./story-mode.mjs':['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';}
+function moduleFor(route){
+ if(routes.story.includes(route))return './story-mode.mjs';
+ if(route==='stock'||route==='paper')return './stock-desk.mjs';
+ if(route==='saved')return './saves.mjs';
+ return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';
+}
 function resolveRoute(hash){
  if(!hash.startsWith('#/'))return null;
  const [first,second,...rest]=hash.slice(2).split('/');if(rest.length)return null;
  if(Object.hasOwn(routes,first)){const route=second||lastRoute[first];return routes[first].includes(route)?{section:first,route}:null;}
  if(!Object.hasOwn(routeTitles,first)||second)return null;
- const section=routes.story.includes(first)?'story':first==='import'?'portfolio':['guide','assistant','game'].includes(first)||activeSection==='story'?'understanding':activeSection;
+ const section=routes.story.includes(first)?'story':['import','saved','stock','paper'].includes(first)?'portfolio':['guide','assistant','game'].includes(first)||activeSection==='story'?'understanding':activeSection;
  return {section,route:first};
 }
 function titleFor(section,route){return section==='portfolio'&&route==='overview'?'Risk overview':section==='portfolio'&&route==='stress'?'Stress scenarios':routeTitles[route];}
@@ -29,7 +34,7 @@ function showSection(section,route){
  document.querySelectorAll('[data-section-nav]').forEach(group=>{group.hidden=group.dataset.sectionNav!==section;for(const link of group.querySelectorAll('a[data-route]')){if(!group.hidden&&link.dataset.route===route)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}});
  const group=document.querySelector('[data-section-nav='+section+']');
  for(const name of ['kicker','name','description'])document.querySelector('#section-'+name).textContent=group.dataset[name];
- document.querySelector('#study-controls').hidden=section==='story'||['assistant','game','guide','import'].includes(route)||(section==='portfolio'&&!state.study);
+ document.querySelector('#study-controls').hidden=section==='story'||['assistant','game','guide','import','saved','stock','paper'].includes(route)||(section==='portfolio'&&!state.study);
  document.querySelector('#import-guide').hidden=route!=='import';
  marked().forEach((link,i)=>slideMarker(was[i],link));
 }
@@ -42,6 +47,26 @@ function loadWorkspaceStyles(){
   sheet.onload=resolve;sheet.onerror=()=>{workspaceStyles=null;sheet.remove();reject(new Error('Workspace styles could not load.'));};document.head.append(sheet);
  });
 }
+// Asked once per page load. A failed check is forgotten, so Retry asks again and nobody is let in by accident.
+let account;
+function checkAccount(){
+ return account??=fetch('/api/me',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async reply=>{
+  if(!reply.ok)throw Error();const me=await reply.json();
+  if(me.user){document.querySelector('#account-name').textContent=me.user.name||me.user.email;document.querySelector('#account').hidden=document.querySelector('#saved-link').hidden=false;}
+  return me;
+ }).catch(()=>{account=null;throw Object.assign(Error(),{account:true});});
+}
+// Loaded only for someone signed in. Their saved work arrives before the section opens.
+let saves;
+async function openSaved(me,section){if(!me.user||section==='story')return;saves=await import('./saves.mjs');await saves.start(me.user.id,section);}
+// Every open tab goes back to a fresh homepage, so nobody's work is left on a shared computer.
+const tabs=new BroadcastChannel('account'),leave=()=>location.replace('/');tabs.onmessage=leave;
+document.querySelector('#sign-out').onclick=async event=>{
+ const button=event.currentTarget,status=document.querySelector('#account-status');button.disabled=true;status.textContent='Signing out…';
+ if(saves&&!await saves.flush()&&!button.dataset.anyway){button.dataset.anyway='1';button.disabled=false;status.textContent='Your latest changes are not saved. Download your study first, or press Sign out again to lose them.';return;}
+ try{if(!(await fetch('/api/account',{method:'POST',signal:AbortSignal.timeout(15000)})).ok)throw Error();tabs.postMessage('out');leave();}
+ catch{status.textContent='Sign-out did not work. You are still signed in. Check your connection and try again.';button.disabled=false;delete button.dataset.anyway;}
+};
 async function navigate(){
  controller?.abort();controller=new AbortController();const signal=controller.signal;
  const id=++ticket,target=resolveRoute(location.hash),focusOrigin=document.activeElement;
@@ -56,9 +81,10 @@ async function navigate(){
  const title=titleFor(section,route);
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=title;page.append(heading);
  document.title=title+' · Portfolio Lab';
- try{const [module]=await Promise.all([import(moduleFor(route)),loadWorkspaceStyles()]);if(id!==ticket)return;const done=await module.render(route,page,{signal})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ const view=import(moduleFor(route));view.catch(()=>{});
+ try{const [me]=await Promise.all([checkAccount(),loadWorkspaceStyles()]),locked=me.accounts&&!me.user;app.toggleAttribute('data-locked',locked);await openSaved(me,section);if(id!==ticket)return;showSection(section,route);const module=await (locked?import('./account.mjs'):view);if(id!==ticket)return;const done=await module.render(route,page,{signal,section})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
  catch(e){
-  if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent='This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
+  if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent=e.account?'We can’t reach accounts right now. Anything open is still in this tab. Check your connection and retry.':'This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);
   if(section==='story'||id!==ticket||!buildRevision||typeof latest?.revision!=='string'||! /^[a-f0-9]{12}$/.test(latest.revision)||latest.revision===buildRevision)return;
   p.className='notice';p.setAttribute('role','status');p.textContent='This tab is using an earlier version of Portfolio Lab. Your work is still in this tab.';

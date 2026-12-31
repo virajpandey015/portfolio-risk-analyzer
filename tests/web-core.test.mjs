@@ -69,13 +69,13 @@ test('account status stays off by default, follows the AI key and is never cache
  const saved={ACCOUNTS_ON:process.env.ACCOUNTS_ON,OPENAI_API_KEY:process.env.OPENAI_API_KEY};
  async function ask(env={},method='GET'){
   for(const key of Object.keys(saved)){delete process.env[key];if(key in env)process.env[key]=env[key];}
-  const res={headers:{},setHeader(k,v){this.headers[k]=v;return this;},status(v){this.code=v;return this;},json(v){this.body=v;return this;},end(){return this;}};
+  const res={headers:{},getHeader(k){return this.headers[k];},setHeader(k,v){this.headers[k]=v;return this;},status(v){this.code=v;return this;},json(v){this.body=v;return this;},end(){return this;}};
   await me({method},res);assert.equal(res.headers['Cache-Control'],'private, no-store');return res;
  }
  try{
   const off=await ask();assert.equal(off.code,200);assert.deepEqual(off.body,{accounts:false,ai:false,user:null});
   assert.deepEqual((await ask({OPENAI_API_KEY:'test-private-token'})).body,{accounts:false,ai:true,user:null});
-  assert.deepEqual((await ask({ACCOUNTS_ON:'true'})).body,{accounts:true,ai:false,user:null});
+  assert.equal((await ask({ACCOUNTS_ON:'true'})).code,503,'accounts on without their settings must not look signed in or switched off');
   assert.equal((await ask({ACCOUNTS_ON:'false'})).body.accounts,false);
   const post=await ask({},'POST');assert.equal(post.code,405);assert.equal(post.headers.Allow,'GET');assert.equal(post.body,undefined);
  }finally{for(const [key,value] of Object.entries(saved))if(value===undefined)delete process.env[key];else process.env[key]=value;}
@@ -456,4 +456,44 @@ test('rolling stats keep their sign and format, and land exactly on the new valu
  assert.equal(between('−$2,000 change on $10,000','−$3,000 change on $10,000',.5),'−$2,500 change on $10,000');
  // Unlike formats never mix: a new currency, other decimals, or a missing value.
  assert.equal(between('$100','€200',.5),'€200');assert.equal(between('999','1.234',.5),'1.234');assert.equal(between('—','5.0%',.5),'5.0%');assert.equal(between(undefined,'$5',.5),'$5');
+});
+
+test('paper fills use the quoted price and reconcile cash, average cost and total gain or loss',async()=>{
+ const {paperBook,trade,balance,canFill}=await import('../web/paper-book.mjs');
+ const now=1800000000,book=paperBook(),q={symbol:'ABC',currency:'USD',kind:'EQUITY',price:100,time:now-10,openTime:now-3600,closeTime:now+3600};
+ assert.equal(canFill({...q,time:now-1201},now),false);
+ assert.equal(canFill({...q,closeTime:now},now),false);
+ assert.equal(canFill({...q,currency:'CAD'},now),false);
+ assert.throws(()=>trade(book,'sell',q,1,now),/already hold/);
+ assert.throws(()=>trade(book,'buy',q,101,now),/available cash/);
+ assert.throws(()=>trade(book,'buy',q,1.5,now),/whole number/);
+ trade(book,'buy',q,10,now);
+ trade(book,'buy',{...q,price:120},10,now);
+ const mark={...q,price:125,time:now};
+ assert.deepEqual([balance(book,new Map([['ABC',mark]])).result,book.trades.length],[300,2]);
+ trade(book,'sell',mark,5,now);
+ const b=balance(book,new Map([['ABC',mark]]));
+ assert.deepEqual([b.total,b.cash,b.realized,b.unrealized,b.result,b.positions[0].average,b.positions[0].shares],
+  [10300,8425,75,225,300,110,15]);
+ trade(book,'sell',{...mark,price:80},15,now);
+ assert.deepEqual([balance(book,new Map()).result,balance(book,new Map()).unrealized,book.positions.size],[-375,0,0]);
+});
+
+test('stock snapshots use regular-session quotes and financials use annual rather than quarterly flows',async()=>{
+ const {stockSnapshot}=await import('../api/stock.mjs');
+ const {companyFinancials}=await import('../api/stock-financials.mjs');
+ const result={meta:{currency:'GBp',regularMarketPrice:10100,previousClose:10000,regularMarketTime:160,
+  regularMarketChangePercent:1,regularMarketDayLow:9900,fiftyTwoWeekHigh:11100,instrumentType:'EQUITY',
+  currentTradingPeriod:{regular:{start:100,end:220}},fulldayPrice:45000},
+  timestamp:[100,140,150],indicators:{quote:[{close:[10000,null,10050]}]}};
+ const q=stockSnapshot('ABC.L',result,'1d');
+ assert.deepEqual([q.price,q.previousClose,q.change,q.dayLow,q.yearHigh,q.currency,q.openTime],
+  [101,100,.01,99,111,'GBP',100]);
+ assert.deepEqual(q.points,[[100,100],[150,100.5],[160,101]]);
+ assert.deepEqual(stockSnapshot('ABC.L',result,'quote').points,[]);
+ const annual={start:'2024-10-01',end:'2025-09-30',filed:'2025-11-01',form:'10-K',val:1000};
+ const quarter={start:'2025-10-01',end:'2025-12-31',filed:'2026-01-30',form:'10-Q',val:275};
+ const data=companyFinancials({'us-gaap':{Revenues:{units:{USD:[annual,quarter]}},
+  Assets:{units:{USD:[{...quarter,start:undefined,val:5000}]}},EarningsPerShareDiluted:{units:{'USD/shares':[{...annual,val:7}]}}}});
+ assert.equal(data.revenue.value,1000);assert.equal(data.assets.value,5000);assert.equal(data.dilutedEPS.unit,'USD/shares');
 });

@@ -140,6 +140,7 @@
    </div>
    <div class="section-nav" data-section-nav="portfolio" data-kicker="Portfolio analysis" data-name="Your portfolio" data-description="Upload your holdings and investigate their risk." hidden>
      <a data-route="import" href="#/portfolio/import">Upload holdings</a>
+     <a data-route="saved" id="saved-link" href="#/portfolio/saved" hidden>Saved studies</a>
      <a data-route="overview" href="#/portfolio/overview">Risk overview</a>
      <a data-route="risk" href="#/portfolio/risk">Risk &amp; allocation</a>
      <a data-route="stress" href="#/portfolio/stress">Stress scenarios</a>
@@ -147,6 +148,9 @@
      <a data-route="detective" href="#/portfolio/detective">Risk Detective</a>
      <a data-route="tradeoff" href="#/portfolio/tradeoff">Tradeoff Lab</a>
      <a data-route="data" href="#/portfolio/data">Data &amp; report</a>
+     <div class="section-nav-label">Stock tools</div>
+     <a data-route="stock" href="#/portfolio/stock">Stock research</a>
+     <a data-route="paper" href="#/portfolio/paper">Paper trading</a>
    </div>
    <div class="section-nav" data-section-nav="story" data-kicker="Fictional cases" data-name="Story Mode" data-description="Explore financial goals through choices and changing circumstances." hidden>
      <a data-route="stories" href="#/story/stories">Story collection</a>
@@ -156,6 +160,7 @@
  </nav>
  <div id="study-controls"></div>
  <section id="import-guide" class="import-guide" hidden><h2>Start with your holdings</h2><ol><li data-step="upload" aria-current="step">Choose an export or paste a table</li><li data-step="review">Review positions and amounts</li><li data-step="risk">Analyze your portfolio risk</li></ol><p>Your data stays in the browser.</p></section>
+ <section id="account" class="account-box" aria-label="Your account" hidden><p>Signed in as <strong id="account-name"></strong></p><button id="sign-out" class="quiet" type="button">Sign out</button><p id="account-status" role="status"></p></section>
  <details class="display-prefs"><summary>Display</summary><button id="workspace-motion" class="quiet" type="button" aria-pressed="false">Pause backdrop</button><button id="notes" class="quiet" aria-pressed="false">Hide analyst notes</button></details>
 </aside>
 <main id="main" tabindex="-1"><div id="page"><h1>Overview</h1></div></main>
