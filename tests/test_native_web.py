@@ -1,5 +1,7 @@
+import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import numpy as np
 import pandas as pd
@@ -72,3 +74,28 @@ console.log(JSON.stringify(Buffer.from(await b.arrayBuffer()).toString('base64')
         assert archive.testzip() is None
         assert archive.read("notes.txt").decode() == "A note with unicode: café"
         assert json.loads(archive.read("settings.json")) == {"value":123}
+
+
+def test_wording_matches_whether_accounts_are_on(tmp_path,monkeypatch):
+    spec = importlib.util.spec_from_file_location("web_build",ROOT / "web/build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    monkeypatch.setattr(build,"OUT",tmp_path / "dist")
+    monkeypatch.delenv("VERCEL_ENV",raising=False)
+    pages = {}
+    # Only the exact word counts, as on the server.
+    for value in ("TRUE","true"):
+        monkeypatch.setenv("ACCOUNTS_ON",value)
+        build.build()
+        pages[value] = (tmp_path / "dist/index.html").read_text()
+        assert not re.search(r"<!--/?(open|accounts)-->",pages[value])
+        assert pages[value].count('name="description"') == 1
+        assert (tmp_path / "dist/privacy/index.html").exists() == (value == "true")
+    for phrase in ("no account","stays in","/classic/","Refreshing clears"):
+        assert phrase in pages["TRUE"] and phrase not in pages["true"], phrase
+    assert "/privacy/" in pages["true"] and "/privacy/" not in pages["TRUE"]
+    # A real launch refuses to publish an unfinished privacy policy.
+    if re.search(r"TO FILL|<!--draft-->",(ROOT / "web/privacy.html").read_text()):
+        monkeypatch.setenv("VERCEL_ENV","production")
+        with pytest.raises(SystemExit,match="still a draft"):
+            build.build()

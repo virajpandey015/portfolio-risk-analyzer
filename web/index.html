@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#050C09"><meta name="description" content="Replay your portfolio through past markets. See its worst drops, where the risk hides, and what a change would do. Free, no account.">
+<meta name="theme-color" content="#050C09"><!--open--><meta name="description" content="Replay your portfolio through past markets. See its worst drops, where the risk hides, and what a change would do. Free, no account."><!--/open--><!--accounts--><meta name="description" content="Replay your portfolio through past markets. See its worst drops, where the risk hides, and what a change would do. Free with an account."><!--/accounts-->
 <meta property="og:type" content="website"><meta property="og:title" content="Portfolio Lab · See how your portfolio really behaves"><meta property="og:description" content="Replay your mix through past markets. See its worst drops, where the risk hides, and what a change would do."><meta property="og:image" content="https://portfolio-notebook-lab.vercel.app/assets/room.webp"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2318332f'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' fill='none' stroke='%23ddca9f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>Portfolio Lab · See how your portfolio really behaves</title>
@@ -90,7 +90,7 @@
 
 <section class="lp-sec lp-forest" id="method" aria-labelledby="method-title"><div class="lp-wrap lp-method">
 <div><p class="lp-eyebrow">Method</p><h2 id="method-title">Every number <em>can be checked.</em></h2><p class="lp-mlede">Every formula is written down on the Data &amp; report page and checked against an independent Python reference. Your export includes every input. If a price request fails, the app says so and keeps your current study.</p>
-<ul class="lp-claims"><li>Your data stays in your browser session</li><li>It never suggests what to buy</li></ul></div>
+<ul class="lp-claims"><!--open--><li>Your data stays in your browser session</li><!--/open--><!--accounts--><li>Other customers can’t see your saved work</li><!--/accounts--><li>It never suggests what to buy</li></ul></div>
 <div class="lp-worked"><p class="lp-wlabel">Worked example</p><h3>The deepest dip in the sample year</h3>
 <dl><div><dt>Peak</dt><dd>$10,892 · 22 Sep 2022</dd></div><div><dt>Trough</dt><dd>$9,389 · 14 Dec 2022</dd></div><div><dt>Drop</dt><dd class="neg">−$1,503</dd></div><div class="sub"><dt>from stocks</dt><dd class="neg">−$1,791</dd></div><div class="sub"><dt>from bonds &amp; gold</dt><dd class="pos">+$288</dd></div><div><dt>Drawdown</dt><dd class="neg">9,389 ÷ 10,892 − 1 = −13.8%</dd></div><div><dt>Back above the peak</dt><dd>Not by year end</dd></div></dl>
 <p class="lp-wnote">Sample prices, 60 / 30 / 10 mix. The two parts add up to the drop.</p></div>
@@ -100,8 +100,8 @@
 <p class="lp-eyebrow">FAQ</p>
 <h2 id="faq-title">Common <em class="lp-jade">questions</em></h2>
 <details open><summary>Is this financial advice?<span aria-hidden="true">+</span></summary><p>No. Portfolio Lab is educational research software. It describes what happened in the past and never recommends what to buy.</p></details>
-<details><summary>Do I need an account?<span aria-hidden="true">+</span></summary><p>No. Open it and start. Refreshing clears your session, so download your research pack first.</p></details>
-<details><summary>Can I use my real holdings?<span aria-hidden="true">+</span></summary><p>Yes. The Upload portfolio section accepts CSV, Excel, JSON, or a copied holdings table. Only reviewed ticker symbols and dates are sent to fetch prices.</p></details>
+<details><summary>Do I need an account?<span aria-hidden="true">+</span></summary><!--open--><p>No. Open it and start. Refreshing clears your session, so download your research pack first.</p><!--/open--><!--accounts--><p>Not for the demo on this page. The three sections need a free account, so your work is there when you come back. You must be 13 or older.</p><!--/accounts--></details>
+<details><summary>Can I use my real holdings?<span aria-hidden="true">+</span></summary><!--open--><p>Yes. The Upload portfolio section accepts CSV, Excel, JSON, or a copied holdings table. Only reviewed ticker symbols and dates are sent to fetch prices.</p><!--/open--><!--accounts--><p>Yes. The Upload portfolio section accepts CSV, Excel, JSON, or a copied holdings table. Your study is saved to your account. Only ticker symbols and dates go to the price provider.</p><!--/accounts--></details>
 <details><summary>Where do the prices come from?<span aria-hidden="true">+</span></summary><p>The demo uses sample prices. Market mode fetches adjusted daily closes, and you can also upload your own price file.</p></details>
 </div></section>
 
@@ -109,7 +109,7 @@
 <h2 id="closing-title">Find out how your mix handles <em>a bad year.</em></h2>
 <div class="lp-actions"><a class="lp-btn lp-gold" href="#/understanding/overview">Enter the lab</a><a class="lp-btn lp-ghost" href="#/portfolio/import">Bring your portfolio</a></div>
 </div>
-<footer class="lp-footer"><div class="lp-wrap"><div class="lp-frow"><span class="lp-fname">Portfolio Lab</span><span class="lp-grow"></span><a href="/classic/">Full Python notebook</a><a href="#method">Method</a><a href="#faq">FAQ</a></div>
+<footer class="lp-footer"><div class="lp-wrap"><div class="lp-frow"><span class="lp-fname">Portfolio Lab</span><span class="lp-grow"></span><!--open--><a href="/classic/">Full Python notebook</a><!--/open--><!--accounts--><a href="/privacy/">Privacy</a><a href="/privacy/#terms">Terms</a><!--/accounts--><a href="#method">Method</a><a href="#faq">FAQ</a></div>
 <p><strong>Not financial advice.</strong> Educational research software. Not a trading system or investment recommendation. Past results do not predict future outcomes.</p></div></footer>
 </section>
 <div class="void-controls" hidden><span>Sample stock trends</span><button id="motion" aria-pressed="false" aria-label="Pause scene motion"><span class="motion-glyph" aria-hidden="true"></span><span class="motion-label">Pause motion</span></button></div>
@@ -158,13 +158,13 @@
    </div>
  </nav>
  <div id="study-controls"></div>
- <section id="import-guide" class="import-guide" hidden><h2>Start with your holdings</h2><ol><li data-step="upload" aria-current="step">Choose an export or paste a table</li><li data-step="review">Review positions and amounts</li><li data-step="risk">Analyze your portfolio risk</li></ol><p>Your data stays in the browser.</p></section>
+ <section id="import-guide" class="import-guide" hidden><h2>Start with your holdings</h2><ol><li data-step="upload" aria-current="step">Choose an export or paste a table</li><li data-step="review">Review positions and amounts</li><li data-step="risk">Analyze your portfolio risk</li></ol><!--open--><p>Your data stays in the browser.</p><!--/open--><!--accounts--><p>Your study is saved to your account.</p><!--/accounts--></section>
  <section id="account" class="account-box" aria-label="Your account" hidden><p>Signed in as <strong id="account-name"></strong></p><button id="sign-out" class="quiet" type="button">Sign out</button><p id="account-status" role="status"></p></section>
  <details class="display-prefs"><summary>Display</summary><button id="workspace-motion" class="quiet" type="button" aria-pressed="false">Pause backdrop</button><button id="notes" class="quiet" aria-pressed="false">Hide analyst notes</button></details>
 </aside>
 <main id="main" tabindex="-1"><div id="page"><h1>Overview</h1></div></main>
 </div>
-<footer>Educational stories and historical reconstructions. Nothing here places trades or reports actual account performance. <a href="/classic/">Full Python notebook</a></footer>
+<footer>Educational stories and historical reconstructions. Nothing here places trades or reports actual account performance.<!--open--> <a href="/classic/">Full Python notebook</a><!--/open--><!--accounts--> <a href="/privacy/" target="_blank">Privacy and terms</a><!--/accounts--></footer>
 </div>
 <noscript><p style="padding:24px">The homepage is available without JavaScript. Research tools need JavaScript enabled.</p></noscript>
 </body></html>

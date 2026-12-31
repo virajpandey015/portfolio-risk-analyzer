@@ -36,7 +36,7 @@ The restored learning-led homepage offers three main sections. Their sidebars ex
 - One-click last-year, three-year, and all-history date ranges.
 - Clear a pinned comparison without refreshing the session.
 - Inspect the five roughest and strongest days with consistent starting-value dollar equivalents.
-- Keep research notes across view changes and include them in the offline HTML/JSON research pack. Download before refreshing; notes are session-only.
+- Keep research notes across view changes and include them in the offline HTML/JSON research pack. Without accounts, notes are session-only, so download before refreshing.
 
 ### Features
 
@@ -121,7 +121,7 @@ See [DESIGN.md](DESIGN.md) for visual direction, artwork provenance, and accessi
 
 Method references: [pandas fractional returns](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pct_change.html), [circular block bootstrap](https://arch.readthedocs.io/en/latest/bootstrap/generated/arch.bootstrap.CircularBlockBootstrap.html), [GARP worked risk examples](https://www.garp.org/hubfs/Whitepapers/a1Z1W0000054xEpUAI.pdf), [Streamlit session state](https://docs.streamlit.io/develop/api-reference/caching-and-state/st.session_state).
 
-This is educational research software, not a trading system or investment recommendation. Neither tests nor historical data guarantee correctness in every possible case, future market outcomes, or continuous hosting/provider availability. No accounts or durable storage are provided: refresh clears settings and comparisons. Uploaded data stays in the running session; downloaded archives contain those data and should be shared deliberately.
+This is educational research software, not a trading system or investment recommendation. Neither tests nor historical data guarantee correctness in every possible case, future market outcomes, or continuous hosting/provider availability. Accounts are off unless `ACCOUNTS_ON=true` is set for both the build and the server; with accounts off, refresh clears settings and comparisons and uploaded data stays in the running session. [web/privacy.html](web/privacy.html) lists what accounts keep; downloaded archives contain those data and should be shared deliberately.
 
 Developed with AI assistance. When presenting the project, describe your own work accurately and understand the assumptions and calculations. A useful extension is an original written experiment comparing allocations and explaining the results.
 
@@ -198,7 +198,7 @@ Use the sidebar's **Desk mode** to open **AI studio** or **Portfolio game**, eve
 
 In the game, reveal three of ten randomly dealt company cards, allocate an imaginary $10,000 including optional cash, and write a plan against a 15-minute countdown. Lock the plan, then ask the selected AI character for strengths, gaps, and a revision task. Overtime is labeled practice. There are no trades, quotes, predicted performance scores, or automatic winners.
 
-Live answers require an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Drafts, chats, customizations, and rounds are session-only; downloads preserve them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.
+Live answers require an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Chats and customizations are session-only. Drafts and rounds are too, unless accounts are on and you save them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.
 
 
 ## Shared live website and collaborator updates
