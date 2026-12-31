@@ -51,6 +51,15 @@ test('public release loads anonymously without browser Python',async()=>{
  await page.goto(config.url,{waitUntil:'networkidle'});console.log('Anonymous browser document: '+JSON.stringify({title:await page.title(),url:page.url(),native:(await page.content()).includes('lp-candles'),text:(await page.locator('body').innerText()).slice(0,300)}));await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();const manifestResponse=await page.request.get(manifestURL.href);const manifest=await manifestResponse.json();assert.equal(manifest.revision,expected);
  const paints=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('paint').map(p=>[p.name,p.startTime])));
  await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Resume scene motion',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await page.locator('#home.scene-paused').count(),1);
+ // With accounts on, a visitor meets the sign-in page. With accounts off, or after a rollback, the full walk below runs.
+ const me=await (await page.request.get(new URL('/api/me',config.url).href)).json();
+ if(me.accounts){
+  assert.equal(me.user,null);assert.ok(!html.includes('no account'),'the wording and the switch must match');
+  await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(await page.locator('#study-form').count(),0);
+  const privacy=await page.request.get(new URL('/privacy/',config.url).href);assert.equal(privacy.status(),200);assert.ok(!(await privacy.text()).includes('TO FILL'),'the privacy policy is finished');
+  assert.equal((await page.request.get(new URL('/api/items?owner=x',config.url).href)).status(),401,'saved work needs a sign-in');
+  assert.ok(requests.every(url=>url.startsWith(origin)));assert.deepEqual(errors,[]);return;
+ }
  const homeRequests=[...requests],start=Date.now();await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
  const notebookOpenMs=Date.now()-start;assert.equal(await page.getByRole('heading',{name:'A newer version is available',exact:true}).count(),0);
  assert.equal(await page.locator('#main #study-form').count(),0);assert.equal(await page.locator('#research-sidebar #study-form').count(),1);await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
