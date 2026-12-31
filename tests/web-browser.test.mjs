@@ -169,6 +169,33 @@ test('homepage product window, motion and fonts stay local and accessible',async
  assert.deepEqual(errors,[]);await context.close();
 });
 
+test('homepage motion plays once, rolls stats, follows the pointer within bounds and stops on request',async()=>{
+ const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));await page.goto(base);await page.locator('#lab .lp-tabs').waitFor();
+ const endless=()=>page.evaluate(()=>document.getAnimations().filter(a=>a.effect.getTiming().iterations===Infinity).map(a=>a.animationName).sort());
+ assert.deepEqual(await endless(),['lp-mq','lp-tape']);
+ const card=page.locator('.lp-card').first();assert.equal(await card.evaluate(el=>el.classList.contains('seen')),false);
+ await card.scrollIntoViewIfNeeded();await page.locator('.lp-card.seen').first().waitFor();
+ const values=await page.getByLabel('Move money between stocks and bonds').evaluate(async input=>{
+  const cell=document.querySelector('#lab [data-k=end]'),shown=[cell.textContent];input.value='0';input.dispatchEvent(new Event('input',{bubbles:true}));shown.push(cell.textContent);
+  for(let i=0;i<40;i++){await new Promise(requestAnimationFrame);shown.push(cell.textContent);}return shown;
+ });
+ assert.equal(values.at(-1),values[1]);assert.ok(values.slice(2).some(v=>v!==values[0]&&v!==values.at(-1)),'the ending value rolls between old and new');
+ for(const link of ['.lp-hero .lp-actions .lp-gold','.lp-hero .lp-actions .lp-ghost','.lp-tool'])
+  assert.match(await page.locator(link).first().evaluate(el=>getComputedStyle(el).transitionProperty),/transform/,link+' eases its press');
+ await page.evaluate(()=>scrollTo(0,0));const cta=page.getByRole('link',{name:'Enter the lab →'}),box=await cta.boundingBox();
+ if(await page.evaluate(()=>matchMedia('(hover:hover) and (pointer:fine)').matches)){
+  await page.mouse.move(box.x+box.width-2,box.y+box.height-2);const pull=await cta.evaluate(el=>el.style.translate.split(' ').map(parseFloat));
+  assert.ok(Math.hypot(...pull)>1&&Math.hypot(...pull)<=6,'the pull stays within 6px: '+pull);
+  await page.mouse.move(5,300);assert.equal(await cta.evaluate(el=>el.style.translate),'');
+ }
+ await page.getByRole('button',{name:'Pause scene motion',exact:true}).click();
+ assert.equal(await page.locator('.lp-tool .lp-loop').evaluate(el=>getComputedStyle(el).animationName),'none','a paused page shows finished drawings');
+ await page.getByRole('button',{name:'Resume scene motion',exact:true}).click();
+ assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.effect.target.matches('.lp-card.seen *')).length),0,'Play does not redraw cards already seen');
+ assert.deepEqual(errors,[]);await context.close();
+});
+
 test('replay date navigation and scoped draft notes survive leaving the view',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));

@@ -6,7 +6,7 @@ import {deal,pick,submit,companies,profile} from '../web/characters.mjs';
 import {simulate} from '../web/simulation-worker.mjs';
 import coach,{validateBody} from '../api/coach.mjs';
 import me from '../api/me.mjs';
-import {study,views,mixFor} from '../web/home-lab.mjs';
+import {study,views,mixFor,between} from '../web/home-lab.mjs';
 import {readFileSync} from 'node:fs';
 
 test('hand calculations, initial loss drawdown, fees and constant ratios',()=>{
@@ -443,4 +443,12 @@ test('fictional story chapters reconcile savings, expenses, modeled changes and 
  assert.throws(()=>evaluateStory(maya,{...choices,event:{monthly:100,revision:'extend'}}));assert.throws(()=>evaluateStory(maya,{...choices,finish:{exposure:1.5}}));
  const body={mode:'story',character:profile('rowan'),consent:true,story_id:maya.id,choices,reflection:'The required saving amount is uncertain after the repair. I would revisit the goal.'};
  assert.equal(validateBody(body).input[0].role,'user');assert.match(validateBody(body).input[0].content,/3370\.76/);assert.throws(()=>validateBody({...body,consent:false}));assert.throws(()=>validateBody({...body,story_id:'unknown'}));assert.throws(()=>validateBody({...body,choices:{plan:choices.plan}}));assert.throws(()=>validateBody({...body,reflection:'short'}));
+});
+
+test('rolling stats keep their sign and format, and land exactly on the new value',()=>{
+ assert.equal(between('$9,000','$10,000',.5),'$9,500');
+ assert.equal(between('−4.3%','+1.7%',.5),'−1.3%');assert.equal(between('−4.3%','+1.7%',.9),'+1.1%');
+ assert.equal(between('−$100','−$300',.5),'−$200');
+ assert.equal(between('$9,571','$9,604',1),'$9,604');
+ assert.equal(between('2022-09-22','2022-12-14',.5),'2022-12-14');assert.equal(between('Not by year end','2022-12-14',.1),'2022-12-14');
 });

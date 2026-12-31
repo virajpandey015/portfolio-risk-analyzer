@@ -5,6 +5,12 @@ import {analyze,riskShares,episodes} from './engine.mjs';
 export const mixFor=stocks=>[stocks*2/3,stocks/3,90-stocks,10].map(v=>v/100);
 const money=v=>'$'+Math.round(v).toLocaleString('en-US'),signed=v=>(v<0?'−':'+')+money(Math.abs(v));
 const minus=v=>(v<0?'−':'')+Math.abs(v*100).toFixed(1)+'%',plus=v=>(v<0?'−':'+')+Math.abs(v*100).toFixed(1)+'%';
+// One frame of a stat rolling from text a to text b. Dates and other words switch straight to b.
+const num=t=>/^[−+]?\$?[\d,.]+%?$/.test(t)?Number(t.replace('−','-').replace(/[+$,%]/g,'')):NaN;
+export function between(a,b,e){
+ const v=num(a)+(num(b)-num(a))*e;if(e>=1||a===b||Number.isNaN(v))return b;
+ return (v<0?'−':/\+/.test(a+b)?'+':'')+(b.endsWith('%')?Math.abs(v).toFixed(1)+'%':money(Math.abs(v)));
+}
 export const mixLabel=stocks=>'Stocks '+stocks+'% · Bonds '+(90-stocks)+'% · Gold 10%';
 
 export function study(data,stocks){
@@ -52,29 +58,34 @@ export async function mount(root){
  const data=await fetch(new URL('./demo.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Demo unavailable.');return r.json();});
  const cache=new Map(),get=stocks=>{if(!cache.has(stocks))cache.set(stocks,study(data,stocks));return cache.get(stocks);};
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'),tabs=[...list.querySelectorAll('[role=tab]')],ind=list.querySelector('.tabind');
- let view='overview',shown=null,frame=0,svg=null;
+ let view='overview',shown=null,painted={},frame=0,svg=null;
  const k=key=>panel.querySelector('[data-k='+key+']');
  const paint=s=>{const p=points(s),[area,dd,ddh,ln]=['.area','.dd','.ddh','.line'].map(q=>svg.querySelector(q));
   ln.setAttribute('points',p);area.setAttribute('points','0,'+H+' '+p+' '+W+','+H);ddh.setAttribute('y1',s.ly.toFixed(1));ddh.setAttribute('y2',s.ly.toFixed(1));
   dd.setAttribute('x1',s.lx.toFixed(1));dd.setAttribute('x2',s.lx.toFixed(1));dd.setAttribute('y1',s.py.toFixed(1));dd.setAttribute('y2',s.ly.toFixed(1));};
+ const cells=()=>[...panel.querySelectorAll('[data-k]')],note=()=>{painted=Object.fromEntries(cells().map(n=>[n.dataset.k,n.textContent]));};
+ // The final numbers are already in the page; frames only roll them there from what was last on screen.
  // Glide from whatever is on screen now, so a new drag mid-motion redirects instead of restarting.
  const glide=target=>{
   cancelAnimationFrame(frame);
-  if(reduce.matches||!shown){shown=target;paint(target);return;}
-  const from=shown,start=performance.now(),mix=(a,b,e)=>a+(b-a)*e;
+  if(reduce.matches){if(target){shown=target;paint(target);}note();return;}
+  const from=shown,old=painted,ends=cells().map(n=>[n,n.textContent]),start=performance.now(),mix=(a,b,e)=>a+(b-a)*e;
   const step=now=>{const t=Math.max(0,Math.min(1,(now-start)/220)),e=1-(1-t)**3;
-   shown={xs:target.xs,ys:from.ys.map((v,i)=>mix(v,target.ys[i],e)),lx:mix(from.lx,target.lx,e),ly:mix(from.ly,target.ly,e),py:mix(from.py,target.py,e)};
-   paint(shown);if(t<1)frame=requestAnimationFrame(step);};
+   for(const [n,end] of ends)n.textContent=between(old[n.dataset.k],end,e);note();
+   if(target){shown={xs:target.xs,ys:from.ys.map((v,i)=>mix(v,target.ys[i],e)),lx:mix(from.lx,target.lx,e),ly:mix(from.ly,target.ly,e),py:mix(from.py,target.py,e)};
+   paint(shown);}if(t<1)frame=requestAnimationFrame(step);};
   frame=requestAnimationFrame(step);
  };
  const side=stocks=>{for(const [key,v] of [['stocks',stocks],['bonds',90-stocks],['gold',10]]){root.querySelector('[data-mix='+key+']').textContent=v+'%';root.querySelector('[data-bar='+key+']').style.width=v+'%';}};
  const render=()=>{cancelAnimationFrame(frame);const r=get(Number(input.value));panel.innerHTML=views[view](r);svg=view==='overview'?panel.querySelector('svg'):null;shown=svg?shape(r):null;};
  const place=instant=>{const b=tabs.find(t=>t.getAttribute('aria-selected')==='true');ind.style.transition=instant||reduce.matches?'none':'';ind.style.transform='translateX('+b.offsetLeft+'px) scaleX('+b.offsetWidth/100+')';};
- const pick=(tab,focus)=>{tabs.forEach(t=>{const on=t===tab;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});view=tab.dataset.view;panel.setAttribute('aria-labelledby',tab.id);render();place(false);if(focus)tab.focus();};
+ const pick=(tab,focus)=>{const step=tabs.indexOf(tab)-tabs.findIndex(t=>t.dataset.view===view);tabs.forEach(t=>{const on=t===tab;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});view=tab.dataset.view;panel.setAttribute('aria-labelledby',tab.id);render();note();place(false);if(focus)tab.focus();
+  // Later tabs arrive from the right, earlier ones from the left; mirrored in right-to-left pages.
+  if(step&&!reduce.matches)panel.animate({opacity:[0,1],transform:['translateX('+16*Math.sign(step)*(getComputedStyle(panel).direction==='rtl'?-1:1)+'px)','none']},{duration:180,easing:'cubic-bezier(.23,1,.32,1)'});};
  tabs.forEach((t,i)=>{t.onclick=()=>pick(t);t.onkeydown=e=>{const j={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[e.key];if(j===undefined)return;e.preventDefault();pick(tabs[(j+tabs.length)%tabs.length],true);};});
  const show=announce=>{
   const stocks=Number(input.value),r=get(stocks);
-  if(svg){k('end').textContent=r.end;k('drop').textContent=r.drop;glide(shape(r));k('growth').textContent=r.growth;k('growth').className=r.endValue<10000?'neg':'pos';k('low').textContent=r.low;svg.setAttribute('aria-label','Value of $10,000 over the sample year for '+mixLabel(stocks)+': ended at '+r.end+', worst drop '+r.drop);}else render();
+  if(svg){k('end').textContent=r.end;k('drop').textContent=r.drop;k('growth').textContent=r.growth;k('growth').className=r.endValue<10000?'neg':'pos';k('low').textContent=r.low;svg.setAttribute('aria-label','Value of $10,000 over the sample year for '+mixLabel(stocks)+': ended at '+r.end+', worst drop '+r.drop);glide(shape(r));}else{render();glide(null);}
   side(stocks);out.value='Stocks '+stocks+'%';input.setAttribute('aria-valuetext',mixLabel(stocks));
   if(announce)live.textContent=mixLabel(stocks)+'. Ended at '+r.end+'. Worst drop '+r.drop+'.';
  };
@@ -91,7 +102,7 @@ export async function mount(root){
  });
  panel.addEventListener('pointerleave',hide);
  input.oninput=()=>show(false);input.onchange=()=>show(true);
- svg=panel.querySelector('svg');shown=shape(get(Number(input.value)));
+ svg=panel.querySelector('svg');shown=shape(get(Number(input.value)));note();
  list.hidden=false;root.querySelector('.lab-control').hidden=false;place(true);
  addEventListener('resize',()=>place(true));document.fonts?.ready.then(()=>place(true));
 }
