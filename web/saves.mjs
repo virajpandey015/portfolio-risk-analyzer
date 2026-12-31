@@ -33,6 +33,14 @@ async function call(method,input,{timeout=20000}={}){
  if(reply.status===413)throw tooLarge();
  throw Object.assign(Error(result.error||'We can’t reach your saved work right now.'),{code:result.code||'offline'});
 }
+// Tells the owners' private report that something happened: the action's name and nothing else. A failure never matters to the page.
+function track(action){fetch('/api/events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner,action}),keepalive:true}).catch(()=>{});}
+const opened={};
+function trackSection(section){
+ // The database also allows one an hour, which covers refreshes and other tabs.
+ if(Date.now()-opened[section]<3600000)return;
+ opened[section]=Date.now();track('opened_'+section);
+}
 const packed=(name,content)=>({name,content,text:JSON.stringify([name,content])});
 // The three kinds of saved work: where each is open, what gets saved, and how a saved copy goes back on screen.
 // put() returns what the copy looks like once open, so opening alone never counts as a change.
@@ -107,6 +115,11 @@ function send(save){
   try{
    const reply=await (save.version?call('PATCH',{id:save.id,version:save.version,name:sent.name,content:sent.content}):
     call('POST',{id:save.id,kind:save.kind,story_id:save.story_id,name:sent.name,content:sent.content,prices:save.prices},{timeout:60000}));
+   if(!save.version){
+    if(save.kind==='game')track('saved_game');
+    // Editing the sample is not the person's own study.
+    if(save.kind==='study'&&save.id!==practiceId)track('created_study');
+   }
    Object.assign(save,{version:reply.version,text:sent.text,sent:null,waits:0});
   }catch(error){
    save.problem=error;
@@ -168,11 +181,12 @@ async function openLatest(name){
 export function start(user,name){
  view=name;
  if(!owner){
-  owner=user;Object.assign(keep,{study:studyChanged,story:storyChanged,game:saveGame});
+  owner=user;Object.assign(keep,{study:studyChanged,story:storyChanged,game:saveGame,track});
   bar=document.createElement('div');bar.id='save-bar';bar.innerHTML='<p class="save-state"></p><div class="notice" hidden><p role="status"></p><div class="inline-actions"></div></div>';$('#page').before(bar);
   addEventListener('online',()=>{for(const save of saves)if(waiting(save))retry(save);});
   document.addEventListener('visibilitychange',()=>{for(const save of saves)if(!waiting(save))send(save);else if(!document.hidden)retry(save);});
  }
+ trackSection(name==='game'?'understanding':name);
  return opening[name]??=openLatest(name).then(()=>{if(openProblem?.view===name)openProblem=null;},error=>{openProblem={view:name,error};});
 }
 const reload=()=>dispatchEvent(new Event('hashchange'));

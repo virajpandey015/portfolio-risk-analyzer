@@ -69,7 +69,7 @@ function chapter(root,context,story,attempt,signal){
   const form=$('#story-choice-form',box);
   function read(){const fd=new FormData(form),value={};if(fd.has('monthly'))value.monthly=fd.get('monthly')===''?'':Number(fd.get('monthly'));if(fd.has('exposure'))value.exposure=Number(fd.get('exposure'));if(fd.has('revision'))value.revision=fd.get('revision');return value;}
   form.oninput=()=>{attempt.draft=read();keep.story?.(story,attempt);};
-  form.onsubmit=event=>{event.preventDefault();try{const key=['plan','event','finish'][stage],choices={...attempt.choices,[key]:read()};evaluateStory(story,choices);attempt.choices=choices;attempt.draft={};keep.story?.(story,attempt);rerender(true);}catch(error){errorBox($('#story-choice-status',box),error);}};
+  form.onsubmit=event=>{event.preventDefault();try{const key=['plan','event','finish'][stage],choices={...attempt.choices,[key]:read()};evaluateStory(story,choices);attempt.choices=choices;attempt.draft={};keep.story?.(story,attempt);if(key==='finish')keep.track?.('finished_story');rerender(true);}catch(error){errorBox($('#story-choice-status',box),error);}};
   if(focus){const title=$('h2',box);title.tabIndex=-1;title.focus();}
  };
  rerender();return ()=>disposeFeedback();

@@ -10,8 +10,10 @@ export default async function handler(req,res){
  if(refused==='access_denied')return goTo('cancelled');
  if(!wanted||typeof code!=='string'){report('callback',{code:!wanted?'no_start_cookie':/^[a-z_]{1,60}$/.test(reason)?reason:'no_code'});return goTo('failed');}
  try{
-  const {error}=await (await supabase(req,res)).auth.exchangeCodeForSession(code);
+  const client=await supabase(req,res),{error}=await client.auth.exchangeCodeForSession(code);
   if(error)throw error;
+  // For the private usage report. A problem or a slow reply here never stops the sign-in.
+  try{const {error}=await client.from('events').insert({action:'signed_in'}).abortSignal(AbortSignal.timeout(2000));if(error)report('usage',error);}catch(error){report('usage',error);}
   return goTo();
  }catch(error){report('callback',error);return goTo('failed');}
 }

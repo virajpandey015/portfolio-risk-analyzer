@@ -1,4 +1,4 @@
--- Run in the Supabase SQL Editor after sign-in-schema.sql to prove the rules hold on that project.
+-- Run in the Supabase SQL Editor after sign-in-schema.sql and usage-rules.sql to prove the rules hold on that project.
 -- Makes two pretend customers, attacks their work, then removes them. Any failure undoes everything.
 begin;
 do $$
@@ -17,6 +17,8 @@ begin
   update public.saved_items set name = 'Old copy' where id = item and version = 1;
   get diagnostics n = row_count; if n <> 0 then raise exception 'FAILED: an old copy overwrote a newer one'; end if;
   insert into public.events (action) values ('created_study');
+  insert into public.events (action) values ('opened_story');
+  insert into public.events (action) values ('opened_story');
   passed := passed + 3;
 
   -- Customer B tries to see, change and delete it.
@@ -52,12 +54,13 @@ begin
   -- Back to the project owner: the report counts A, and deleting the accounts removes every row.
   perform set_config('role', 'none', true);
   if (select actions ->> 'created_study' from reporting.customers where id = a) is distinct from '1' then raise exception 'FAILED: the customer report is wrong'; end if;
+  if (select actions ->> 'opened_story' from reporting.customers where id = a) is distinct from '1' then raise exception 'FAILED: opening a section twice was counted twice. Run usage-rules.sql first'; end if;
   delete from auth.users where id in (a, b);
   if exists (select 1 from public.saved_items where owner in (a, b)) or exists (select 1 from public.events where owner in (a, b)) then
     raise exception 'FAILED: deleting an account left rows behind'; end if;
   if exists (select 1 from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'p') and not relrowsecurity) then
     raise exception 'FAILED: a public table is not locked'; end if;
-  passed := passed + 3;
+  passed := passed + 4;
   perform set_config('portfolio.check', 'ALL ' || passed || ' CHECKS PASSED', false);
 end $$;
 commit;

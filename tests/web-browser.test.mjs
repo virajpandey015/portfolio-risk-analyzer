@@ -11,6 +11,7 @@ const root=resolve('dist');
 before(async()=>{
  server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/api/me'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});return res.end(JSON.stringify({accounts:true,ai:true,user:{id:'test-customer',name:'Test Customer',email:'customer@example.com'}}));}
+  if(url.pathname==='/api/events'){res.writeHead(204);return res.end();}
   // Saves work but nothing is kept, so one test never sees another's studies.
   if(url.pathname==='/api/items'){let body='';for await(const part of req)body+=part;const sent=body?JSON.parse(body):{};res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(req.method==='GET'?{items:[]}:{version:(sent.version||0)+1,updated_at:new Date().toISOString()}));}
   const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+'/'))throw Error('Not found');const body=await readFile(path),type={'.html':'text/html','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png','.py':'text/plain'}[extname(path)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(body);}catch(e){res.writeHead(404);res.end('Not found');}});
@@ -1457,9 +1458,23 @@ test('a game round is saved only on a click, keeps its first deadline and can be
  await page.goto(base+'/#/understanding/game');await page.getByText('Pick three face-down cards · 0/3',{exact:false}).waitFor();
  assert.deepEqual(errors,[]);await context.close();
 });
+test('only the eight agreed actions are reported, without any details, and a failure changes nothing',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],sent=[],store=savedStudies();page.on('pageerror',e=>{if(!cancelled.test(e.message))errors.push(e.message);});await store.use(context);
+ await context.route('**/api/events',route=>{sent.push(route.request().postDataJSON());return sent.length%2?route.abort():route.fulfill({status:503,json:{}});});
+ const actions=()=>sent.map(item=>item.action);
+ await page.goto(base+'/#/understanding/data');await page.getByLabel('Research notes').fill('Sample');await settled(page);assert.deepEqual(actions(),['opened_understanding'],'the sample is not a new study');
+ await uploadPrices(page,'secret-name.csv');await writeNotes(page,'Private words');await settled(page);await page.getByLabel('Research notes').fill('More');await settled(page);
+ let file=page.waitForEvent('download');await page.locator('#save-report').click();await file;file=page.waitForEvent('download');await page.locator('#save-prices').click();await file;
+ await mainSection(page,'story');await page.locator('[data-story=tuition]').click();await page.getByRole('button',{name:'Continue to next chapter'}).click();await page.getByRole('button',{name:'Continue to next chapter'}).click();await page.getByRole('button',{name:'Reveal the outcome'}).click();await page.getByRole('heading',{name:'How the story ended'}).waitFor();
+ await notebookLink(page,'Portfolio game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();const save=page.getByRole('button',{name:'Save draft',exact:true}),time=page.getByText('Saved at',{exact:false});await save.click();await time.waitFor();await page.getByLabel('Your investment game plan').fill('Changed');await save.click();await time.waitFor();
+ assert.deepEqual(actions(),['opened_understanding','opened_portfolio','created_study','downloaded_report','opened_story','finished_story','saved_game']);
+ for(const item of sent)assert.deepEqual(item,{owner:'test-customer',action:item.action},'nothing but the action is sent');
+ assert.deepEqual(errors,[]);await context.close();
+});
 test('without accounts nothing about saving appears or runs',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),store=savedStudies();await store.use(context);await page.route('**/api/me',route=>route.fulfill({json:{accounts:false,ai:false,user:null}}));
- await uploadPrices(page);await writeNotes(page,'Only here');await page.waitForTimeout(2300);assert.equal(store.calls.length,0);assert.equal(await page.locator('#save-bar').count(),0);assert.equal(await page.locator('#saved-link').isVisible(),false);
+ let usage=0;await page.route('**/api/events',route=>{usage++;return route.abort();});
+ await uploadPrices(page);await writeNotes(page,'Only here');await page.waitForTimeout(2300);assert.equal(store.calls.length,0);assert.equal(usage,0);assert.equal(await page.locator('#save-bar').count(),0);assert.equal(await page.locator('#saved-link').isVisible(),false);
  await context.close();
 });
 test('stock research and paper trading share the selected ticker, show quote recency and reconcile live marks',async()=>{

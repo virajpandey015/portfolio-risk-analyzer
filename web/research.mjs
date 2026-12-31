@@ -1,4 +1,4 @@
-import {state,defaults,activeSection,sectionState,studyChanged} from './state.mjs';
+import {state,defaults,activeSection,sectionState,studyChanged,keep} from './state.mjs';
 import {maxAssets,currencies,sum,mean,normalize,analyze,path,metrics,episodes,pathPeriod,rolling,monthly,riskShares,csv,priceCSV,validatePrices,alignPriceSeries,transfer} from './engine.mjs';
 import {$,esc,pct,num,money,table,metric,chart,download,errorBox} from './ui.mjs';
 import {analysisFor,restoreWorkspace,workspace,comparisonFor,maxWorkspaceBytes,latestRiskFor,appliedRiskFor} from './workspaces.mjs';
@@ -638,9 +638,9 @@ function dataView(a,root){
  $('#save-workspace',root).onclick=()=>{update();download('research_workspace.json',workspaceText(s));};
  $('#save-prices',root).onclick=()=>download('adjusted_prices.csv',prices(),'text/csv');
  $('#save-results',root).onclick=()=>download('analysis.json',JSON.stringify(result(),null,2));
- $('#save-report',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();download('report.html',await report(),'text/html');});
+ $('#save-report',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();download('report.html',await report(),'text/html');keep.track?.('downloaded_report');});
  $('#data-evidence',root).onclick=downloadEvidence;
- $('#save-pack',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();const savedWorkspace=workspaceText(s),savedResult=JSON.stringify(result(),null,2),savedPrices=prices(),savedEvidence=JSON.stringify(findingsFor(s),null,2),savedReport=report();const [{zip},htmlReport]=await Promise.all([import('./archive.mjs'),savedReport]),pack=zip({'research_workspace.json':savedWorkspace,'analysis.json':savedResult,'adjusted_prices.csv':savedPrices,'daily_results.csv':csv(['Date','Value','Drawdown','Daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,a.path.drawdown[i],i?a.path.returns[i-1]:0])),'report.html':htmlReport,'evidence_notebook.json':savedEvidence});download('portfolio_research.zip',pack,'application/zip');});
+ $('#save-pack',root).onclick=e=>exportWith(e.currentTarget,async()=>{update();const savedWorkspace=workspaceText(s),savedResult=JSON.stringify(result(),null,2),savedPrices=prices(),savedEvidence=JSON.stringify(findingsFor(s),null,2),savedReport=report();const [{zip},htmlReport]=await Promise.all([import('./archive.mjs'),savedReport]),pack=zip({'research_workspace.json':savedWorkspace,'analysis.json':savedResult,'adjusted_prices.csv':savedPrices,'daily_results.csv':csv(['Date','Value','Drawdown','Daily return'],a.data.dates.map((d,i)=>[d,a.path.wealth[i]*s.capital,a.path.drawdown[i],i?a.path.returns[i-1]:0])),'report.html':htmlReport,'evidence_notebook.json':savedEvidence});download('portfolio_research.zip',pack,'application/zip');keep.track?.('downloaded_report');});
 
 }
 let activeCleanup=()=>{},renderVersion=0,routeSignal=null;

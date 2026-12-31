@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import items from '../api/items.mjs';
+import events from '../api/events.mjs';
 import {answer,openDatabase,runAs} from './accounts-database.mjs';
 // The real endpoint, login library, tables and rules. Only Supabase's own web servers are stood in for.
 const A=randomUUID(),B=randomUUID(),site='https://portfolio.test',print=console.error;
@@ -15,7 +16,8 @@ before(async()=>{
  await db.query("insert into auth.users(id,email) values($1,'a@example.com'),($2,'b@example.com')",[A,B]);
  supabase=await listen(async(req,res)=>{
   const body=await read(req),send=(code,value)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
-  const user=JSON.parse(Buffer.from(req.headers.authorization.split('.')[1],'base64url')).sub;
+  // Without a login the library sends only the public key, which carries no customer.
+  const login=req.headers.authorization?.split('.')[1],user=login?JSON.parse(Buffer.from(login,'base64url')).sub:null;
   if(req.url.startsWith('/auth/'))return down==='auth'?send(503,{msg:'Down'}):send(200,{id:user,email:'a@example.com'});
   if(down==='data')return send(503,{message:'Down'});
   const [code,value]=await answer(db,user,req,body);
@@ -25,7 +27,7 @@ before(async()=>{
  app=await listen(async(req,res)=>{
   const body=await read(req);req.query=Object.fromEntries(new URL(req.url,site).searchParams);req.body=body;req.headers.host='portfolio.test';
   res.status=code=>{res.statusCode=code;return res;};res.json=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));return res;};
-  await items(req,res);
+  await (req.url==='/api/events'?events:items)(req,res);
  });
  base='http://127.0.0.1:'+app.address().port;
 });
@@ -106,4 +108,16 @@ test('limits give a reason, and an outage is not mistaken for one',async()=>{
  const full=await call(A,'POST',study());assert.deepEqual([full.status,full.code],[422,'item_limit']);assert.match(full.error,/20 saved studies/);
  for(down of ['auth','data'])for(const method of ['GET','POST'])assert.equal((await call(A,method,method==='GET'?{}:study())).status,503,down);
  assert.match(log,/accounts items:/);assert.ok(!/private|@/.test(log),'the log never holds anyone’s work or email');
+});
+test('a listed action is recorded for the signed-in customer only, and problems stay quiet',async()=>{
+ const send=async(user,body,{origin=site,method='POST'}={})=>{
+  const session={access_token:token(user),refresh_token:'r',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:{id:user}};
+  const headers={cookie:user?'sb-127-auth-token=base64-'+Buffer.from(JSON.stringify(session)).toString('base64url'):''};if(origin)headers.origin=origin;
+  return (await fetch(base+'/api/events',{method,headers,body:method==='GET'?undefined:JSON.stringify(body)})).status;
+ };
+ const stored=async()=>(await db.query('select owner,action from events order by id')).rows;
+ assert.equal(await send(A,{owner:A,action:'created_study',ticker:'AAPL'}),204);assert.deepEqual(await stored(),[{owner:A,action:'created_study'}]);
+ for(const [user,body,options,status] of [[A,{owner:A,action:'signed_in'},{},400],[A,{owner:A,action:'bought AAPL'},{},400],[A,{action:'saved_game'},{},400],[A,{owner:A,action:'saved_game'},{origin:'https://evil.test'},403],[A,{owner:A,action:'saved_game'},{origin:null},403],[A,{},{method:'GET'},405],[B,{owner:A,action:'saved_game'},{},503],[null,{owner:A,action:'saved_game'},{},503]])assert.equal(await send(user,body,options),status,JSON.stringify(body));
+ down='data';assert.equal(await send(A,{owner:A,action:'saved_game'}),503);process.env.ACCOUNTS_ON='false';assert.equal(await send(A,{owner:A,action:'saved_game'}),404);
+ assert.equal((await stored()).length,1);assert.ok(!log.includes(A)&&!log.includes('@'),'the log never says who');
 });

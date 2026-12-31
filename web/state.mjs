@@ -6,7 +6,7 @@ export let activeSection='understanding';
 export let state=sections.understanding;
 export function sectionState(section){return sections[section];}
 export function selectSection(section){activeSection=section;state=sections[section];}
-// saves.mjs adds study, story and game here once someone is signed in. Without an account it stays empty.
+// saves.mjs adds study, story, game and track here once someone is signed in. Without an account it stays empty.
 export const keep={};
 export const studyChanged=(section=state)=>keep.study?.(section);
 export const defaults={ppy:252,policy:'Buy and hold',fee:0,rf:.04,confidence:.95};

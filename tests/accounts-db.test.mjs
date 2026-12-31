@@ -1,6 +1,7 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {openDatabase,runAs} from './accounts-database.mjs';
 const A=randomUUID(),B=randomUUID();let db;
 before(async()=>{
@@ -104,6 +105,21 @@ test('the customer report is private and has one correct row each',async()=>{
  const {rows}=await db.query('select * from reporting.customers order by email');assert.equal(rows.length,2);
  assert.equal(rows[0].name,'Customer A');assert.equal(rows[0].actions.signed_in,2);assert.equal(rows[0].actions.saved_game,1);assert.ok(rows[0].last_visit);
  assert.equal(rows[1].name,'Customer B');assert.deepEqual(rows[1].actions,{});assert.equal(rows[1].last_visit,null);
+});
+test('opening a section counts once an hour, and actions are deleted after 12 months',async()=>{
+ const record=(user,action,owner=user)=>as(user,'insert into events(owner,action) values($1,$2)',[owner,action]),total=async(user,action)=>(await db.query('select count(*)::int n from events where owner=$1 and action=$2',[user,action])).rows[0].n;
+ await db.query('delete from events');
+ for(let i=0;i<3;i++){await record(A,'opened_story');await record(A,'created_study');}
+ assert.deepEqual([await total(A,'opened_story'),await total(A,'created_study')],[1,3]);
+ await record(B,'opened_story');await record(A,'opened_portfolio');assert.equal(await total(B,'opened_story'),1);
+ // Trying to record for someone else fails the same way whether or not they were just here.
+ await assert.rejects(record(B,'opened_portfolio',A),denied);
+ await db.query("update events set at=now()-interval '61 minutes' where action='opened_story'");await record(A,'opened_story');assert.equal(await total(A,'opened_story'),2);
+ await db.query("update events set at=now()-interval '13 months' where action='created_study'");await record(B,'saved_game');assert.equal(await total(A,'created_study'),0);assert.equal(await total(A,'opened_story'),2);
+});
+test('the check file for a real project passes, and the usage rules can be run twice',async()=>{
+ await db.exec(await readFile('database/usage-rules.sql','utf8'));
+ const results=await db.exec(await readFile('database/sign-in-schema-check.sql','utf8'));assert.match(results.at(-1).rows[0].result,/^ALL \d+ CHECKS PASSED$/);console.log(results.at(-1).rows[0].result);
 });
 test('every public table is locked by default and exposes no functions',async()=>{
  const open=await db.query("select relname from pg_class where relnamespace='public'::regnamespace and relkind in ('r','p') and not relrowsecurity");assert.deepEqual(open.rows,[]);
