@@ -1,5 +1,7 @@
 // Shared by the account endpoints. The underscore keeps Vercel from serving this file at a web address.
 export const accountsOn=()=>process.env.ACCOUNTS_ON==='true';
+// Every answer costs the owner money, so the AI is only for people who signed in.
+export const aiOn=()=>accountsOn()&&Boolean(process.env.OPENAI_API_KEY);
 export function cookies(req){
  return (req.headers.cookie||'').split(/;\s*/).filter(Boolean).map(pair=>{const at=pair.indexOf('=');return {name:pair.slice(0,at),value:pair.slice(at+1)};});
 }

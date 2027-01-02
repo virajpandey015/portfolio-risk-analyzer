@@ -1253,6 +1253,16 @@ test('direct market price imports require a matching quote currency',async()=>{
  assert.match(await page.locator('.risk-intro').innerText(),/£10,000/);assert.deepEqual(errors,[]);await context.close();
 });
 
+test('prices that cannot load get a plain message, and a saved rate reopens without stray decimals',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();let reply=route=>route.abort();await page.route('**/api/prices?*',route=>reply(route));
+ await page.goto(base+'/#/import');await openDetails(page,'#advanced-import');const load=page.getByRole('button',{name:'Load historical prices'}),status=page.locator('#market-status');
+ await load.click();await status.getByText('The price provider could not be reached. Check your connection and try again.').waitFor();
+ reply=route=>route.fulfill({status:504,contentType:'text/html',body:'<h1>Timeout</h1>'});await load.click();await status.getByText('Fetching').waitFor({state:'hidden'});assert.match(await status.innerText(),/^The price provider could not be reached/);
+ await page.goto(base+'/#/understanding/overview');await openSidebar(page);await openDetails(page,'#study-settings');const rate=page.locator('#study-form [name=rf]');
+ await rate.evaluate(el=>{el.closest('details').open=true;});await rate.fill('3.5');await page.getByRole('button',{name:'Apply study changes'}).click();await page.locator('#study-draft-status').getByText('All study changes applied.').waitFor();
+ assert.equal(await rate.inputValue(),'3.5');await context.close();
+});
+
 test('opening separate price files cancels an older market request before it can replace the study',async()=>{
  const context=await browser.newContext(),page=await context.newPage();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
@@ -1709,6 +1719,9 @@ test('leaving asks first only when work would be lost, and never on sign-out',as
  store.fail='network';await notes.fill('Three');await saveProblem(page).waitFor();await page.reload();await notes.waitFor();assert.deepEqual(asked,['beforeunload'],'a failed save asks');
  store.fail=null;await page.goto(base+'/#/understanding/game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();await page.getByLabel('Your investment game plan').fill('My plan');
  await page.reload();await page.getByRole('button',{name:'Pick the remaining cards randomly'}).waitFor();assert.equal(count(),2,'an unsaved round asks');
+ await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();await page.getByLabel('Your investment game plan').fill('My plan has goals, evidence, shared risks and a reason to revise it.');await page.getByRole('button',{name:'Lock plan for review'}).click();await page.getByRole('button',{name:'Save this round'}).click();await page.getByText('Saved at',{exact:false}).waitFor();
+ await page.goto(base+'/#/portfolio/saved');await page.reload();await page.getByRole('button',{name:/^Open Round/}).click();await page.getByText('Plan locked',{exact:false}).waitFor();await page.locator('#practice-results table').waitFor();await page.reload();await page.getByText('Pick three',{exact:false}).or(page.getByText('Plan locked',{exact:false})).first().waitFor();assert.equal(count(),2,'a saved round that was only opened never asks');
+ await page.goto(base+'/#/understanding/game');const deal=page.getByRole('button',{name:'Deal a new round'});if(await deal.isVisible())await deal.click();
  await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();const other=await context.newPage();await other.goto(base+'/#/understanding/data');await openSidebar(other);await other.getByRole('button',{name:'Sign out',exact:true}).click();
  for(const tab of [page,other])await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(count(),2,'signing out never asks');
  await context.close();

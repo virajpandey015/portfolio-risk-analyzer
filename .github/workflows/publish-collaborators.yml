@@ -48,7 +48,7 @@ jobs:
           python -m pytest -q
           python web/build.py
           node --test tests/web-core.test.mjs
-          npm install --no-save --package-lock=false @playwright/test
+          npm install --no-save --package-lock=false @playwright/test@1.66.1
           node --test tests/accounts-db.test.mjs tests/accounts-api.test.mjs tests/accounts-items.test.mjs
           npx playwright install --with-deps chromium
           node --test --test-timeout=60000 tests/web-browser.test.mjs

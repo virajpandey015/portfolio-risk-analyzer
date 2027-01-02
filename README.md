@@ -198,7 +198,7 @@ Use the sidebar's **Desk mode** to open **AI studio** or **Portfolio game**, eve
 
 In the game, reveal three of ten randomly dealt company cards, allocate an imaginary $10,000 including optional cash, and write a plan against a 15-minute countdown. Lock the plan, then ask the selected AI character for strengths, gaps, and a revision task. Overtime is labeled practice. There are no trades, quotes, predicted performance scores, or automatic winners.
 
-Live answers require an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Chats and customizations are session-only. Drafts and rounds are too, unless accounts are on and you save them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.
+Live answers require signing in, an owner-managed OpenAI API connection and explicit user consent before messages or submitted plans are sent. Disconnected features say so clearly. Chats and customizations are session-only. Drafts and rounds are too, unless accounts are on and you save them. See [AI_SETUP.md](AI_SETUP.md) for setup, privacy, quotas, timer rules, and verification limits.
 
 
 ## Shared live website and collaborator updates

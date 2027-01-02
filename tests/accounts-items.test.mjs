@@ -118,7 +118,8 @@ test('a listed action is recorded for the signed-in customer only, and problems 
  };
  const stored=async()=>(await db.query('select owner,action from events order by id')).rows;
  assert.equal(await send(A,{owner:A,action:'created_study',ticker:'AAPL'}),204);assert.deepEqual(await stored(),[{owner:A,action:'created_study'}]);
- for(const [user,body,options,status] of [[A,{owner:A,action:'signed_in'},{},400],[A,{owner:A,action:'bought AAPL'},{},400],[A,{action:'saved_game'},{},400],[A,{owner:A,action:'saved_game'},{origin:'https://evil.test'},403],[A,{owner:A,action:'saved_game'},{origin:null},403],[A,{},{method:'GET'},405],[B,{owner:A,action:'saved_game'},{},503],[null,{owner:A,action:'saved_game'},{},503]])assert.equal(await send(user,body,options),status,JSON.stringify(body));
+ for(const [user,body,options,status] of [[A,{owner:A,action:'signed_in'},{},400],[A,{owner:A,action:'bought AAPL'},{},400],[A,{action:'saved_game'},{},400],[A,{owner:A,action:'saved_game'},{origin:'https://evil.test'},403],[A,{owner:A,action:'saved_game'},{origin:null},403],[A,{},{method:'GET'},405],[B,{owner:A,action:'saved_game'},{},403],[null,{owner:A,action:'saved_game'},{},403]])assert.equal(await send(user,body,options),status,JSON.stringify(body));
+ assert.equal(log,'','someone else or nobody signed in is not an outage');
  down='data';assert.equal(await send(A,{owner:A,action:'saved_game'}),503);process.env.ACCOUNTS_ON='false';assert.equal(await send(A,{owner:A,action:'saved_game'}),404);
  assert.equal((await stored()).length,1);assert.ok(!log.includes(A)&&!log.includes('@'),'the log never says who');
 });

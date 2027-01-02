@@ -6,10 +6,12 @@ import start from '../api/auth-start.mjs';
 import callback from '../api/auth-callback.mjs';
 import email from '../api/auth-email.mjs';
 import account from '../api/account.mjs';
+import coach from '../api/coach.mjs';
+import {profile} from '../web/characters.mjs';
 
 // A pretend Supabase that keeps one customer, and a real local server that runs our endpoints the way Vercel does.
 const site='https://portfolio.test',customer={id:'customer-a',email:'a@example.com',user_metadata:{full_name:'Customer A'}};
-const routes={me,'auth-start':start,'auth-callback':callback,'auth-email':email,account};
+const routes={me,'auth-start':start,'auth-callback':callback,'auth-email':email,account,coach};
 let supabase,app,base,calls,down,status,reason,saved,log,slow;const print=console.error;
 const token=expires=>['{"alg":"HS256","typ":"JWT"}',JSON.stringify({sub:customer.id,exp:expires}),'signature'].map(part=>Buffer.from(part).toString('base64url')).join('.');
 const session=(life=3600)=>{const expires=Math.floor(Date.now()/1000)+life;return {access_token:token(expires),refresh_token:'refresh',token_type:'bearer',expires_in:life,expires_at:expires,user:customer};};
@@ -60,7 +62,7 @@ async function signIn(){const b=browser();await post(b,'auth-start',adult);await
 
 test('with accounts off, sign-in is closed and nobody is asked for one',async()=>{
  process.env.ACCOUNTS_ON='false';const b=browser();
- assert.deepEqual((await b.send('/api/me')).body,{accounts:false,ai:Boolean(process.env.OPENAI_API_KEY),user:null});
+ assert.deepEqual((await b.send('/api/me')).body,{accounts:false,ai:false,user:null});
  for(const path of ['auth-start','account'])assert.equal((await post(b,path,adult)).status,404);
  assert.equal((await b.send('/api/auth-callback?code=good')).status,404);assert.deepEqual(calls,[]);assert.deepEqual(b.set,[]);
 });
@@ -166,4 +168,18 @@ test('a refused email sign-in explains itself, signs nobody in and logs no one',
  }
  down=422;status='user';reason='same_password';assert.equal((await post(browser(),'auth-email',finish)).status,200,'keeping the old password is fine');
  assert.match(log,/accounts email code: 500/);assert.ok(!/@|battery|12345678/.test(log));
+});
+
+test('only someone signed in reaches the AI, one question at a time, and its key never leaks',async t=>{
+ const key=process.env.OPENAI_API_KEY,real=globalThis.fetch,asked=[],question={mode:'chat',character:profile('rowan'),consent:true,question:'Explain risk.'};
+ t.after(()=>{if(key===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=key;});
+ process.env.OPENAI_API_KEY='test-private-token';const a=await signIn();
+ t.mock.method(globalThis,'fetch',async(url,options)=>{if(!String(url).startsWith('https://api.openai.com'))return real(url,options);asked.push(options);throw Error('test-private-token raw error');});
+ assert.equal((await post(browser(),'coach',question)).status,401);
+ assert.equal((await post(a,'coach',question,{origin:null})).status,403);
+ down=500;status='user';assert.equal((await post(a,'coach',question)).status,503);down=0;
+ assert.equal(asked.length,0);assert.deepEqual((await a.send('/api/coach')).body,{enabled:true});
+ const reply=await post(a,'coach',question);assert.equal(reply.status,502);assert.equal(asked.length,1);assert.doesNotMatch(JSON.stringify(reply.body)+log,/test-private-token/);
+ assert.equal((await post(a,'coach',question)).status,429);assert.equal(asked.length,1,'the limit follows the account');
+ process.env.ACCOUNTS_ON='false';assert.deepEqual((await a.send('/api/coach')).body,{enabled:false});assert.equal((await post(a,'coach',question)).status,503);
 });

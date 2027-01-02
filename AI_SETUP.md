@@ -2,7 +2,7 @@
 
 # AI studio and card challenge
 
-AI features stay hidden on the website until `OPENAI_API_KEY` is set. Before setting it, add OpenAI to `web/privacy.html`. The AI studio and Portfolio game are separate Desk mode choices in the sidebar. They do not replace the research engine. Work is on codex-deployments; the public deployment still uses main until a separately authorized merge or hosting change.
+AI features stay hidden on the website until accounts are on and `OPENAI_API_KEY` is set, because only signed-in people can use the AI. Before setting it, add OpenAI to `web/privacy.html` and set a spending limit in the OpenAI project. The AI studio and Portfolio game are separate Desk mode choices in the sidebar. They do not replace the research engine. Work is on codex-deployments; the public deployment still uses main until a separately authorized merge or hosting change.
 
 ## Connect live answers
 
@@ -41,7 +41,7 @@ Submission locks the companies, allocations, plan, elapsed time and on-time stat
 
 Requests go only to https://api.openai.com/v1/responses, server-side, with store=false, no tools, and a 1,800-token output cap. Context and message sizes are bounded; only the last twelve chat messages are sent. Provider errors are sanitized and credentials are never returned to widgets or included in downloads.
 
-In-memory limits are 20 requests per browser session/hour, 100 per server process/hour, two concurrent requests, and a three-second per-session cooldown. Failed requests count. These limits reset on restart, do not span multiple replicas, and can be bypassed by new sessions up to the shared process limit; they are not persistent identity or a billing guarantee. Configure and monitor the provider project's spending controls before a public launch.
+On the website, in-memory limits are 20 requests per signed-in person/hour (the older Python app counts per browser session), 100 per server process/hour, two concurrent requests, and a three-second per-session cooldown. Failed requests count. These limits reset on restart, do not span multiple replicas, and can be bypassed by new sessions up to the shared process limit; they are not persistent identity or a billing guarantee. Configure and monitor the provider project's spending controls before a public launch.
 
 Disabling provider response storage does not promise zero retention; [provider data controls](https://platform.openai.com/docs/guides/your-data) still apply. Avoid including personal identifiers in messages and plans. User and provider text are treated as untrusted; context is a user-level data message, raw HTML is not rendered, and inline Markdown images are removed from model output.
 
