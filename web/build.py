@@ -96,7 +96,6 @@ def build():
     modules = sorted(ROOT.glob("*.py"))
     for module in modules:
         shutil.copy2(module,notebooks/module.name)
-    shutil.copy2(WEB / "classic-data.py",notebooks/"data.py")
     shutil.copytree(ROOT/"static",OUT/"app/static")
     config = tomllib.loads((ROOT/".streamlit/config.toml").read_text())
     (OUT/"notebook.json").write_text(json.dumps({"modules":[p.name for p in modules],

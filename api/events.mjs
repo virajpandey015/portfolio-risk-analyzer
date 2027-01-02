@@ -13,6 +13,7 @@ export default async function handler(req,res){
  try{
   // The database refuses a record for anyone but the signed-in customer, so no separate check is needed.
   const {error}=await (await supabase(req,res)).from('events').insert({owner,action});
+  if(error?.code==='42501')return res.status(403).json({error:'You are signed out, or signed in as someone else.'});
   if(error)throw error;
   return res.status(204).end();
  }catch(error){return unreachable(res,'events',error);}

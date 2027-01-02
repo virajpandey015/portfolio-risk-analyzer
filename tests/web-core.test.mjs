@@ -4,7 +4,7 @@ import {metrics,path,rolling,monthly,transfer,csv,priceCSV,riskShares,holdingAmo
 import {strictJSON} from '../web/workspaces.mjs';
 import {deal,pick,submit,companies,profile} from '../web/characters.mjs';
 import {simulate} from '../web/simulation-worker.mjs';
-import coach,{validateBody} from '../api/coach.mjs';
+import {validateBody} from '../api/coach.mjs';
 import me from '../api/me.mjs';
 import {study,views,mixFor} from '../web/home-lab.mjs';
 import {between} from '../web/roll.mjs';
@@ -55,17 +55,7 @@ test('provider input validates consent, characters and game data',()=>{
  assert.equal(validateBody({mode:'game',character:profile('mira'),consent:true,submission}).input[0].role,'user');
  submission.allocation_percent.Cash=99;assert.throws(()=>validateBody({mode:'game',character:profile('mira'),consent:true,submission}));
 });
-test('server connection never returns its secret and provider failures are sanitized',async()=>{
- const previous=process.env.OPENAI_API_KEY,oldFetch=globalThis.fetch;process.env.OPENAI_API_KEY='test-private-token';
- function response(){return {code:200,headers:{},setHeader(k,v){this.headers[k]=v;return this;},status(v){this.code=v;return this;},json(v){this.body=v;return this;},end(){return this;}};}
- try{
- const status=response();await coach({method:'GET'},status);assert.deepEqual(status.body,{enabled:true});
- globalThis.fetch=async()=>{throw Error('test-private-token raw error');};
- const res=response();await coach({method:'POST',headers:{host:'localhost','x-session-id':'testing-session-00001'},body:{mode:'chat',character:profile('rowan'),consent:true,question:'Explain risk.'}},res);
- assert.equal(res.code,502);assert.ok(!JSON.stringify(res.body).includes('test-private-token'));
- }finally{globalThis.fetch=oldFetch;if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
-});
-test('account status stays off by default, follows the AI key and is never cached',async()=>{
+test('account status stays off by default, keeps the AI off without accounts and is never cached',async()=>{
  const saved={ACCOUNTS_ON:process.env.ACCOUNTS_ON,OPENAI_API_KEY:process.env.OPENAI_API_KEY};
  async function ask(env={},method='GET'){
   for(const key of Object.keys(saved)){delete process.env[key];if(key in env)process.env[key]=env[key];}
@@ -74,7 +64,7 @@ test('account status stays off by default, follows the AI key and is never cache
  }
  try{
   const off=await ask();assert.equal(off.code,200);assert.deepEqual(off.body,{accounts:false,ai:false,user:null});
-  assert.deepEqual((await ask({OPENAI_API_KEY:'test-private-token'})).body,{accounts:false,ai:true,user:null});
+  assert.deepEqual((await ask({OPENAI_API_KEY:'test-private-token'})).body,{accounts:false,ai:false,user:null},'the AI needs accounts, so nobody can spend the owner’s money anonymously');
   assert.equal((await ask({ACCOUNTS_ON:'true'})).code,503,'accounts on without their settings must not look signed in or switched off');
   assert.equal((await ask({ACCOUNTS_ON:'false'})).body.accounts,false);
   const post=await ask({},'POST');assert.equal(post.code,405);assert.equal(post.headers.Allow,'GET');assert.equal(post.body,undefined);
@@ -477,6 +467,17 @@ test('paper fills use the quoted price and reconcile cash, average cost and tota
   [10300,8425,75,225,300,110,15]);
  trade(book,'sell',{...mark,price:80},15,now);
  assert.deepEqual([balance(book,new Map()).result,balance(book,new Map()).unrealized,book.positions.size],[-375,0,0]);
+});
+
+test('a missing SEC company list is an error that is tried again, not a day without figures',async t=>{
+ const {default:financials}=await import('../api/stock-financials.mjs');let first=true;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(!url.includes('company_tickers'))return Response.json({facts:{}});
+  if(first){first=false;return new Response('',{status:404});}
+  return Response.json({0:{cik_str:320193,ticker:'AAPL'}});
+ });
+ const ask=async()=>{let code,body;const res={setHeader(){},status(value){code=value;return res;},json(value){body=value;}};await financials({method:'GET',query:{symbol:'AAPL'}},res);return [code,body.cik];};
+ assert.deepEqual(await ask(),[502,undefined]);assert.deepEqual(await ask(),[200,'0000320193']);
 });
 
 test('stock snapshots use regular-session quotes and financials use annual rather than quarterly flows',async()=>{

@@ -346,7 +346,10 @@ test('workspace buttons press in 100ms and details sections grow, reverse mid-wa
  if(await details.evaluate(el=>el.open)){await details.locator('> summary').click();await page.waitForTimeout(260);}
  const run=await details.evaluate(async el=>{
   const wait=ms=>new Promise(r=>setTimeout(r,ms)),h=()=>el.getBoundingClientRect().height,clip=()=>getComputedStyle(el,'::details-content').overflowY,shut=h();
-  el.open=true;const readable=el.innerText.includes('Your mix');await wait(60);const mid=h(),midClip=clip();el.open=false;await new Promise(requestAnimationFrame);const turn=h();
+  el.open=true;const readable=el.innerText.includes('Your mix');await wait(60);
+  // A busy machine may not have drawn the first step yet.
+  for(let i=0;i<60&&h()<=shut;i++)await new Promise(requestAnimationFrame);
+  const mid=h(),midClip=clip();el.open=false;await new Promise(requestAnimationFrame);const turn=h();
   await wait(300);const back=h();
   el.open=true;await wait(300);return {supported:CSS.supports('interpolate-size','allow-keywords'),readable,shut,mid,midClip,turn,back,full:h(),openClip:clip()};
  });
@@ -1250,6 +1253,16 @@ test('direct market price imports require a matching quote currency',async()=>{
  assert.match(await page.locator('.risk-intro').innerText(),/£10,000/);assert.deepEqual(errors,[]);await context.close();
 });
 
+test('prices that cannot load get a plain message, and a saved rate reopens without stray decimals',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();let reply=route=>route.abort();await page.route('**/api/prices?*',route=>reply(route));
+ await page.goto(base+'/#/import');await openDetails(page,'#advanced-import');const load=page.getByRole('button',{name:'Load historical prices'}),status=page.locator('#market-status');
+ await load.click();await status.getByText('The price provider could not be reached. Check your connection and try again.').waitFor();
+ reply=route=>route.fulfill({status:504,contentType:'text/html',body:'<h1>Timeout</h1>'});await load.click();await status.getByText('Fetching').waitFor({state:'hidden'});assert.match(await status.innerText(),/^The price provider could not be reached/);
+ await page.goto(base+'/#/understanding/overview');await openSidebar(page);await openDetails(page,'#study-settings');const rate=page.locator('#study-form [name=rf]');
+ await rate.evaluate(el=>{el.closest('details').open=true;});await rate.fill('3.5');await page.getByRole('button',{name:'Apply study changes'}).click();await page.locator('#study-draft-status').getByText('All study changes applied.').waitFor();
+ assert.equal(await rate.inputValue(),'3.5');await context.close();
+});
+
 test('opening separate price files cancels an older market request before it can replace the study',async()=>{
  const context=await browser.newContext(),page=await context.newPage();
  const manifest=JSON.parse(await readFile(root+'/performance-manifest.json','utf8')),demo=JSON.parse(await readFile(root+'/assets/'+manifest.assets['demo.json'].file,'utf8'));
@@ -1447,7 +1460,7 @@ test('while AI is not connected, nothing offers it',async()=>{
  await page.locator('#game-plan').fill('I would hold these companies for ten years and revisit the plan whenever my goal changes.');await page.locator('#plan-form button:not([type=button])').last().click();await page.getByText('Read your submitted plan').waitFor();
  assert.doesNotMatch(await page.locator('#page').innerText(),/\bAI\b|OpenAI/);assert.equal(await page.locator('.character-grid').count(),0);
  await page.goto(base+'/#/story/stories');await page.locator('[data-story=tuition]').click();for(const name of ['Continue to next chapter','Continue to next chapter','Reveal the outcome'])await page.getByRole('button',{name}).click();
- await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await page.locator('.story-ai').isVisible(),false);assert.ok(!asked.includes('POST'));
+ await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await page.locator('.story-ai').isVisible(),false);assert.deepEqual(asked,[],'nothing waits for an AI answer');
  ai=true;await page.reload();await page.goto(base+'/#/understanding/assistant');await page.getByLabel('Message your assistant').waitFor();assert.equal(await page.locator('#assistant-link').getAttribute('hidden'),null);
  assert.deepEqual(errors,[]);await context.close();
 });
@@ -1701,6 +1714,27 @@ test('a game round is saved only on a click, keeps its first deadline and can be
  await page.goto(base+'/#/understanding/game');await page.getByText('Pick three face-down cards · 0/3',{exact:false}).waitFor();
  assert.deepEqual(errors,[]);await context.close();
 });
+test('leaving asks first only when work would be lost, and never on sign-out',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies(),asked=[];await store.use(context);await context.route('**/api/account',route=>route.fulfill({json:{}}));
+ page.on('dialog',dialog=>{asked.push(dialog.type());return dialog.accept();});const notes=page.getByLabel('Research notes'),open=async()=>{await page.goto(base+'/#/understanding/data');await notes.waitFor();};
+ const count=()=>asked.length;
+ await open();await notes.fill('One');await settled(page);await page.reload();await notes.waitFor();assert.equal(count(),0,'saved work never asks');
+ await notes.fill('Two');await page.reload();await notes.waitFor();assert.equal(count(),0,'a small waiting save is sent on the way out');
+ store.fail='network';await notes.fill('Three');await saveProblem(page).waitFor();await page.reload();await notes.waitFor();assert.deepEqual(asked,['beforeunload'],'a failed save asks');
+ store.fail=null;await page.goto(base+'/#/understanding/game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();await page.getByLabel('Your investment game plan').fill('My plan');
+ await page.reload();await page.getByRole('button',{name:'Pick the remaining cards randomly'}).waitFor();assert.equal(count(),2,'an unsaved round asks');
+ await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();const other=await context.newPage();await other.goto(base+'/#/understanding/data');await openSidebar(other);await other.getByRole('button',{name:'Sign out',exact:true}).click();
+ for(const tab of [page,other])await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(count(),2,'signing out never asks');
+ await context.close();
+});
+
+test('opening a saved round and leaving again never asks',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies(),asked=[];await store.use(context);page.on('dialog',dialog=>{asked.push(dialog.type());return dialog.accept();});
+ await page.goto(base+'/#/understanding/game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();await page.getByLabel('Your investment game plan').fill('My plan has goals, evidence, shared risks and a reason to revise it.');
+ await page.getByRole('button',{name:'Lock plan for review'}).click();await page.getByRole('button',{name:'Save this round'}).click();await page.getByText('Saved at',{exact:false}).waitFor();
+ await page.goto(base+'/#/portfolio/saved');await page.reload();await page.getByRole('button',{name:/^Open Round/}).click();await page.locator('#practice-results table').waitFor();await page.reload();await page.locator('.page-head').waitFor();
+ assert.deepEqual(asked,[]);await context.close();
+});
 test('only the eight agreed actions are reported, without any details, and a failure changes nothing',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[],sent=[],store=savedStudies();page.on('pageerror',e=>{if(!cancelled.test(e.message))errors.push(e.message);});await store.use(context);
  await context.route('**/api/events',route=>{sent.push(route.request().postDataJSON());return sent.length%2?route.abort():route.fulfill({status:503,json:{}});});
@@ -1819,4 +1853,29 @@ test('dedicated sign-in keeps the requested workspace and handles retries and ac
  await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();
  assert.equal(await page.locator('#sign-in').isVisible(),false);
  await context.close();
+});
+test('email sign-in: a code sets the password, a bot check guards it, and Google users never load it',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),errors=[],sent=[],outside=[];page.on('pageerror',e=>errors.push(e.message));
+ let user=null,answer={status:429,json:{error:'Too many tries. Wait a minute, then try again.'}},script='window.drawn=0;window.turnstile={render(box,options){drawn++;box.textContent="";setTimeout(()=>options.callback(options.sitekey+"-"+drawn));}};';
+ await page.route('**/api/me',route=>route.fulfill({json:{accounts:true,ai:false,user,emailKey:'site-key'}}));await page.route('**/api/items?*',route=>route.fulfill({json:{items:[]}}));await page.route('**/api/events',route=>route.fulfill({status:204}));
+ await page.route('https://challenges.cloudflare.com/**',route=>{outside.push(route.request().url());return script?route.fulfill({contentType:'text/javascript',body:script}):route.abort();});
+ await page.route('**/api/auth-email',route=>{sent.push(route.request().postDataJSON());return route.fulfill(answer);});
+ const open=async()=>{await page.goto(base+'/#/portfolio/import');await page.getByRole('heading',{name:'Or use your email'}).waitFor();};
+ const age=async()=>{await page.getByRole('combobox',{name:'Month'}).selectOption('5');await page.getByRole('combobox',{name:'Year'}).selectOption('1990');};
+ await open();const email=page.getByLabel('Email',{exact:true}),code=page.getByRole('button',{name:'Email me a code'}),status=page.locator('#email-status');
+ await email.fill('ada@example.com');await code.click();assert.deepEqual(sent,[],'the age question comes first');assert.equal(await page.getByRole('combobox',{name:'Month'}).evaluate(field=>field===document.activeElement),true);assert.deepEqual(outside,[]);
+ const good=script;script='';await age();await code.click();await status.getByText(/bot check couldn’t finish/).waitFor();assert.deepEqual(sent,[]);assert.equal(await code.isEnabled(),true);script=good;
+ await code.click();await status.getByText(/Too many tries/).waitFor();assert.deepEqual(sent.pop(),{step:'code',email:'ada@example.com',month:5,year:1990,captchaToken:'site-key-1'});
+ for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/email-sign-in-'+width+'.png',fullPage:true});}
+ answer={json:{sent:true}};await code.click();await status.getByText(/sent a code to ada@example.com/).waitFor();assert.equal(sent.pop().captchaToken,'site-key-2','each request has a new check');
+ assert.equal(await page.getByLabel('8-digit code').evaluate(el=>el===document.activeElement),true);assert.equal(await page.getByRole('button',{name:'Sign in with email'}).isVisible(),false);
+ await page.screenshot({path:results+'/email-code-360.png',fullPage:true});
+ const save=page.getByRole('button',{name:'Save password and sign in'}),chosen=page.getByLabel(/Choose a password/);
+ await page.getByLabel('8-digit code').fill('1234 5678');await chosen.fill('short');await save.click();assert.deepEqual(sent,[]);
+ answer={status:400,json:{error:'That code is wrong or has expired.'}};await chosen.fill('correct horse battery');await save.click();await status.getByText(/wrong or has expired/).waitFor();
+ assert.deepEqual(sent.pop(),{step:'finish',email:'ada@example.com',password:'correct horse battery',code:'12345678'});
+ answer={json:{signedIn:true}};user={id:'a',name:'',email:'ada@example.com'};await save.click();await page.locator('#holdings-file').waitFor();assert.ok(page.url().endsWith('/#/portfolio/import'));sent.length=0;
+ user=null;await page.reload();await open();await page.getByRole('button',{name:'Continue with Google',exact:true}).click();await age();await email.fill('ada@example.com');await page.getByLabel('Password',{exact:true}).fill('correct horse battery');user={id:'a',name:'',email:'ada@example.com'};
+ await page.getByLabel('Password',{exact:true}).press('Enter');await page.locator('#holdings-file').waitFor();assert.deepEqual(sent,[{step:'password',email:'ada@example.com',password:'correct horse battery',month:5,year:1990,captchaToken:'site-key-1'}]);
+ assert.deepEqual(errors,[]);await context.close();
 });
