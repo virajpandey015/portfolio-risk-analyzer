@@ -114,6 +114,14 @@ test('public release loads anonymously without browser Python',async()=>{
  await page.getByRole('button',{name:'Light mode',exact:true}).click();assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 238, 226)');
  await mainSection(page,'understanding');await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 238, 226)');
  await page.getByRole('button',{name:'Dark mode',exact:true}).click();assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).backgroundColor),darkColor);
+ const shortcuts=page.getByRole('navigation',{name:'Stock tools',exact:true});
+ for(const name of ['Stock research','Paper trading']){
+  await page.locator('#app .wordmark').click();
+  await shortcuts.getByRole('link',{name,exact:true}).click();
+  await page.getByRole('heading',{name,exact:true}).waitFor();
+  await page.getByLabel('Ticker symbol').waitFor();
+ }
+ assert.ok(!requests.some(url=>new URL(url).pathname==='/api/stock'),'Opening stock tools waits for a ticker before fetching a quote.');
  assert.ok(!requests.some(url=>/stlite|pyodide|\.wasm|\.whl|cdn.jsdelivr|notebook\.json/.test(url)));assert.ok(requests.every(url=>url.startsWith(origin)),'Normal navigation must not require third-party frontend downloads.');
  const api=await page.request.get(new URL('/api/coach',config.url).href);assert.equal(api.status(),200);const status=await api.json();assert.equal(typeof status.enabled,'boolean');
  await mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/live-workspace.png',fullPage:true});

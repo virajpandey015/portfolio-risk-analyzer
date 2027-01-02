@@ -158,6 +158,8 @@ html:has(#home:not([hidden])){scroll-padding-top:84px}
 .lp-ghost{border:1px solid rgba(236,231,220,.35);color:#ECE7DC;background:rgba(7,17,13,.6)}
 .lp-small{min-height:44px;padding:0 20px;font-size:14px}
 .lp-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:36px}
+.lp-stock-shortcuts{display:flex;flex-wrap:wrap;justify-content:center;gap:0 24px;margin-top:10px;color:var(--lp-gold,#C9A35B);font-size:13px;font-weight:600}
+.lp-stock-shortcuts a{display:inline-flex;align-items:center;gap:7px;min-height:44px;text-underline-offset:4px}
 /* Candlestick backdrops: grid + fade on ::before, a seamless tape of demo-price candles on ::after. */
 .lp-candles{position:relative;isolation:isolate}
 .lp-candles::before,.lp-candles::after{content:"";position:absolute;pointer-events:none}
