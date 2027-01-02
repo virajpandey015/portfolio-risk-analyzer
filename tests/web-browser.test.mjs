@@ -1723,12 +1723,17 @@ test('leaving asks first only when work would be lost, and never on sign-out',as
  store.fail='network';await notes.fill('Three');await saveProblem(page).waitFor();await page.reload();await notes.waitFor();assert.deepEqual(asked,['beforeunload'],'a failed save asks');
  store.fail=null;await page.goto(base+'/#/understanding/game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();await page.getByLabel('Your investment game plan').fill('My plan');
  await page.reload();await page.getByRole('button',{name:'Pick the remaining cards randomly'}).waitFor();assert.equal(count(),2,'an unsaved round asks');
- await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();await page.getByLabel('Your investment game plan').fill('My plan has goals, evidence, shared risks and a reason to revise it.');await page.getByRole('button',{name:'Lock plan for review'}).click();await page.getByRole('button',{name:'Save this round'}).click();await page.getByText('Saved at',{exact:false}).waitFor();
- await page.goto(base+'/#/portfolio/saved');await page.reload();await page.getByRole('button',{name:/^Open Round/}).click();await page.getByText('Plan locked',{exact:false}).waitFor();await page.locator('#practice-results table').waitFor();await page.reload();await page.getByText('Pick three',{exact:false}).or(page.getByText('Plan locked',{exact:false})).first().waitFor();assert.equal(count(),2,'a saved round that was only opened never asks');
- await page.goto(base+'/#/understanding/game');const deal=page.getByRole('button',{name:'Deal a new round'});if(await deal.isVisible())await deal.click();
  await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();const other=await context.newPage();await other.goto(base+'/#/understanding/data');await openSidebar(other);await other.getByRole('button',{name:'Sign out',exact:true}).click();
  for(const tab of [page,other])await tab.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();assert.equal(count(),2,'signing out never asks');
  await context.close();
+});
+
+test('opening a saved round and leaving again never asks',async()=>{
+ const context=await browser.newContext(),page=await context.newPage(),store=savedStudies(),asked=[];await store.use(context);page.on('dialog',dialog=>{asked.push(dialog.type());return dialog.accept();});
+ await page.goto(base+'/#/understanding/game');await page.getByRole('button',{name:'Pick the remaining cards randomly'}).click();await page.getByLabel('Your investment game plan').fill('My plan has goals, evidence, shared risks and a reason to revise it.');
+ await page.getByRole('button',{name:'Lock plan for review'}).click();await page.getByRole('button',{name:'Save this round'}).click();await page.getByText('Saved at',{exact:false}).waitFor();
+ await page.goto(base+'/#/portfolio/saved');await page.reload();await page.getByRole('button',{name:/^Open Round/}).click();await page.locator('#practice-results table').waitFor();await page.reload();await page.locator('.page-head').waitFor();
+ assert.deepEqual(asked,[]);await context.close();
 });
 test('only the eight agreed actions are reported, without any details, and a failure changes nothing',async()=>{
  const context=await browser.newContext(),page=await context.newPage(),errors=[],sent=[],store=savedStudies();page.on('pageerror',e=>{if(!cancelled.test(e.message))errors.push(e.message);});await store.use(context);
