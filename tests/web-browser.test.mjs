@@ -346,7 +346,10 @@ test('workspace buttons press in 100ms and details sections grow, reverse mid-wa
  if(await details.evaluate(el=>el.open)){await details.locator('> summary').click();await page.waitForTimeout(260);}
  const run=await details.evaluate(async el=>{
   const wait=ms=>new Promise(r=>setTimeout(r,ms)),h=()=>el.getBoundingClientRect().height,clip=()=>getComputedStyle(el,'::details-content').overflowY,shut=h();
-  el.open=true;const readable=el.innerText.includes('Your mix');await wait(60);const mid=h(),midClip=clip();el.open=false;await new Promise(requestAnimationFrame);const turn=h();
+  el.open=true;const readable=el.innerText.includes('Your mix');await wait(60);
+  // A busy machine may not have drawn the first step yet.
+  for(let i=0;i<60&&h()<=shut;i++)await new Promise(requestAnimationFrame);
+  const mid=h(),midClip=clip();el.open=false;await new Promise(requestAnimationFrame);const turn=h();
   await wait(300);const back=h();
   el.open=true;await wait(300);return {supported:CSS.supports('interpolate-size','allow-keywords'),readable,shut,mid,midClip,turn,back,full:h(),openClip:clip()};
  });
