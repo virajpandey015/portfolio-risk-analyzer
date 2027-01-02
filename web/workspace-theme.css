@@ -287,14 +287,29 @@ body #app[data-section] .section-nav a:hover{background:none;color:var(--ink-str
  .controls-open #app .research-sidebar{background:var(--bg);border-bottom:1px solid var(--line-strong)}
 }
 
+/* Small native plot controls; inspection never changes research inputs. */
+.interactive-chart{position:relative;margin:0;min-width:0}.interactive-chart .chart-cursor{pointer-events:none}.chart-cursor>line{stroke:var(--muted,#65745d);stroke-dasharray:3 4;opacity:.7}.chart-cursor circle{stroke:var(--surface,#fbf7ed);stroke-width:2}.chart-tooltip{position:absolute;top:12px;right:12px;max-width:min(300px,calc(100% - 24px));padding:10px 12px;background:var(--surface,#fbf7ed);color:var(--ink,#273f38);border:1px solid var(--line-strong,#b9ad90);border-radius:2px;font-size:12px;line-height:1.7;pointer-events:none;white-space:normal;overflow-wrap:anywhere}.chart-inspect{font-size:12px}.chart-controls{border-top:1px solid var(--line,#d5cdba);margin-top:12px;padding-top:12px}.chart-readout{font-variant-numeric:tabular-nums;font-size:13px;line-height:1.8;padding:10px 0;overflow-wrap:anywhere}.chart-controls label{max-width:100%;width:100%}.chart-controls .muted{font-size:12px}.interactive-chart svg:focus-visible{outline:2px solid var(--accent,#b6934f);outline-offset:4px}
+
 /* Accounts: the sign-in page, and the signed-in line in the sidebar. */
-#app .sign-in{max-width:560px}
+#app[data-locked] :is(.main-sections,.research-sidebar,#toggle-controls,#save-bar),#app[data-locked]>footer{display:none}
+#app[data-locked] .app-header{grid-template-columns:minmax(0,1fr) auto}
+#app[data-locked] .header-tools{grid-column:2}
+#app[data-locked] .app-layout{display:block}
+#app[data-locked] main{display:grid;align-items:center;min-height:calc(100svh - 76px);width:min(100%,584px);padding:clamp(22px,5vw,52px) 16px}
+#app[data-locked] .sign-in{margin:0;padding:clamp(19px,4.2vw,42px)}
+#app .sign-in .page-head{margin:0 0 24px;padding-bottom:20px}
+#app .sign-in h1{font-size:clamp(32px,4.5vw,46px)}
+#app .sign-in .page-head p{font-size:15px;line-height:1.55}
+#app .sign-in #sign-in-status:empty{display:none}
+#app .sign-in [type=submit]{width:100%;margin-top:12px}
+#app .sign-in-demo{text-align:center;margin:12px 0}
+#app .sign-in-demo a{display:inline-flex;align-items:center;min-height:36px;text-underline-offset:3px}
+#app .sign-in .sign-in-terms{border-top:1px solid var(--line);margin:8px 0 0;padding-top:15px;font-size:12px;line-height:1.55}
 #app .sign-in fieldset{border:0;padding:0;margin:0}
 #app .sign-in legend{padding:0;margin-bottom:12px;font-weight:600;color:var(--ink-strong)}
-#app .sign-in-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#app .sign-in-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #app .account-box{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
 #app .account-box p{margin:0 0 8px;overflow-wrap:anywhere}
-#app[data-locked] :is(#study-controls,#import-guide){display:none}
 /* Saved studies: the save line above each page, and the list. */
 #app .save-state{margin:0 0 8px;color:var(--muted);font-size:12px;text-align:right}
 #app .save-state:empty{display:none}

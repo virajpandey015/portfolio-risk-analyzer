@@ -9,20 +9,26 @@ const sectionLinks=[...document.querySelectorAll('.main-sections [data-section]'
 let cleanup=()=>{},ticket=0,controller=null;
 const homeTitle=document.title,updateVoid=mountVoid(home);
 const buildRevision=new URL(import.meta.url).pathname.match(/shell\.([a-f0-9]{12})\.mjs$/)?.[1];
-function moduleFor(route){
+function moduleFor(route,signIn){
+ if(signIn||route==='account')return './account.mjs';
  if(routes.story.includes(route))return './story-mode.mjs';
  if(route==='stock'||route==='paper')return './stock-desk.mjs';
  if(route==='saved')return './saves.mjs';
- if(route==='account')return './account.mjs';
  return ['assistant','game'].includes(route)?'./learning.mjs':'./research.mjs';
 }
-function resolveRoute(hash){
+function resolveWorkspaceRoute(hash){
  if(!hash.startsWith('#/'))return null;
  const [first,second,...rest]=hash.slice(2).split('/');if(rest.length)return null;
  if(Object.hasOwn(routes,first)){const route=second||lastRoute[first];return routes[first].includes(route)?{section:first,route}:null;}
  if(!Object.hasOwn(routeTitles,first)||second)return null;
  const section=routes.story.includes(first)?'story':['import','saved','account','stock','paper'].includes(first)?'portfolio':['guide','assistant','game'].includes(first)||activeSection==='story'?'understanding':activeSection;
  return {section,route:first};
+}
+function resolveRoute(hash){
+ const [path,query]=hash.split('?');
+ if(path!=='#/sign-in')return resolveWorkspaceRoute(hash);
+ const next=new URLSearchParams(query).get('next')||'';
+ return {...(resolveWorkspaceRoute('#/'+next)||{section:'understanding',route:'overview'}),signIn:true};
 }
 function titleFor(section,route){return section==='portfolio'&&route==='overview'?'Risk overview':section==='portfolio'&&route==='stress'?'Stress scenarios':routeTitles[route];}
 // The current link in the header, then in the sidebar.
@@ -75,16 +81,38 @@ async function navigate(){
  cleanup();cleanup=()=>{};
  closeMenu();
  if(!target){home.hidden=false;app.hidden=true;updateVoid();document.title=homeTitle;if(!location.hash||location.hash==='#/'){window.scrollTo(0,0);}return;}
- const {section,route}=target,canonical='#/'+section+'/'+route;
- if(location.hash!==canonical)history.replaceState(null,'',canonical);
- selectSection(section);
- home.hidden=true;app.hidden=false;updateVoid();showSection(section,route);
+ const {section,route,signIn}=target,canonical='#/'+section+'/'+route;
+ if(!signIn&&location.hash!==canonical)history.replaceState(null,'',canonical);
+ if(!signIn){selectSection(section);showSection(section,route);}
+ home.hidden=true;app.hidden=false;updateVoid();app.toggleAttribute('data-locked',Boolean(signIn));
  const fromMobileMenu=focusOrigin?.closest('#research-sidebar')&&matchMedia('(max-width:700px)').matches;
- const title=titleFor(section,route);
+ const title=signIn?'Sign in':titleFor(section,route);
  page.setAttribute('aria-busy','true');window.scrollTo(0,0);page.replaceChildren();const heading=document.createElement('h1');heading.textContent=title;page.append(heading);
  document.title=title+' · Portfolio Lab';
- const view=import(moduleFor(route));view.catch(()=>{});
- try{const [me]=await Promise.all([checkAccount(),loadWorkspaceStyles()]),locked=me.accounts&&!me.user;app.toggleAttribute('data-locked',locked);if(id!==ticket)return;if(route==='assistant'&&!features.ai||route==='account'&&!me.accounts){location.replace('#/understanding/overview');return;}await openSaved(me,section,route);if(id!==ticket)return;showSection(section,route);saves?.show();const module=await (locked?import('./account.mjs'):view);if(id!==ticket)return;const done=await module.render(route,page,{signal,section,user:me.user})||(()=>{});if(id!==ticket)done();else{cleanup=done;page.setAttribute('aria-busy','false');const heading=page.querySelector('h1');if(heading){heading.tabIndex=-1;if(fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});}}}
+ const view=import(moduleFor(route,signIn));view.catch(()=>{});
+ try{
+  const [me]=await Promise.all([checkAccount(),loadWorkspaceStyles()]);
+  if(id!==ticket)return;
+  if(signIn){
+   if(!me.accounts||me.user){location.replace(me.accounts?canonical:'#/');return;}
+  }else{
+   if(me.accounts&&!me.user){
+    location.replace('#/sign-in?'+new URLSearchParams({next:section+'/'+route}));return;
+   }
+   if(route==='assistant'&&!features.ai||route==='account'&&!me.accounts){location.replace('#/understanding/overview');return;}
+   await openSaved(me,section,route);if(id!==ticket)return;
+   showSection(section,route);saves?.show();
+  }
+  const module=await view;if(id!==ticket)return;
+  const done=await module.render(route,page,{signal,section,user:me.user})||(()=>{});
+  if(id!==ticket){done();return;}
+  cleanup=done;page.setAttribute('aria-busy','false');
+  const heading=page.querySelector('h1');
+  if(heading){
+   heading.tabIndex=-1;
+   if(signIn||fromMobileMenu||document.activeElement===focusOrigin||document.activeElement===document.body)heading.focus({preventScroll:true});
+  }
+ }
  catch(e){
   if(id!==ticket)return;page.setAttribute('aria-busy','false');const p=document.createElement('p');p.className='error';p.setAttribute('role','alert');p.textContent=e.account?'We can’t reach accounts right now. Anything open is still in this tab. Check your connection and retry.':'This view could not load. Your current study is still in this tab. Check your connection and retry.';page.append(p);const b=document.createElement('button');b.textContent='Retry opening this view';b.onclick=navigate;page.append(b);
   const latest=await fetch('/performance-manifest.json',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -95,7 +123,7 @@ async function navigate(){
   recovery.querySelector('#reload-version').onclick=()=>location.reload();
  }
 }
-const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const target=resolveRoute(a.hash);if(!target)return;loadWorkspaceStyles().catch(()=>{});const file=moduleFor(target.route);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
+const warm=new Set();function prewarm(event){const a=event.target.closest('a[href^="#/"]');if(!a)return;const target=resolveRoute(a.hash);if(!target)return;loadWorkspaceStyles().catch(()=>{});const file=moduleFor(target.route,target.signIn);if(!warm.has(file)){warm.add(file);import(file).catch(()=>warm.delete(file));}}
 document.addEventListener('pointerover',prewarm,{passive:true});document.addEventListener('focusin',prewarm);
 let dark=true;try{dark=localStorage.getItem('portfolio-theme')!=='light';}catch{}
 const themeButtons=document.querySelectorAll('.theme-switch');

@@ -94,6 +94,7 @@ def test_wording_matches_whether_accounts_are_on(tmp_path,monkeypatch):
     for phrase in ("no account","stays in","/classic/","Refreshing clears"):
         assert phrase in pages["TRUE"] and phrase not in pages["true"], phrase
     assert "/privacy/" in pages["true"] and "/privacy/" not in pages["TRUE"]
+    assert 'href="#/sign-in"' in pages["true"] and 'href="#/sign-in"' not in pages["TRUE"]
     # A real launch refuses to publish an unfinished privacy policy.
     if re.search(r"TO FILL|<!--draft-->",(ROOT / "web/privacy.html").read_text()):
         monkeypatch.setenv("VERCEL_ENV","production")

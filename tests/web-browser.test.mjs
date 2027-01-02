@@ -1423,7 +1423,8 @@ test('signed-out visitors keep the homepage, answer the age question, and go to 
  assert.equal(await month.inputValue(),'');assert.equal(await year.inputValue(),'');await go.click();assert.equal(sent.length,0,'an unanswered question is never sent');
  await month.selectOption('5');await year.selectOption('1990');await go.click();await page.getByText('You can’t create an account right now.',{exact:true}).waitFor();
  assert.deepEqual(sent[0],{month:5,year:1990,provider:'google',section:'portfolio',route:'import'});assert.equal(await go.isEnabled(),true);
- await mainSection(page,'story');await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(asked.length,1);
+ await page.getByRole('link',{name:'Try the demo',exact:true}).click();await page.locator('.lp-nav').getByRole('link',{name:'Story Mode',exact:true}).click();
+ await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();assert.equal(asked.length,1);
  answer={json:{url:base+'/?arrived=1'}};await month.selectOption('5');await year.selectOption('1990');await go.click();await page.waitForURL(/arrived=1/);assert.equal(sent[1].section,'story');
  await page.goto(base+'/?signin=cancelled#/understanding/overview');await page.getByText('Sign-in was cancelled. You can try again.',{exact:true}).waitFor();assert.equal(new URL(page.url()).search,'');
  for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/sign-in-'+width+'.png'});}
@@ -1765,4 +1766,45 @@ test('stock research and paper trading share the selected ticker, show quote rec
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.screenshot({path:results+'/paper-trading-mobile.png',fullPage:true});
  assert.deepEqual(errors,[]);await context.close();
+});
+
+test('dedicated sign-in keeps the requested workspace and handles retries and accounts-off builds',async()=>{
+ const context=await browser.newContext({viewport:{width:360,height:800}}),page=await context.newPage(),sent=[];
+ let accounts=true,user=null,fail=true;
+ await page.route('**/api/me',route=>route.fulfill({json:{accounts,ai:false,user}}));
+ await page.route('**/api/items?*',route=>route.fulfill({json:{items:[]}}));
+ await page.route('**/api/events',route=>route.fulfill({status:204}));
+ await page.route('**/api/auth-start',route=>{
+  sent.push(route.request().postDataJSON());
+  if(fail)return route.fulfill({status:503,json:{error:'Try Google again in a minute.'}});
+  user={id:'tester',name:'Test account',email:'test@example.com'};
+  return route.fulfill({json:{url:base+'/?test-oauth=complete#/portfolio/import'}});
+ });
+ await page.goto(base+'/?signin=cancelled#/portfolio/import');
+ await page.waitForURL(/#\/sign-in\?next=portfolio%2Fimport$/);
+ await page.getByRole('heading',{name:'Sign in to continue',exact:true}).waitFor();
+ await page.getByText('Sign-in was cancelled. You can try again.').waitFor();
+ assert.equal(await page.locator('.main-sections').isVisible(),false);
+ assert.equal(await page.locator('#research-sidebar').isVisible(),false);
+ assert.equal(await page.locator('#page h1').evaluate(heading=>heading===document.activeElement),true);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.screenshot({path:results+'/sign-in-mobile.png',fullPage:true});
+ await page.getByRole('button',{name:'Light mode',exact:true}).click();
+ assert.equal(await page.locator('body').evaluate(body=>body.classList.contains('theme-light')),true);
+ await page.locator('#sign-in select[name=month]').selectOption('1');
+ await page.locator('#sign-in select[name=year]').selectOption('1990');
+ const submit=page.getByRole('button',{name:'Continue with Google'});
+ await submit.click();await page.getByText('Try Google again in a minute.').waitFor();
+ assert.equal(await submit.isEnabled(),true);
+ fail=false;await submit.click();
+ await page.waitForURL(/#\/portfolio\/import$/);await page.locator('#holdings-file').waitFor();
+ assert.deepEqual(sent,Array(2).fill({month:1,year:1990,provider:'google',section:'portfolio',route:'import'}));
+ await page.goto(base+'/#/sign-in?next=https%3A%2F%2Foutside.invalid');
+ await page.waitForURL(/#\/understanding\/overview$/);
+ await page.getByRole('heading',{name:'Portfolio value vs. Equal weight'}).waitFor();
+ accounts=false;user=null;
+ await page.goto(base+'/#/');await page.reload();await page.goto(base+'/#/sign-in');
+ await page.getByRole('heading',{name:'Know how your portfolio really behaves.'}).waitFor();
+ assert.equal(await page.locator('#sign-in').isVisible(),false);
+ await context.close();
 });
