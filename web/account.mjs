@@ -27,7 +27,7 @@ export function render(route,root,{section,user,signal}){
  if(user)return account(root,user);
  const thisYear=new Date().getFullYear(),options=values=>'<option value="">Choose</option>'+values.map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('');
  root.innerHTML='<form id="sign-in" class="panel sign-in" aria-labelledby="sign-in-title">'+
-  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in to continue</h1><p>Save your portfolio studies, story progress, and game rounds across visits.</p></header>'+
+  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in or create an account</h1><p>Continue with Google to create an account. Use the same Google account when you return to access your saved work.</p></header>'+
   '<fieldset><legend>Birth month and year</legend><div class="sign-in-fields">'+
   '<label>Month<select name="month" autocomplete="bday-month" required>'+options(months.map((name,i)=>[i+1,name]))+'</select></label>'+
   '<label>Year<select name="year" autocomplete="bday-year" required>'+options(Array.from({length:120},(_,i)=>[thisYear-i,thisYear-i]))+'</select></label>'+
