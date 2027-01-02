@@ -27,19 +27,27 @@ export function render(route,root,{section,user,signal}){
  if(user)return account(root,user);
  const thisYear=new Date().getFullYear(),options=values=>'<option value="">Choose</option>'+values.map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('');
  root.innerHTML='<form id="sign-in" class="panel sign-in" aria-labelledby="sign-in-title">'+
-  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in or create an account</h1><p>Continue with Google to create an account. Use the same Google account when you return to access your saved work.</p></header>'+
-  '<fieldset><legend>Birth month and year</legend><div class="sign-in-fields">'+
+  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in or create an account</h1><p>Use Google to create an account or return to your saved studies, stories, and game rounds.</p></header>'+
+  '<button id="sign-in-start" type="button" class="sign-in-primary" aria-controls="sign-in-age">Continue with Google</button>'+
+  '<fieldset id="sign-in-age" hidden disabled><legend>Birth month and year</legend><div class="sign-in-fields">'+
   '<label>Month<select name="month" autocomplete="bday-month" required>'+options(months.map((name,i)=>[i+1,name]))+'</select></label>'+
   '<label>Year<select name="year" autocomplete="bday-year" required>'+options(Array.from({length:120},(_,i)=>[thisYear-i,thisYear-i]))+'</select></label>'+
   '</div><p class="muted">We use this to check your age and don’t store your answer.</p></fieldset>'+
-  '<p id="sign-in-status" role="status"></p><button type="submit">Continue with Google</button>'+
+  '<p id="sign-in-status" role="status"></p><button id="sign-in-continue" class="sign-in-primary" type="submit" hidden disabled>Continue to Google</button>'+
   '<p class="sign-in-demo"><a href="#/">Try the demo</a></p>'+
   '<p class="sign-in-terms muted">We keep your name, email, and saved work. By continuing, you agree to our <a href="/privacy/#terms">terms</a> and <a href="/privacy/">privacy policy</a>.</p></form>';
- const form=$('#sign-in',root),status=$('#sign-in-status',root),button=$('button',form);
+ const form=$('#sign-in',root),status=$('#sign-in-status',root),start=$('#sign-in-start',form),age=$('#sign-in-age',form),button=$('#sign-in-continue',form);
+ start.onclick=()=>{
+  start.hidden=true;
+  age.hidden=age.disabled=button.hidden=button.disabled=false;
+  status.textContent='';status.className='';
+  form.month.focus();
+ };
  const problem=new URLSearchParams(location.search).get('signin');
  if(problem){status.textContent=problems[problem]||problems.failed;history.replaceState(null,'',location.pathname+location.hash);}
  form.onsubmit=async event=>{
-  event.preventDefault();button.disabled=true;status.className='';status.textContent='Opening Google…';
+  event.preventDefault();if(age.disabled||button.disabled)return;
+  button.disabled=true;status.className='';status.textContent='Opening Google…';
   try{
    const reply=await post('/api/auth-start',{month:Number(form.month.value),year:Number(form.year.value),provider:'google',section,route}),result=await reply.json();
    if(signal?.aborted)return;
@@ -49,5 +57,5 @@ export function render(route,root,{section,user,signal}){
   status.className='notice';button.disabled=false;
  };
  // Coming back with the browser's Back button can restore this page with the button still off.
- const restored=event=>{if(event.persisted){button.disabled=false;status.textContent='';}};addEventListener('pageshow',restored);return ()=>removeEventListener('pageshow',restored);
+ const restored=event=>{if(event.persisted){button.disabled=age.disabled;status.textContent='';}};addEventListener('pageshow',restored);return ()=>removeEventListener('pageshow',restored);
 }

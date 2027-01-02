@@ -1419,13 +1419,17 @@ test('signed-out visitors keep the homepage, answer the age question, and go to 
  await page.goto(base);await page.locator('#lab .lp-tabs').waitFor();assert.equal(asked.length,0,'the homepage never asks who is visiting');
  await page.getByRole('link',{name:'Upload my portfolio'}).click();await page.getByRole('heading',{name:'Sign in or create an account',exact:true}).waitFor();
  assert.equal(await page.locator('#account').isVisible(),false);assert.equal(await page.locator('#import-guide').isVisible(),false);
- const month=page.getByRole('combobox',{name:'Month'}),year=page.getByRole('combobox',{name:'Year'}),go=page.getByRole('button',{name:'Continue with Google',exact:true});
+ const month=page.getByRole('combobox',{name:'Month'}),year=page.getByRole('combobox',{name:'Year'});
+ const start=page.getByRole('button',{name:'Continue with Google',exact:true}),go=page.getByRole('button',{name:'Continue to Google',exact:true});
+ assert.equal(await month.isVisible(),false);
+ await start.click();
+ assert.equal(await month.evaluate(field=>field===document.activeElement),true);
  assert.equal(await month.inputValue(),'');assert.equal(await year.inputValue(),'');await go.click();assert.equal(sent.length,0,'an unanswered question is never sent');
  await month.selectOption('5');await year.selectOption('1990');await go.click();await page.getByText('You can’t create an account right now.',{exact:true}).waitFor();
  assert.deepEqual(sent[0],{month:5,year:1990,provider:'google',section:'portfolio',route:'import'});assert.equal(await go.isEnabled(),true);
  await page.getByRole('link',{name:'Try the demo',exact:true}).click();await page.locator('.lp-nav').getByRole('link',{name:'Story Mode',exact:true}).click();
  await page.getByRole('heading',{name:'Sign in or create an account',exact:true}).waitFor();assert.equal(asked.length,1);
- answer={json:{url:base+'/?arrived=1'}};await month.selectOption('5');await year.selectOption('1990');await go.click();await page.waitForURL(/arrived=1/);assert.equal(sent[1].section,'story');
+ answer={json:{url:base+'/?arrived=1'}};await start.click();await month.selectOption('5');await year.selectOption('1990');await go.click();await page.waitForURL(/arrived=1/);assert.equal(sent[1].section,'story');
  await page.goto(base+'/?signin=cancelled#/understanding/overview');await page.getByText('Sign-in was cancelled. You can try again.',{exact:true}).waitFor();assert.equal(new URL(page.url()).search,'');
  for(const width of [1280,360]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:results+'/sign-in-'+width+'.png'});}
  assert.deepEqual(errors,[]);await context.close();
@@ -1784,7 +1788,7 @@ test('dedicated sign-in keeps the requested workspace and handles retries and ac
  await page.getByRole('link',{name:'Enter the lab →',exact:true}).click();
  await page.waitForURL(/#\/sign-in\?next=understanding%2Foverview$/);
  await page.getByRole('heading',{name:'Sign in or create an account',exact:true}).waitFor();
- await page.getByText(/Continue with Google to create an account/).waitFor();
+ await page.getByText(/Use Google to create an account or return/).waitFor();
  assert.equal(await page.locator('#study-form').count(),0);
  await page.goto(base+'/?signin=cancelled#/portfolio/import');
  await page.waitForURL(/#\/sign-in\?next=portfolio%2Fimport$/);
@@ -1797,9 +1801,11 @@ test('dedicated sign-in keeps the requested workspace and handles retries and ac
  await page.screenshot({path:results+'/sign-in-mobile.png',fullPage:true});
  await page.getByRole('button',{name:'Light mode',exact:true}).click();
  assert.equal(await page.locator('body').evaluate(body=>body.classList.contains('theme-light')),true);
+ await page.getByRole('button',{name:'Continue with Google',exact:true}).click();
+ assert.deepEqual(sent,[],'choosing Google opens the age check before sending a request');
  await page.locator('#sign-in select[name=month]').selectOption('1');
  await page.locator('#sign-in select[name=year]').selectOption('1990');
- const submit=page.getByRole('button',{name:'Continue with Google'});
+ const submit=page.getByRole('button',{name:'Continue to Google',exact:true});
  await submit.click();await page.getByText('Try Google again in a minute.').waitFor();
  assert.equal(await submit.isEnabled(),true);
  fail=false;await submit.click();

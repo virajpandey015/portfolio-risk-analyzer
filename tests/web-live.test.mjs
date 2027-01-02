@@ -56,6 +56,9 @@ test('public release loads anonymously without browser Python',async()=>{
  if(me.accounts){
   assert.equal(me.user,null);assert.ok(!html.includes('no account'),'the wording and the switch must match');
   await page.getByRole('link',{name:'Enter the lab →'}).first().click();await page.getByRole('heading',{name:'Sign in or create an account',exact:true}).waitFor();assert.equal(await page.locator('#study-form').count(),0);
+  assert.equal(await page.getByRole('combobox',{name:'Month',exact:true}).isVisible(),false);
+  await page.getByRole('button',{name:'Continue with Google',exact:true}).click();
+  await page.getByRole('combobox',{name:'Month',exact:true}).waitFor();
   const privacy=await page.request.get(new URL('/privacy/',config.url).href);assert.equal(privacy.status(),200);assert.ok(!(await privacy.text()).includes('TO FILL'),'the privacy policy is finished');
   assert.equal((await page.request.get(new URL('/api/items?owner=x',config.url).href)).status(),401,'saved work needs a sign-in');
   assert.ok(requests.every(url=>url.startsWith(origin)));assert.deepEqual(errors,[]);return;
