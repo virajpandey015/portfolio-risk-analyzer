@@ -302,6 +302,7 @@ body #app[data-section] .section-nav a:hover{background:none;color:var(--ink-str
 #app .sign-in h1{font-size:clamp(32px,4.5vw,46px)}
 #app .sign-in .page-head p{font-size:15px;line-height:1.55}
 #app .sign-in [role=status]:empty{display:none}
+#app .sign-in .sign-in-primary{width:100%}
 #app .sign-in [type=submit]{width:100%;margin-top:12px}
 #app #email-sign-in{border-top:1px solid var(--line);margin-top:24px;padding-top:20px}
 #app #email-sign-in h2{margin:0;font-size:20px}

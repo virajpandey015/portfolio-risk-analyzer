@@ -40,6 +40,8 @@ function emailSignIn(root,ageForm,{emailKey,section,route,signal}){
  const form=$('#email-sign-in',root),status=$('#email-status',root),[known,fresh]=form.querySelectorAll('fieldset'),buttons=root.querySelectorAll('button');
  async function send(step,saying){
   const finishing=step==='finish';
+  // The age question starts closed, and a closed one would count as answered.
+  const start=$('#sign-in-start',ageForm);if(!start.hidden)start.click();
   if(!finishing&&!ageForm.reportValidity()||!form.email.reportValidity())return false;
   const body={step,email:form.email.value.trim(),password:(finishing?form.chosen:form.password).value};
   if(step==='code')delete body.password;
@@ -69,12 +71,13 @@ export function render(route,root,{section,user,signal,emailKey}){
  if(user)return account(root,user);
  const thisYear=new Date().getFullYear(),options=values=>'<option value="">Choose</option>'+values.map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('');
  root.innerHTML='<div class="panel sign-in">'+
-  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in or create an account</h1><p>'+(emailKey?'Continue with Google, or use your email and a password. Sign in the same way when you return to access your saved work.':'Continue with Google to create an account. Use the same Google account when you return to access your saved work.')+'</p></header><form id="sign-in" aria-labelledby="sign-in-title">'+
-  '<fieldset><legend>Birth month and year</legend><div class="sign-in-fields">'+
+  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in or create an account</h1><p>'+(emailKey?'Use Google, or your email and a password, to create an account or return to your saved studies, stories, and game rounds. Sign in the same way each time.':'Use Google to create an account or return to your saved studies, stories, and game rounds.')+'</p></header><form id="sign-in" aria-labelledby="sign-in-title">'+
+  '<button id="sign-in-start" type="button" class="sign-in-primary" aria-controls="sign-in-age">Continue with Google</button>'+
+  '<fieldset id="sign-in-age" hidden disabled><legend>Birth month and year</legend><div class="sign-in-fields">'+
   '<label>Month<select name="month" autocomplete="bday-month" required>'+options(months.map((name,i)=>[i+1,name]))+'</select></label>'+
   '<label>Year<select name="year" autocomplete="bday-year" required>'+options(Array.from({length:120},(_,i)=>[thisYear-i,thisYear-i]))+'</select></label>'+
   '</div><p class="muted">We use this to check your age and don’t store your answer.</p></fieldset>'+
-  '<p id="sign-in-status" role="status"></p><button type="submit">Continue with Google</button></form>'+
+  '<p id="sign-in-status" role="status"></p><button id="sign-in-continue" class="sign-in-primary" type="submit" hidden disabled>Continue to Google</button></form>'+
   (emailKey?'<form id="email-sign-in" aria-labelledby="email-title"><h2 id="email-title">Or use your email</h2><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>'+
    '<fieldset><label>Password<input name="password" type="password" autocomplete="current-password" maxlength="72" required></label><button type="submit" class="quiet">Sign in with email</button>'+
    '<p class="muted">New here, or forgot your password? We’ll email you a code, then you choose a password.</p><button type="button" class="quiet send-code">Email me a code</button></fieldset>'+
@@ -83,12 +86,19 @@ export function render(route,root,{section,user,signal,emailKey}){
    '<div id="bot-check"></div><p id="email-status" role="status"></p></form>':'')+
   '<p class="sign-in-demo"><a href="#/">Try the demo</a></p>'+
   '<p class="sign-in-terms muted">We keep your name, email, and saved work. By continuing, you agree to our <a href="/privacy/#terms">terms</a> and <a href="/privacy/">privacy policy</a>.</p></div>';
- const form=$('#sign-in',root),status=$('#sign-in-status',root),button=$('button',form);
+ const form=$('#sign-in',root),status=$('#sign-in-status',root),start=$('#sign-in-start',form),age=$('#sign-in-age',form),button=$('#sign-in-continue',form);
+ start.onclick=()=>{
+  start.hidden=true;
+  age.hidden=age.disabled=button.hidden=button.disabled=false;
+  status.textContent='';status.className='';
+  form.month.focus();
+ };
  if(emailKey)emailSignIn(root,form,{emailKey,section,route,signal});
  const problem=new URLSearchParams(location.search).get('signin');
  if(problem){status.textContent=problems[problem]||problems.failed;history.replaceState(null,'',location.pathname+location.hash);}
  form.onsubmit=async event=>{
-  event.preventDefault();button.disabled=true;status.className='';status.textContent='Opening Google…';
+  event.preventDefault();if(age.disabled||button.disabled)return;
+  button.disabled=true;status.className='';status.textContent='Opening Google…';
   try{
    const reply=await post('/api/auth-start',{month:Number(form.month.value),year:Number(form.year.value),provider:'google',section,route}),result=await reply.json();
    if(signal?.aborted)return;
@@ -98,5 +108,5 @@ export function render(route,root,{section,user,signal,emailKey}){
   status.className='notice';button.disabled=false;
  };
  // Coming back with the browser's Back button can restore this page with the button still off.
- const restored=event=>{if(event.persisted){button.disabled=false;status.textContent='';}};addEventListener('pageshow',restored);return ()=>removeEventListener('pageshow',restored);
+ const restored=event=>{if(event.persisted){button.disabled=age.disabled;status.textContent='';}};addEventListener('pageshow',restored);return ()=>removeEventListener('pageshow',restored);
 }
