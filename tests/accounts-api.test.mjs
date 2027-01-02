@@ -4,12 +4,13 @@ import {createServer} from 'node:http';
 import me from '../api/me.mjs';
 import start from '../api/auth-start.mjs';
 import callback from '../api/auth-callback.mjs';
+import email from '../api/auth-email.mjs';
 import account from '../api/account.mjs';
 
 // A pretend Supabase that keeps one customer, and a real local server that runs our endpoints the way Vercel does.
 const site='https://portfolio.test',customer={id:'customer-a',email:'a@example.com',user_metadata:{full_name:'Customer A'}};
-const routes={me,'auth-start':start,'auth-callback':callback,account};
-let supabase,app,base,calls,down,status,saved,log,slow;const print=console.error;
+const routes={me,'auth-start':start,'auth-callback':callback,'auth-email':email,account};
+let supabase,app,base,calls,down,status,reason,saved,log,slow;const print=console.error;
 const token=expires=>['{"alg":"HS256","typ":"JWT"}',JSON.stringify({sub:customer.id,exp:expires}),'signature'].map(part=>Buffer.from(part).toString('base64url')).join('.');
 const session=(life=3600)=>{const expires=Math.floor(Date.now()/1000)+life;return {access_token:token(expires),refresh_token:'refresh',token_type:'bearer',expires_in:life,expires_at:expires,user:customer};};
 const listen=handler=>new Promise(resolve=>{const server=createServer(handler);server.listen(0,'127.0.0.1',()=>resolve(server));});
@@ -20,7 +21,7 @@ before(async()=>{
   const url=new URL(req.url,'http://x'),name=url.pathname.replace('/auth/v1/','')+(url.searchParams.get('grant_type')?':'+url.searchParams.get('grant_type'):'');
   calls.push({name,body:body?JSON.parse(body):null});
   const send=(code,value)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
-  if(down&&(!status||status===name))return send(down,{msg:'Refused'});
+  if(down&&(!status||status===name))return send(down,{error_code:reason,msg:'Refused'});
   if(name==='user')return status==='gone'?send(403,{code:'session_not_found',msg:'Session gone'}):send(200,customer);
   if(name==='logout')return send(204);
   if(name==='/rest/v1/events'){calls.at(-1).login=req.headers.authorization;return slow?undefined:send(201);}
@@ -37,8 +38,8 @@ before(async()=>{
 });
 after(()=>{supabase.close();app.close();process.env=saved;console.error=print;});
 beforeEach(()=>{
- calls=[];down=0;status='';log='';slow=false;console.error=(...parts)=>{log+=parts.map(String).join(' ')+'\n';};
- Object.assign(process.env,{ACCOUNTS_ON:'true',SUPABASE_URL:'http://127.0.0.1:'+supabase.address().port,SUPABASE_PUBLISHABLE_KEY:'test-key'});
+ calls=[];down=0;status='';reason=undefined;log='';slow=false;console.error=(...parts)=>{log+=parts.map(String).join(' ')+'\n';};
+ Object.assign(process.env,{ACCOUNTS_ON:'true',SUPABASE_URL:'http://127.0.0.1:'+supabase.address().port,SUPABASE_PUBLISHABLE_KEY:'test-key',TURNSTILE_SITE_KEY:'site-key'});
 });
 
 // Remembers cookies between requests, like a browser.
@@ -132,4 +133,37 @@ test('each sign-in is recorded once, and a fault or a slow reply there never sto
  const b=browser();await post(b,'auth-start',adult);await b.send('/api/auth-callback?code=bad');assert.equal(usage().length,1,'a failed sign-in is not recorded');
  down=503;status='/rest/v1/events';assert.equal((await (await signIn()).send('/api/me')).body.user.id,'customer-a');assert.match(log,/accounts usage/);
  down=0;status='';slow=true;assert.equal((await (await signIn()).send('/api/me')).body.user.id,'customer-a');
+});
+const mail={...born(30),email:'a@example.com',password:'correct horse battery',captchaToken:'person'},finish={step:'finish',email:mail.email,code:'12345678',password:mail.password};
+const names=()=>calls.map(call=>call.name);
+test('an emailed code creates the account or replaces the password, then the password works',async()=>{
+ const b=browser();assert.equal((await b.send('/api/me')).body.emailKey,'site-key');
+ assert.deepEqual((await post(b,'auth-email',{...mail,step:'code'})).body,{sent:true});
+ const asked=calls.find(call=>call.name==='otp').body;assert.equal(asked.email,mail.email);assert.equal(asked.gotrue_meta_security.captcha_token,'person');assert.ok(!JSON.stringify(calls).includes(mail.password),'a password is never stored before the email is proven');
+ assert.equal((await b.send('/api/me')).body.user,null,'asking for a code signs nobody in');
+ calls=[];assert.deepEqual((await post(b,'auth-email',finish)).body,{signedIn:true});assert.deepEqual(names(),['verify','user','/rest/v1/events']);assert.equal(calls[0].body.token,'12345678');assert.equal(calls[1].body.password,mail.password);
+ assert.equal((await b.send('/api/me')).body.user.id,'customer-a');
+ const other=browser();calls=[];assert.equal((await post(other,'auth-email',{...mail,step:'password'})).status,200);assert.deepEqual(names(),['token:password','/rest/v1/events']);assert.equal(calls[0].body.gotrue_meta_security.captcha_token,'person');
+ assert.equal((await other.send('/api/me')).body.user.id,'customer-a');
+ for(const line of [...b.set,...other.set])assert.match(line,/; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+});
+test('email sign-in keeps the age question, the bot check and the address check',async()=>{
+ for(const step of ['code','password']){
+  const young=browser();assert.equal((await post(young,'auth-email',{...mail,...born(12),step})).status,403);assert.equal((await post(young,'auth-email',{...mail,step})).status,403,'the refusal lasts');assert.equal((await post(young,'auth-start',adult)).status,403,'and covers Google too');
+  for(const wrong of [{month:0},{captchaToken:''},{captchaToken:undefined},{email:'nobody'},{email:'a b@example.com'},{email:['a@example.com']},{email:'a'.repeat(250)+'@x.co'}])assert.equal((await post(browser(),'auth-email',{...mail,step,...wrong})).status,400,JSON.stringify(wrong));
+ }
+ for(const wrong of [{code:'123456'},{code:12345678.5},{code:undefined},{password:'short'},{password:undefined},{password:'é'.repeat(40)},{step:'other'}])assert.equal((await post(browser(),'auth-email',{...finish,...wrong})).status,400,JSON.stringify(wrong));
+ for(const body of ['not json','null','[]'])assert.equal((await post(browser(),'auth-email',body)).status,400);
+ for(const origin of [null,'https://evil.example'])assert.equal((await post(browser(),'auth-email',finish,{origin})).status,403);
+ assert.equal((await browser().send('/api/auth-email')).status,405);
+ delete process.env.TURNSTILE_SITE_KEY;assert.equal((await post(browser(),'auth-email',finish)).status,404,'no bot check, no email sign-in');assert.equal((await browser().send('/api/me')).body.emailKey,undefined);
+ assert.deepEqual(calls,[]);
+});
+test('a refused email sign-in explains itself, signs nobody in and logs no one',async()=>{
+ for(const [step,at,code,because,shown,says] of [['password','token:password',400,'invalid_credentials',400,/don’t match/],['password','token:password',400,'email_not_confirmed',400,/don’t match/],['password','token:password',400,'captcha_failed',400,/bot check/],['code','otp',429,'over_email_send_rate_limit',429,/Wait a minute/],['code','otp',500,'unexpected_failure',503,/can’t reach/],['finish','verify',403,'otp_expired',400,/wrong or has expired/],['finish','user',422,'weak_password',400,/too easy/],['finish','user',500,undefined,503,/can’t reach/]]){
+  const b=browser();down=code;status=at;reason=because;const reply=await post(b,'auth-email',{...mail,...finish,step});
+  assert.equal(reply.status,shown,because);assert.match(reply.body.error,says);assert.deepEqual([...b.jar.keys()].filter(name=>/auth-token(\.\d+)?$/.test(name)),[],step+' '+because);
+ }
+ down=422;status='user';reason='same_password';assert.equal((await post(browser(),'auth-email',finish)).status,200,'keeping the old password is fine');
+ assert.match(log,/accounts email code: 500/);assert.ok(!/@|battery|12345678/.test(log));
 });

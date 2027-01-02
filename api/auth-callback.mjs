@@ -1,4 +1,4 @@
-import {accountsOn,cookie,report,setCookie,supabase} from './_session.mjs';
+import {accountsOn,cookie,recordSignIn,report,setCookie,supabase} from './_session.mjs';
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');
  if(!accountsOn())return res.status(404).json({error:'Accounts are not available.'});
@@ -12,8 +12,7 @@ export default async function handler(req,res){
  try{
   const client=await supabase(req,res),{error}=await client.auth.exchangeCodeForSession(code);
   if(error)throw error;
-  // For the private usage report. A problem or a slow reply here never stops the sign-in.
-  try{const {error}=await client.from('events').insert({action:'signed_in'}).abortSignal(AbortSignal.timeout(2000));if(error)report('usage',error);}catch(error){report('usage',error);}
+  await recordSignIn(client);
   return goTo();
  }catch(error){report('callback',error);return goTo('failed');}
 }

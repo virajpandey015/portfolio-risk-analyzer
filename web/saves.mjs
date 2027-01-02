@@ -136,6 +136,13 @@ export async function flush(){
  await Promise.all([...saves].map(settle));
  return ![...saves].some(unsaved);
 }
+// A round is saved only on request, so the one in this tab may hold work that exists nowhere else.
+const roundChanged=game=>game?.selected.length===3&&kinds.game.pack(game).text!==game.saved?.text;
+// Small waiting saves are still sent as the page closes. The browser asks first about work that would be lost.
+const atRisk=save=>unsaved(save)&&(save.problem||save.sent&&save.next||save.prices&&!save.version);
+function warn(event){if([...saves].some(atRisk)||roundChanged(learning.game))event.preventDefault();}
+// Signing out or deleting the account leaves without asking.
+export function stopWarning(){removeEventListener('beforeunload',warn);}
 function forget(save){clearTimeout(save.timer);save.next=save.sent=null;saves.delete(save);}
 
 function putBack(row,kind,prices){
@@ -184,7 +191,8 @@ export function start(user,name){
   owner=user;Object.assign(keep,{study:studyChanged,story:storyChanged,game:saveGame,track});
   bar=document.createElement('div');bar.id='save-bar';bar.innerHTML='<p class="save-state"></p><div class="notice" hidden><p role="status"></p><div class="inline-actions"></div></div>';$('#page').before(bar);
   addEventListener('online',()=>{for(const save of saves)if(waiting(save))retry(save);});
-  document.addEventListener('visibilitychange',()=>{for(const save of saves)if(!waiting(save))send(save);else if(!document.hidden)retry(save);});
+  addEventListener('beforeunload',warn);
+ document.addEventListener('visibilitychange',()=>{for(const save of saves)if(!waiting(save))send(save);else if(!document.hidden)retry(save);});
  }
  trackSection(name==='game'?'understanding':name);
  return opening[name]??=openLatest(name).then(()=>{if(openProblem?.view===name)openProblem=null;},error=>{openProblem={view:name,error};});
@@ -267,9 +275,8 @@ export async function render(route,root,{signal}){
   function buttons(focus=false){
    actions.replaceChildren(
     act('Open',()=>attempt(async()=>{if(!isOpen){
-     // A round is saved only on request, so the one in this tab may hold work that exists nowhere else.
      const game=learning.game;
-     if(item.kind==='game'&&game?.selected.length===3&&kinds.game.pack(game).text!==game.saved?.text&&!confirm('Open this round? The round in this tab has changes you have not saved.')){buttons(true);return;}
+     if(item.kind==='game'&&roundChanged(game)&&!confirm('Open this round? The round in this tab has changes you have not saved.')){buttons(true);return;}
      say('Opening…');if(!await open(item.id,item.kind,signal))return;
     }
     if(!signal.aborted)location.hash=place.hash(item.id);})),

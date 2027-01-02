@@ -1,6 +1,6 @@
 import {keep,state} from './state.mjs';
 import {$,esc,pct,money,table,download,errorBox} from './ui.mjs';
-import {csv,normalize,currencies,maxAssets} from './engine.mjs';
+import {csv,normalize,currencies} from './engine.mjs';
 import {decodeTable,detectHoldings,readHoldings,reviewHoldings,basisForHeader,inferCurrency,inferDecimalComma,obviousNonHolding,cashSymbol,holdingsJSON,prepareHoldingsText,pricesForReviewedHoldings,amountCurrencyColumn} from './holdings.mjs';
 
 const bases=['Position value','Allocation weight','Shares / units'];

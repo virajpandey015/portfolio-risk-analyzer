@@ -14,6 +14,20 @@ export function sameOrigin(req){
  const {origin,host}=req.headers;
  return Boolean(origin&&host)&&(origin==='https://'+host||origin==='http://'+host);
 }
+// The age question comes before every way in. When someone can't go on, this sends the reply and returns false.
+export function ageAllowed(req,res,{month,year}){
+ // Months since the birth month. The month someone turns 13 is refused, because we don't ask for the day.
+ const now=new Date(),months=(now.getUTCFullYear()-year)*12+now.getUTCMonth()+1-month;
+ if(!Number.isInteger(month)||month<1||month>12||!Number.isInteger(year)||months<0||months>1440){res.status(400).json({error:'Choose the month and year you were born.'});return false;}
+ // The answer itself is never stored or logged. The flag stops a second try with another date for a day.
+ const refused=cookie(req,'pl-demo');if(!refused&&months>156)return true;
+ if(!refused)setCookie(res,'pl-demo','1',86400);
+ res.status(403).json({error:'You can’t create an account right now. The demo on the homepage is open to everyone.'});return false;
+}
+// For the private usage report. A problem or a slow reply here never stops the sign-in.
+export async function recordSignIn(client){
+ try{const {error}=await client.from('events').insert({action:'signed_in'}).abortSignal(AbortSignal.timeout(2000));if(error)report('usage',error);}catch(error){report('usage',error);}
+}
 // For the server log only. These messages describe the fault and never carry a name, email or birth date.
 export const report=(where,error)=>console.error('accounts '+where+':',error?.code||error?.status||'',error?.message||'');
 export async function supabase(req,res){

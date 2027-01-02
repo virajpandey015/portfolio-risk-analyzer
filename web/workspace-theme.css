@@ -135,6 +135,8 @@
 @media(max-width:700px){.controls-open #app .research-sidebar{position:fixed;top:var(--menu-top,116px);left:0;right:0;z-index:35;max-height:calc(100dvh - var(--menu-top,116px));height:auto;overflow-y:auto;overscroll-behavior:contain}}
 
 #app .risk-sort{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;color:var(--muted);font-size:12px;margin:15px 0}
+/* Safari rounds its own menus, so the site draws the corners and the arrow. */
+#app select{appearance:none;padding-right:32px!important;background-image:linear-gradient(45deg,#0000 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,#0000 50%);background-position:right 16px center,right 11px center;background-size:5px 5px;background-repeat:no-repeat}
 #app .risk-sort select{width:auto;max-width:100%;margin:0;padding:7px 10px;font-size:13px}
 #app .import-confirm>#cancel-holdings-fetch{margin-top:8px;min-height:36px}
 #app #correlation-insights{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:12px 0}
@@ -173,7 +175,7 @@ body #app .main-sections a[aria-current=true]{background:var(--cta);border-color
 #app .main-sections a:hover:not([aria-current=true]){background:var(--surface-2);border-color:var(--accent)}
 #app .research-sidebar{background:var(--sidebar-bg);color:var(--sidebar-ink);border-color:var(--line)}
 #app .research-sidebar p,#app .sidebar-section-title p,#app .import-guide ol{color:var(--muted)}
-#app .sidebar-section-title>span,#app .section-nav-label,#app .portfolio-tag,#app .sidebar-export,#app .import-guide li[aria-current=step]{color:var(--accent)}
+#app .sidebar-section-title>span,#app .section-nav-label,#app .portfolio-tag,#app .import-guide li[aria-current=step]{color:var(--accent)}
 #app .section-nav a{color:var(--ink)}
 body #app[data-section] .section-nav a:hover{background:var(--surface-2);color:var(--ink)}
 body #app[data-section] .section-nav a[aria-current=page]{color:var(--accent);background:var(--surface-2);border-color:var(--line-strong)}
@@ -201,7 +203,6 @@ body #app[data-section] .section-nav a[aria-current=page]{color:var(--accent);ba
 #app .chat-message,#app .chat-message.user{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
 #app .chat-message.user{background:var(--selected-surface)}
 #app .chat-message strong{color:var(--accent)}
-#app .calendar-cell{background:var(--surface-2)}
 #app .month-grid td{color:var(--ink)}
 #app .month-grid td.positive{background:color-mix(in srgb,var(--jade) 15%,var(--surface))}
 #app .month-grid td.negative{background:color-mix(in srgb,var(--loss) 15%,var(--surface))}
@@ -300,8 +301,13 @@ body #app[data-section] .section-nav a:hover{background:none;color:var(--ink-str
 #app .sign-in .page-head{margin:0 0 24px;padding-bottom:20px}
 #app .sign-in h1{font-size:clamp(32px,4.5vw,46px)}
 #app .sign-in .page-head p{font-size:15px;line-height:1.55}
-#app .sign-in #sign-in-status:empty{display:none}
+#app .sign-in [role=status]:empty{display:none}
 #app .sign-in [type=submit]{width:100%;margin-top:12px}
+#app #email-sign-in{border-top:1px solid var(--line);margin-top:24px;padding-top:20px}
+#app #email-sign-in h2{margin:0;font-size:20px}
+#app #email-sign-in label{margin-top:14px}
+#app #email-sign-in [type=button]{width:100%;margin-top:8px}
+#app #email-sign-in p{margin:16px 0 0;overflow-wrap:anywhere}
 #app .sign-in-demo{text-align:center;margin:12px 0}
 #app .sign-in-demo a{display:inline-flex;align-items:center;min-height:36px;text-underline-offset:3px}
 #app .sign-in .sign-in-terms{border-top:1px solid var(--line);margin:8px 0 0;padding-top:15px;font-size:12px;line-height:1.55}

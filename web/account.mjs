@@ -23,19 +23,68 @@ function account(root,user){
   status.className='notice';button.disabled=false;
  };
 }
-export function render(route,root,{section,user,signal}){
+// Cloudflare's check that a person is asking. Loaded only when someone uses email, so nobody else meets outside code.
+let checker;
+async function botCheck(box,sitekey){
+ await (checker??=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  script.onload=resolve;script.onerror=()=>{checker=null;script.remove();reject(Error());};document.head.append(script);
+ }));
+ // Each answer works once, so every request draws a new check. It stays invisible unless Cloudflare wants a click.
+ return new Promise((resolve,reject)=>{
+  box.replaceChildren();const fail=()=>{reject(Error());return true;};
+  turnstile.render(box,{sitekey,appearance:'interaction-only',theme:document.body.classList.contains('theme-light')?'light':'dark',callback:resolve,'error-callback':fail,'timeout-callback':fail,'unsupported-callback':fail});
+ });
+}
+function emailSignIn(root,ageForm,{emailKey,section,route,signal}){
+ const form=$('#email-sign-in',root),status=$('#email-status',root),[known,fresh]=form.querySelectorAll('fieldset'),buttons=root.querySelectorAll('button');
+ async function send(step,saying){
+  const finishing=step==='finish';
+  if(!finishing&&!ageForm.reportValidity()||!form.email.reportValidity())return false;
+  const body={step,email:form.email.value.trim(),password:(finishing?form.chosen:form.password).value};
+  if(step==='code')delete body.password;
+  if(finishing)body.code=form.code.value.replace(/\s/g,'');else Object.assign(body,{month:Number(ageForm.month.value),year:Number(ageForm.year.value)});
+  for(const button of buttons)button.disabled=true;status.className='';status.textContent=saying;
+  let problem='The bot check couldn’t finish. Turn off any blocker for this page and try again, or use Google.';
+  try{
+   if(!finishing)body.captchaToken=await botCheck($('#bot-check',form),emailKey);
+   problem='We can’t reach accounts right now. Check your connection and try again.';
+   const reply=await post('/api/auth-email',body),result=await reply.json();problem=reply.ok?'':result.error;
+  }catch{}
+  if(signal?.aborted)return false;
+  $('#bot-check',form).replaceChildren();for(const button of buttons)button.disabled=false;
+  status.textContent=problem;if(problem)status.className='notice';return !problem;
+ }
+ // A full reload, because this page has already noted that nobody is signed in.
+ const enter=()=>{history.replaceState(null,'','/#/'+section+'/'+route);location.reload();};
+ const sendCode=async()=>{
+  if(!await send('code','Sending your code…'))return;
+  known.hidden=known.disabled=true;fresh.hidden=fresh.disabled=false;form.code.value='';form.code.focus();
+  status.textContent='We’ve sent a code to '+form.email.value.trim()+'. It can take a minute, so check spam too.';
+ };
+ for(const button of form.querySelectorAll('.send-code'))button.onclick=sendCode;
+ form.onsubmit=async event=>{event.preventDefault();if(await (fresh.disabled?send('password','Signing in…'):send('finish','Saving your password…')))enter();};
+}
+export function render(route,root,{section,user,signal,emailKey}){
  if(user)return account(root,user);
  const thisYear=new Date().getFullYear(),options=values=>'<option value="">Choose</option>'+values.map(([value,text])=>'<option value="'+value+'">'+text+'</option>').join('');
- root.innerHTML='<form id="sign-in" class="panel sign-in" aria-labelledby="sign-in-title">'+
-  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in or create an account</h1><p>Continue with Google to create an account. Use the same Google account when you return to access your saved work.</p></header>'+
+ root.innerHTML='<div class="panel sign-in">'+
+  '<header class="page-head"><h1 id="sign-in-title" tabindex="-1">Sign in or create an account</h1><p>'+(emailKey?'Continue with Google, or use your email and a password. Sign in the same way when you return to access your saved work.':'Continue with Google to create an account. Use the same Google account when you return to access your saved work.')+'</p></header><form id="sign-in" aria-labelledby="sign-in-title">'+
   '<fieldset><legend>Birth month and year</legend><div class="sign-in-fields">'+
   '<label>Month<select name="month" autocomplete="bday-month" required>'+options(months.map((name,i)=>[i+1,name]))+'</select></label>'+
   '<label>Year<select name="year" autocomplete="bday-year" required>'+options(Array.from({length:120},(_,i)=>[thisYear-i,thisYear-i]))+'</select></label>'+
   '</div><p class="muted">We use this to check your age and don’t store your answer.</p></fieldset>'+
-  '<p id="sign-in-status" role="status"></p><button type="submit">Continue with Google</button>'+
+  '<p id="sign-in-status" role="status"></p><button type="submit">Continue with Google</button></form>'+
+  (emailKey?'<form id="email-sign-in" aria-labelledby="email-title"><h2 id="email-title">Or use your email</h2><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>'+
+   '<fieldset><label>Password<input name="password" type="password" autocomplete="current-password" maxlength="72" required></label><button type="submit" class="quiet">Sign in with email</button>'+
+   '<p class="muted">New here, or forgot your password? We’ll email you a code, then you choose a password.</p><button type="button" class="quiet send-code">Email me a code</button></fieldset>'+
+   '<fieldset hidden disabled><label>8-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label><label>Choose a password (at least 10 characters)<input name="chosen" type="password" autocomplete="new-password" minlength="10" maxlength="72" required></label>'+
+   '<button type="submit" class="quiet">Save password and sign in</button><button type="button" class="quiet send-code">Send another code</button></fieldset>'+
+   '<div id="bot-check"></div><p id="email-status" role="status"></p></form>':'')+
   '<p class="sign-in-demo"><a href="#/">Try the demo</a></p>'+
-  '<p class="sign-in-terms muted">We keep your name, email, and saved work. By continuing, you agree to our <a href="/privacy/#terms">terms</a> and <a href="/privacy/">privacy policy</a>.</p></form>';
+  '<p class="sign-in-terms muted">We keep your name, email, and saved work. By continuing, you agree to our <a href="/privacy/#terms">terms</a> and <a href="/privacy/">privacy policy</a>.</p></div>';
  const form=$('#sign-in',root),status=$('#sign-in-status',root),button=$('button',form);
+ if(emailKey)emailSignIn(root,form,{emailKey,section,route,signal});
  const problem=new URLSearchParams(location.search).get('signin');
  if(problem){status.textContent=problems[problem]||problems.failed;history.replaceState(null,'',location.pathname+location.hash);}
  form.onsubmit=async event=>{

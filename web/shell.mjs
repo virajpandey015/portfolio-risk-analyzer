@@ -68,7 +68,7 @@ function checkAccount(){
 let saves;
 async function openSaved(me,section,route){if(!me.user||route==='account')return;saves=await import('./saves.mjs');await saves.start(me.user.id,route==='game'?'game':section);}
 // Every open tab goes back to a fresh homepage, so nobody's work is left on a shared computer.
-const tabs=new BroadcastChannel('account'),leave=()=>location.replace('/');tabs.onmessage=leave;
+const tabs=new BroadcastChannel('account'),leave=()=>{saves?.stopWarning();location.replace('/');};tabs.onmessage=leave;
 document.querySelector('#sign-out').onclick=async event=>{
  const button=event.currentTarget,status=document.querySelector('#account-status');button.disabled=true;status.textContent='Signing out…';
  if(saves&&!await saves.flush()&&!button.dataset.anyway){button.dataset.anyway='1';button.disabled=false;status.textContent='Your latest changes are not saved. Download your work first, or press Sign out again to lose them.';return;}
@@ -104,7 +104,7 @@ async function navigate(){
    showSection(section,route);saves?.show();
   }
   const module=await view;if(id!==ticket)return;
-  const done=await module.render(route,page,{signal,section,user:me.user})||(()=>{});
+  const done=await module.render(route,page,{signal,section,user:me.user,emailKey:me.emailKey})||(()=>{});
   if(id!==ticket){done();return;}
   cleanup=done;page.setAttribute('aria-busy','false');
   const heading=page.querySelector('h1');

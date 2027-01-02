@@ -479,6 +479,17 @@ test('paper fills use the quoted price and reconcile cash, average cost and tota
  assert.deepEqual([balance(book,new Map()).result,balance(book,new Map()).unrealized,book.positions.size],[-375,0,0]);
 });
 
+test('a missing SEC company list is an error that is tried again, not a day without figures',async t=>{
+ const {default:financials}=await import('../api/stock-financials.mjs');let first=true;
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(!url.includes('company_tickers'))return Response.json({facts:{}});
+  if(first){first=false;return new Response('',{status:404});}
+  return Response.json({0:{cik_str:320193,ticker:'AAPL'}});
+ });
+ const ask=async()=>{let code,body;const res={setHeader(){},status(value){code=value;return res;},json(value){body=value;}};await financials({method:'GET',query:{symbol:'AAPL'}},res);return [code,body.cik];};
+ assert.deepEqual(await ask(),[502,undefined]);assert.deepEqual(await ask(),[200,'0000320193']);
+});
+
 test('stock snapshots use regular-session quotes and financials use annual rather than quarterly flows',async()=>{
  const {stockSnapshot}=await import('../api/stock.mjs');
  const {companyFinancials}=await import('../api/stock-financials.mjs');

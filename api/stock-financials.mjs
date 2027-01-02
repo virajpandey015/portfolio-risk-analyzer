@@ -13,9 +13,9 @@ async function sec(url) {
 async function companies() {
  if(!directory||Date.now()>=expires){
   expires=Date.now()+86400000;
-  directory=sec('https://www.sec.gov/files/company_tickers.json').catch(error=>{directory=null;throw error;});
+  directory=sec('https://www.sec.gov/files/company_tickers.json').then(list=>{if(!list)throw Error('Company list missing');return list;}).catch(error=>{directory=null;throw error;});
  }
- return (await directory)||{};
+ return directory;
 }
 
 function latest(taxonomy,tags,kind) {
