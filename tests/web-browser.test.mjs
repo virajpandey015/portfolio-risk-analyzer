@@ -1443,7 +1443,7 @@ test('while AI is not connected, nothing offers it',async()=>{
  await page.locator('#game-plan').fill('I would hold these companies for ten years and revisit the plan whenever my goal changes.');await page.locator('#plan-form button:not([type=button])').last().click();await page.getByText('Read your submitted plan').waitFor();
  assert.doesNotMatch(await page.locator('#page').innerText(),/\bAI\b|OpenAI/);assert.equal(await page.locator('.character-grid').count(),0);
  await page.goto(base+'/#/story/stories');await page.locator('[data-story=tuition]').click();for(const name of ['Continue to next chapter','Continue to next chapter','Reveal the outcome'])await page.getByRole('button',{name}).click();
- await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await page.locator('.story-ai').isVisible(),false);assert.ok(!asked.includes('POST'));
+ await page.getByRole('heading',{name:'How the story ended'}).waitFor();assert.equal(await page.locator('.story-ai').isVisible(),false);assert.deepEqual(asked,[],'nothing waits for an AI answer');
  ai=true;await page.reload();await page.goto(base+'/#/understanding/assistant');await page.getByLabel('Message your assistant').waitFor();assert.equal(await page.locator('#assistant-link').getAttribute('hidden'),null);
  assert.deepEqual(errors,[]);await context.close();
 });
